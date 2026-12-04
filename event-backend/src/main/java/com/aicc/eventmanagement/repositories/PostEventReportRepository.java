@@ -26,4 +26,7 @@ public interface PostEventReportRepository extends JpaRepository<PostEventReport
             Long eventId, Long vendorId, IncidentType incidentType);
 
     List<PostEventReport> findByStatusOrderByCreatedAtAsc(IncidentReportStatus status);
+
+    List<PostEventReport> findByVendorIdAndIncidentTypeAndStatus(
+            Long vendorId, IncidentType incidentType, IncidentReportStatus status);
 }

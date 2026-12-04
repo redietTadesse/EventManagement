@@ -14,9 +14,7 @@ const formatDate = (value) => {
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    year: 'numeric', month: 'short', day: 'numeric',
   }).format(date);
 };
 
@@ -71,11 +69,8 @@ export default function VendorDashboard() {
         <div className="space-y-6">
           <Skeleton className="h-8 w-64" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
+            <Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" />
+            <Skeleton className="h-20" /><Skeleton className="h-20" />
           </div>
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -91,7 +86,8 @@ export default function VendorDashboard() {
   const closed = assignments.filter(a => a.status === 'EXPIRED' || a.status === 'CANCELLED');
   const insuranceExpiryDate = profile?.insuranceExpiryDate?.slice(0, 10);
   const insuranceExpired = insuranceExpiryDate && insuranceExpiryDate < getLocalDate();
-  const isFlagged = Boolean(profile?.flaggedForDeactivation);
+  const isTerminated = Boolean(profile?.flaggedForDeactivation);
+  const isDisabled = profile?.active === false && !isTerminated;
 
   const upcoming = accepted.filter(item => item.eventDate >= getLocalDate())
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
@@ -104,30 +100,59 @@ export default function VendorDashboard() {
   ];
 
   return <Layout title="Vendor overview"><div className="space-y-6">
-    <PageHeader eyebrow="Vendor workspace" title={profile?.companyName || currentUser?.fullName || 'Your assignments'}
+    <PageHeader
+      eyebrow="Vendor workspace"
+      title={profile?.companyName || currentUser?.fullName || 'Your assignments'}
       subtitle="Respond to service offers and prepare for your upcoming commitments."
-      action={<Link to="/vendor/open" className="btn-primary">Explore open requests<ArrowRightIcon className="h-4 w-4" /></Link>} />
+      action={!isTerminated && !isDisabled
+        ? <Link to="/vendor/open" className="btn-primary">Explore open requests<ArrowRightIcon className="h-4 w-4" /></Link>
+        : undefined}
+    />
 
-    {isFlagged && (
+    {isTerminated && (
       <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-5" role="alert">
         <div className="flex items-start gap-3">
           <span className="text-2xl leading-none" aria-hidden="true">⚠</span>
           <div className="flex-1">
             <h2 className="text-base font-bold text-rose-900">
-              Your account is flagged for possible termination
+              Your account has been terminated
             </h2>
             <p className="mt-1 text-sm text-rose-800">
-              Your account has accumulated confirmed no-show reports. Termination is
-              pending review by your coordinator.
+              Your vendor account has been terminated due to repeated confirmed
+              no-show reports.
             </p>
             <p className="mt-2 text-sm text-rose-800">
-              <strong>To dispute this:</strong> contact your coordinator at{' '}
-              <a href="mailto:coordinator@aicc.et" className="font-medium underline">
-                coordinator@aicc.et
+              <strong>To appeal this decision:</strong> contact the administrator at{' '}
+              <a href="mailto:admin@aicc.et" className="font-medium underline">
+                admin@aicc.et
               </a>{' '}
-              with any evidence you may have (photos, GPS logs, delivery signatures, or
-              staff check-in records) for your recent events. If the reports were filed
-              in error, your coordinator can reverse them.
+              to schedule an in-person meeting and discuss your case. If the
+              administrator determines the termination was made in error, they can
+              reactivate your account.
+            </p>
+            <p className="mt-2 text-sm text-rose-800">
+              While terminated, you will not receive new vendor assignments and will
+              not appear as available to coordinators or clients.
+            </p>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {isDisabled && (
+      <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5" role="alert">
+        <div className="flex items-start gap-3">
+          <span className="text-2xl leading-none" aria-hidden="true">⚠</span>
+          <div className="flex-1">
+            <h2 className="text-base font-bold text-amber-900">
+              Your account is currently disabled
+            </h2>
+            <p className="mt-2 text-sm text-amber-800">
+              Contact the administrator at{' '}
+              <a href="mailto:admin@aicc.et" className="font-medium underline">
+                admin@aicc.et
+              </a>{' '}
+              for assistance.
             </p>
           </div>
         </div>
@@ -136,38 +161,52 @@ export default function VendorDashboard() {
 
     {(profileError || assignmentsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
       {profileError || assignmentsError}
-      <button type="button" onClick={() => { setLoading(true); setReloadKey(key => key + 1); }} className="ml-3 font-semibold underline">Try again</button>
+      <button type="button" onClick={() => { setLoading(true); setReloadKey(k => k + 1); }} className="ml-3 font-semibold underline">Try again</button>
     </div>}
+
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {metrics.map(([label, value, icon, color, status]) => <Link key={label} to={`/vendor/assignments?status=${status}`} className="rounded-2xl focus-visible:outline-offset-4">
-        <StatCard label={label} value={assignmentsError ? '—' : value} icon={icon} color={color} />
-      </Link>)}
+      {metrics.map(([label, value, icon, color, status]) => (
+        <Link key={label} to={`/vendor/assignments?status=${status}`} className="rounded-2xl focus-visible:outline-offset-4">
+          <StatCard label={label} value={assignmentsError ? '—' : value} icon={icon} color={color} />
+        </Link>
+      ))}
     </div>
+
     {insuranceExpiryDate && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${insuranceExpired ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}>
       <span>Insurance {insuranceExpired ? 'expired' : 'valid through'} <strong>{formatDate(insuranceExpiryDate)}</strong></span>
       {insuranceExpired && <span>Contact AICC to update your record.</span>}
     </div>}
+
     <div className="grid items-start gap-6 xl:grid-cols-2">
-      {[{ title: 'Needs your response', note: 'Service offers, ordered by response deadline.', rows: responseQueue, status: 'PENDING', empty: 'You are up to date', detail: 'New service offers will appear here.' },
-        { title: 'Upcoming commitments', note: 'Accepted work to prepare for.', rows: upcoming, status: 'ACCEPTED', empty: 'No upcoming commitments', detail: 'Your accepted assignments will appear here.' }].map(section =>
+      {[
+        { title: 'Needs your response', note: 'Service offers, ordered by response deadline.', rows: responseQueue, status: 'PENDING', empty: 'You are up to date', detail: 'New service offers will appear here.' },
+        { title: 'Upcoming commitments', note: 'Accepted work to prepare for.', rows: upcoming, status: 'ACCEPTED', empty: 'No upcoming commitments', detail: 'Your accepted assignments will appear here.' },
+      ].map(section => (
         <section className="surface overflow-hidden" key={section.title}>
-          <div className="section-heading"><div><h2>{section.title}</h2><p>{section.note}</p></div>
-            <Link className="text-sm font-medium text-indigo-700" to={`/vendor/assignments?status=${section.status}`}>View all</Link></div>
+          <div className="section-heading">
+            <div><h2>{section.title}</h2><p>{section.note}</p></div>
+            <Link className="text-sm font-medium text-indigo-700" to={`/vendor/assignments?status=${section.status}`}>View all</Link>
+          </div>
           {assignmentsError ? <p className="p-6 text-sm text-rose-700">Assignments could not be loaded.</p>
             : !section.rows.length ? <EmptyState title={section.empty} description={section.detail} size="small" />
-            : <ul className="divide-y divide-slate-100">{section.rows.slice(0, 5).map(assignment =>
+            : <ul className="divide-y divide-slate-100">{section.rows.slice(0, 5).map(assignment => (
               <li key={assignment.id}><Link className="block px-5 py-5 hover:bg-slate-50 sm:px-6" to={`/vendor/assignments/${assignment.id}`}>
                 <div className="flex items-start justify-between gap-3">
-                  <p className="font-semibold text-slate-800">{assignment.eventName}</p><ArrowRightIcon className="mt-1 h-4 w-4 shrink-0 text-indigo-600" />
+                  <p className="font-semibold text-slate-800">{assignment.eventName}</p>
+                  <ArrowRightIcon className="mt-1 h-4 w-4 shrink-0 text-indigo-600" />
                 </div>
                 <p className="mt-1 text-sm capitalize text-slate-600">{assignment.serviceCategory?.replaceAll('_', ' ')} · {formatDate(assignment.eventDate)}</p>
                 <p className="mt-1 text-xs text-slate-500">{assignment.eventVenue || 'Venue pending'} · {assignment.coordinator?.name || 'Coordinator to be assigned'}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <StatusBadge status={assignment.status} />
-                  {assignment.status === 'PENDING' && assignment.expiresAt && <span className="text-xs text-amber-800">Respond by {new Date(assignment.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>}
+                  {assignment.status === 'PENDING' && assignment.expiresAt && (
+                    <span className="text-xs text-amber-800">Respond by {new Date(assignment.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                  )}
                 </div>
-              </Link></li>)}</ul>}
-        </section>)}
+              </Link></li>
+            ))}</ul>}
+        </section>
+      ))}
     </div>
   </div></Layout>;
 }

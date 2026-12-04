@@ -44,6 +44,7 @@ import VendorApplications from './admin/VendorApplications';
 import VendorForm from './admin/VendorForm';
 import VendorDetail from './admin/VendorDetail';
 import AdminVenues from './admin/Venues';
+import TerminatedVendors from './admin/TerminatedVendors';
 
 function AppRoutes() {
   return (
@@ -95,6 +96,7 @@ function AppRoutes() {
         <Route path="/admin/vendors/new" element={<VendorForm />} />
         <Route path="/admin/vendors/:id/edit" element={<VendorForm />} />
         <Route path="/admin/vendors/:id" element={<VendorDetail />} />
+        <Route path="/admin/terminated-vendors" element={<TerminatedVendors />} />
         <Route path="/admin/venues" element={<AdminVenues />} />
       </Route>
 

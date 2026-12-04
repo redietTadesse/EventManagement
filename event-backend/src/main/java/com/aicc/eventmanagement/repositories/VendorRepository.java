@@ -6,8 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -20,6 +20,8 @@ public interface VendorRepository extends JpaRepository<Vendor, Long> {
     List<Vendor> findByServiceCategoryIn(Collection<String> serviceCategories);
 
     List<Vendor> findByIsActive(boolean isActive);
+
+    List<Vendor> findByFlaggedForDeactivation(boolean flaggedForDeactivation);
 
     @Query("SELECT v FROM Vendor v WHERE v.serviceCategory = :category AND v.isActive = true")
     List<Vendor> findActiveByCategory(@Param("category") String category);

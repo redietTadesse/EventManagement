@@ -21,18 +21,20 @@ public class VendorEligibilityService {
     private final VendorAssignmentRepository assignmentRepository;
 
     public EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate,
-                                     Long eventId, String eventType, Set<Long> excludedVendorIds) {
+                                      Long eventId, String eventType, Set<Long> excludedVendorIds) {
         if (vendor == null) return ineligible("VENDOR_NOT_FOUND", "Vendor does not exist");
         if (eventDate == null) return ineligible("INVALID_EVENT_DATE", "Event date is required");
-        if (!vendor.isActive()) return ineligible("VENDOR_INACTIVE", "Vendor is inactive");
+        if (!vendor.isActive()) return ineligible("VENDOR_INACTIVE", "Vendor account is terminated or disabled");
+
+        if (vendor.isFlaggedForDeactivation()) {
+            return ineligible("VENDOR_TERMINATED", "Vendor is terminated");
+        }
 
         String required = CategoryUtils.canonicalize(category);
         String offered = CategoryUtils.canonicalize(vendor.getServiceCategory());
         if (!CategoryUtils.isKnownCategory(required) || !required.equals(offered)) {
             return ineligible("VENDOR_CATEGORY_MISMATCH", "Vendor does not offer the requested service category");
         }
-        // Category-only browsing has no event type. Apply the in-house policy
-        // when checking a specific event, rather than hiding all caterers.
         if ("catering".equals(required)
                 && (eventId != null || (eventType != null && !eventType.isBlank()))
                 && !"wedding".equals(CategoryUtils.normalizeEventType(eventType))) {
@@ -42,8 +44,6 @@ public class VendorEligibilityService {
             return ineligible("VENDOR_ALREADY_TRIED", "Vendor already declined or received this service for the event");
         }
 
-        // Missing expiry is allowed by the confirmed prototype policy. A recorded
-        // expiry must be strictly after the event date to cover the full event day.
         if (vendor.getInsuranceExpiryDate() != null
                 && !vendor.getInsuranceExpiryDate().isAfter(eventDate)) {
             return ineligible("VENDOR_INSURANCE_INVALID", "Insurance expires before the event date");

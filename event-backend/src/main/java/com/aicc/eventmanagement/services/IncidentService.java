@@ -78,11 +78,6 @@ public class IncidentService {
                 eventId, vendorId, type);
     }
 
-    /**
-     * Coordinator reports a no-show directly. Because the coordinator is the
-     * trusted party (they observed the event), the report is auto-confirmed
-     * and the strike counts immediately.
-     */
     @Transactional
     public PostEventReportResponse submitCoordinatorReport(Long eventId, Long vendorId,
                                                            IncidentType type, String notes,
@@ -190,7 +185,18 @@ public class IncidentService {
         return reportRepository.findByStatusOrderByCreatedAtAsc(IncidentReportStatus.PENDING).size();
     }
 
-    /** Shared 3-strike logic. Called from confirm + coordinator-report paths. */
+    /**
+     * When a vendor accumulates 3+ confirmed no-shows, terminate them by setting
+     * flagged_for_deactivation = true AND is_active = false on the vendor entity.
+     *
+     * The linked user account is intentionally NOT deactivated. Terminated vendors
+     * must still be able to log in to see the termination notice and contact the
+     * administrator to appeal. Every assignment-related action they attempt will be
+     * rejected by VendorEligibilityService (which checks isActive/flaggedForDeactivation),
+     * so they can view their data but cannot participate in any workflow.
+     *
+     * Idempotent: calling on an already-terminated vendor re-enforces the invariant.
+     */
     private void applyStrikeIfNoShow(PostEventReport report) {
         if (report.getIncidentType() != IncidentType.NO_SHOW) return;
 
@@ -200,11 +206,17 @@ public class IncidentService {
                 IncidentType.NO_SHOW,
                 IncidentReportStatus.CONFIRMED);
 
-        if (confirmedNoShows >= 3 && !vendor.isFlaggedForDeactivation()) {
+        if (confirmedNoShows >= 3) {
+            boolean wasConsistent = vendor.isFlaggedForDeactivation() && !vendor.isActive();
+
             vendor.setFlaggedForDeactivation(true);
+            vendor.setActive(false);
             vendorRepository.save(vendor);
-            log.warn("🚨 VENDOR {} FLAGGED FOR DEACTIVATION ({} confirmed no-shows)",
-                    vendor.getCompanyName(), confirmedNoShows);
+
+            if (!wasConsistent) {
+                log.warn("🚨 VENDOR {} TERMINATED ({} confirmed no-shows)",
+                        vendor.getCompanyName(), confirmedNoShows);
+            }
         }
     }
 }
