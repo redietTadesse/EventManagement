@@ -23,7 +23,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.HTMLElement.prototype.scrollIntoView = () => {};
 dom.window.scrollTo = () => {};
 const React = await import('react');
-const { render, screen, cleanup, within, waitFor } = await import('@testing-library/react');
+const { render, screen, cleanup, within, waitFor, fireEvent } = await import('@testing-library/react');
 const { default: userEvent } = await import('@testing-library/user-event');
 const directory = resolve('output/verification/tests');
 const bundle = resolve(directory, 'decision-components-' + process.pid + '.mjs');
@@ -34,13 +34,14 @@ const result = await build({ stdin: { contents: `
  export { default as ClientVenues } from './src/client/ClientVenues.jsx';
  export { default as InquiryDetail } from './src/coordinator/InquiryDetail.jsx';
  export { default as BookingChecks } from './src/components/ConversionPreviewModal.jsx';
+ export { default as BookingAgreement } from './src/components/BookingAgreement.jsx';
  export { default as App } from './src/App.jsx';
  export { AppProvider } from './src/context/AppContext.jsx';
  export { ToastProvider } from './src/context/ToastContext.jsx';
  export { default as api, authApi } from './src/api/axios.js';
 `, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node', packages: 'external', jsx: 'automatic', define: { 'import.meta.env': '{}' } });
 await writeFile(bundle, result.outputFiles[0].text);
-const { Composer, Recovery, ClientVenues, InquiryDetail, BookingChecks, AppProvider, ToastProvider, App, api, authApi } = await import(pathToFileURL(bundle));
+const { Composer, Recovery, ClientVenues, InquiryDetail, BookingChecks, BookingAgreement, AppProvider, ToastProvider, App, api, authApi } = await import(pathToFileURL(bundle));
 const { BrowserRouter, MemoryRouter, Routes, Route, useLocation } = await import('react-router-dom');
 const h = React.createElement;
 const nextYear = new Date().getFullYear() + 1;
@@ -586,4 +587,99 @@ test('a failed follow-up source does not show a clear queue', async () => {
   }, '/coordinator/dashboard?view=work');
   assert.ok(await screen.findByRole('heading',{name:'Work is temporarily unavailable'}));
   assert.equal(screen.queryByText('No work waiting in this queue'),null);
+});
+
+const receiptContract = {
+  state:'AWAITING_RECEIPT', client:true, canManage:false,
+  terms:{proposalNumber:'P-17', eventName:'Forum', totalEtb:6000, eventDate:date, endDate:date, venue:'Room A', services:[]},
+};
+const mountAgreement = () => render(h(MemoryRouter, null, h(BookingAgreement, { inquiryId:17 })));
+const submitReceipt = () => {
+  const button = screen.getByRole('button', {name:'Submit receipt'});
+  assert.equal(button.disabled, false);
+  assert.equal(screen.getByLabelText(/Upload proof of payment/).files.length, 1);
+  assert.equal(screen.getByRole('combobox', {name:'Bank or payment platform'}).checkValidity(), true);
+  // jsdom reports valueMissing for synthetic file lists even after userEvent.upload.
+  fireEvent.submit(button.closest('form'));
+};
+
+test('receipt upload requires a source and carries it into the saved client and coordinator views', async () => {
+  const user = userEvent.setup();
+  let saved = { ...receiptContract };
+  const uploads = [];
+  api.defaults.adapter = async config => {
+    if (config.method === 'post') {
+      uploads.push(config.data);
+      saved = { ...saved, state:'AWAITING_REVIEW', receiptUploadedAt:'2027-01-01T09:30:00Z', receiptSource:config.data.get('receiptSource') };
+    }
+    return { data:saved, status:200, headers:{}, config };
+  };
+  mountAgreement();
+  const source = await screen.findByRole('combobox', {name:'Bank or payment platform'});
+  assert.equal(source.required, true);
+  assert.equal(source.value, '');
+  assert.ok(within(source).getByRole('option', {name:'Commercial Bank of Ethiopia (CBE)'}));
+  assert.ok(within(source).getByRole('option', {name:'Other'}));
+  await user.upload(screen.getByLabelText(/Upload proof of payment/), new window.File(['%PDF-1.4 fixture'], 'receipt.pdf', {type:'application/pdf'}));
+  assert.equal(screen.getByRole('button', {name:'Submit receipt'}).disabled, true);
+  await user.click(screen.getByRole('button', {name:'Submit receipt'}));
+  assert.equal(uploads.length, 0);
+  await user.selectOptions(source, 'telebirr');
+  submitReceipt();
+  await screen.findByText('telebirr', {selector:'strong'});
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].get('receiptSource'), 'telebirr');
+  assert.equal(uploads[0].get('receipt').name, 'receipt.pdf');
+  assert.equal(screen.queryByRole('combobox'), null);
+  cleanup();
+  saved = { ...saved, client:false, canManage:true };
+  mountAgreement();
+  assert.ok(await screen.findByText('telebirr', {selector:'strong'}));
+  assert.ok(screen.getByRole('button', {name:'Download receipt'}));
+  assert.equal(screen.getByRole('button', {name:'Verify payment and book venue'}).disabled, true);
+});
+
+test('receipt replacement keeps the selected source after failure and enforces the existing file size limit', async () => {
+  const user = userEvent.setup();
+  let saved = {...receiptContract, state:'RECEIPT_REJECTED', receiptUploadedAt:'2027-01-01T09:30:00Z', receiptSource:'Dashen Bank', rejectionReason:'Amount not visible'};
+  let attempts = 0;
+  api.defaults.adapter = async config => {
+    if (config.method === 'post') {
+      attempts++;
+      if (attempts === 1) throw {response:{data:{message:'Upload failed. Try again.'}}};
+      assert.equal(config.data.get('receiptSource'), 'Other');
+      saved = {...saved, state:'AWAITING_REVIEW', receiptSource:'Other', rejectionReason:null};
+    }
+    return {data:saved, status:200, headers:{}, config};
+  };
+  mountAgreement();
+  const source = await screen.findByRole('combobox', {name:'Bank or payment platform'});
+  assert.ok(screen.getByText('Dashen Bank', {selector:'strong'}));
+  await user.selectOptions(source, 'Other');
+  const fileInput = screen.getByLabelText(/Upload proof of payment/);
+  await user.upload(fileInput, new window.File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.pdf', {type:'application/pdf'}));
+  submitReceipt();
+  assert.match(screen.getByRole('alert').textContent, /5 MB or smaller/);
+  assert.equal(attempts, 0);
+  await user.upload(fileInput, new window.File(['%PDF-1.4 fixture'], 'replacement.pdf', {type:'application/pdf'}));
+  submitReceipt();
+  await screen.findByRole('alert');
+  assert.match(screen.getByRole('alert').textContent, /Upload failed/);
+  assert.equal(source.value, 'Other');
+  submitReceipt();
+  assert.ok(await screen.findByText('Other', {selector:'strong'}));
+  assert.equal(attempts, 2);
+  assert.equal(screen.queryByText(/Receipt returned/), null);
+});
+
+test('booked agreements display saved receipt sources and older receipts show Not specified', async () => {
+  for (const receiptSource of ['M-PESA', null]) {
+    api.defaults.adapter = async config => ({data:{...receiptContract, state:'BOOKED', client:false, canManage:true,
+      receiptUploadedAt:'2027-01-01T09:30:00Z', receiptSource}, status:200, headers:{}, config});
+    mountAgreement();
+    assert.ok(await screen.findByText(receiptSource || 'Not specified', {selector:'strong'}));
+    assert.equal(screen.queryByRole('combobox'), null);
+    assert.ok(screen.getByRole('button', {name:'Download receipt'}));
+    cleanup();
+  }
 });

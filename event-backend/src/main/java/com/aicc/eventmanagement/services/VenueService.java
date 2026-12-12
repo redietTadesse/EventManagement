@@ -33,6 +33,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 
 @Service
 @RequiredArgsConstructor
@@ -193,12 +196,6 @@ public class VenueService {
         }).toList();
     }
 
-    public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees, String type, String setup) {
-        var dates = getAvailabilityCalendar(start, end, attendees, type);
-        return dates.stream().map(day -> new DayAvailability(day.date(), day.available() &&
-                !getAvailableVenues(day.date(), day.date(), attendees, type, setup).isEmpty())).toList();
-    }
-
     public boolean isVenueAvailable(Long venueId, LocalDate date) {
 
         return isVenueAvailable(venueId, date, null);
@@ -297,23 +294,72 @@ public class VenueService {
 
     @Transactional(readOnly = true)
     public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees, String eventType) {
+        return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> true);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
+                                                        String eventType, String setup) {
+        return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> {
+            Integer seats = LayoutCapacity.capacity(venue, setup);
+            return seats != null && (attendees == null || seats >= attendees);
+        });
+    }
+
+    private List<DayAvailability> loadAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
+                                                           String eventType, Predicate<Venue> layoutFits) {
         if (end.isBefore(start) || end.isAfter(start.plusDays(30))) {
             throw new BusinessException("Choose a calendar range of up to 31 days", "INVALID_DATE_RANGE");
         }
         if (attendees != null && attendees < 1) {
             throw new BusinessException("Attendee count must be at least one", "INVALID_ATTENDEE_COUNT");
         }
+        LocalDate today = LocalDate.now();
+        LocalDate first = start.isAfter(today) ? start : today.plusDays(1);
+        if (first.isAfter(end)) return List.of();
+
         List<Venue> candidates = venueRepository.findAll().stream()
                 .filter(Venue::isActive)
                 .filter(venue -> !exceedsCapacity(venue, attendees))
+                .filter(layoutFits)
                 .toList();
-        LocalDate today = LocalDate.now();
-        return start.datesUntil(end.plusDays(1))
-                .filter(date -> date.isAfter(today))
-                .map(date -> new DayAvailability(date, candidates.stream()
-                        .anyMatch(venue -> isVenueAvailableForRange(venue, date, date, -1L, attendees, eventType))))
+        if (candidates.isEmpty()) {
+            return first.datesUntil(end.plusDays(1)).map(date -> new DayAvailability(date, false)).toList();
+        }
 
+        // Include the setup and teardown days that fall outside the displayed month.
+        LocalDate from = first;
+        LocalDate through = end;
+        for (Venue venue : candidates) {
+            LocalDate firstOccupied = bookingWindow(venue, eventType, first, first).from();
+            LocalDate lastOccupied = bookingWindow(venue, eventType, end, end).through();
+            if (firstOccupied.isBefore(from)) from = firstOccupied;
+            if (lastOccupied.isAfter(through)) through = lastOccupied;
+        }
+        Map<Long, NavigableSet<LocalDate>> blocked = new HashMap<>();
+        for (VenueBooking booking : venueBookingRepository.findBlockingRowsInRange(from, through, LocalDateTime.now())) {
+            addBlockedDate(blocked, booking.getVenue().getId(), booking.getBookingDate());
+        }
+        for (VenueUnavailableDate blackout : unavailableDateRepository.findCalendarBlackouts(from, through)) {
+            addBlockedDate(blocked, blackout.getVenue().getId(), blackout.getUnavailableDate());
+        }
+        // Retain the older availability rule for events without a corresponding venue booking row.
+        for (Event event : eventRepository.findVenueBookedEventsInRange(from, through, DEAD_STATUSES)) {
+            addBlockedDate(blocked, event.getVenueId(), event.getInquiry().getEventDate());
+        }
+
+        return first.datesUntil(end.plusDays(1))
+                .map(date -> new DayAvailability(date, candidates.stream().anyMatch(venue -> {
+                    var window = bookingWindow(venue, eventType, date, date);
+                    var dates = blocked.get(venue.getId());
+                    LocalDate conflict = dates == null ? null : dates.ceiling(window.from());
+                    return conflict == null || conflict.isAfter(window.through());
+                })))
                 .toList();
+    }
+
+    private static void addBlockedDate(Map<Long, NavigableSet<LocalDate>> blocked, Long venueId, LocalDate date) {
+        blocked.computeIfAbsent(venueId, id -> new TreeSet<>()).add(date);
     }
 
     /**

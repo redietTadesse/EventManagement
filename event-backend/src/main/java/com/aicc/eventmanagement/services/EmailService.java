@@ -6,17 +6,25 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.HtmlUtils;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -24,9 +32,13 @@ import java.util.List;
 public class EmailService {
 
     private final JavaMailSender mailSender;
+    private final RestClient emailApi = createEmailApi();
 
     @Value("${app.email.from:noreply@aicc.et}")
     private String fromEmail;
+
+    @Value("${app.email.brevo-api-key:}")
+    private String brevoApiKey;
 
     @Value("${app.email.enabled:true}")
     private boolean emailEnabled;
@@ -45,10 +57,66 @@ public class EmailService {
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
+    private static RestClient createEmailApi() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(5000);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
     public void sendWorkflowNotification(NotificationService.EmailRequested notice) {
-        String link = frontendUrl.replaceAll("/+$", "") + notice.path();
+        String link = notice.path() == null ? "" :
+                "\n\nOpen in AICC: " + frontendUrl.replaceAll("/+$", "") + notice.path();
         sendEmail(notice.recipient(), notice.title() + " – AICC",
-                notice.message() + "\n\nOpen in AICC: " + link);
+                notice.message() + link);
+    }
+
+    private boolean sendThroughEmailApi(String to, String subject, String body, boolean html) {
+        if (brevoApiKey == null || brevoApiKey.isBlank()) return false;
+
+        var payload = new HashMap<String, Object>();
+        payload.put("sender", Map.of("email", fromEmail, "name", "AICC Event Management"));
+        payload.put("to", List.of(Map.of("email", to)));
+        payload.put("subject", subject);
+        if (html) {
+            payload.put("htmlContent", body);
+        } else {
+            payload.put("textContent", body);
+            payload.put("htmlContent", "<html><body><div style=\"white-space: pre-wrap;\">"
+                    + HtmlUtils.htmlEscape(body) + "</div></body></html>");
+        }
+        for (int attempt = 1; ; attempt++) {
+            try {
+                emailApi.post().uri("https://api.brevo.com/v3/smtp/email")
+                        .header("api-key", brevoApiKey.strip())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(payload)
+                        .retrieve().toBodilessEntity();
+                recordDelivery("ACCEPTED_BY_MAIL_SERVER", to, subject);
+                return true;
+            } catch (RestClientResponseException e) {
+                int status = e.getStatusCode().value();
+                if (status == 429 && pauseBeforeRetry(attempt)) continue;
+                recordDelivery(status == 401 || status == 403 ? "FAILED_AUTHENTICATION" : "FAILED_DELIVERY", to, subject);
+                log.error("Email API rejected '{}' with HTTP {}", subject, status);
+                return true;
+            } catch (RestClientException e) {
+                recordDelivery("FAILED_DELIVERY", to, subject);
+                log.error("Email API request failed for '{}': {}", subject, e.getClass().getSimpleName());
+                return true;
+            }
+        }
+    }
+
+    private boolean pauseBeforeRetry(int attempt) {
+        if (attempt >= 3) return false;
+        try {
+            Thread.sleep(1000L * attempt);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /**
@@ -469,6 +537,8 @@ public class EmailService {
             return;
         }
 
+        if (sendThroughEmailApi(actualRecipient, subject, body, false)) return;
+
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(fromEmail);
@@ -511,6 +581,8 @@ public class EmailService {
             log.info("Email disabled. Would have sent HTML: {}", subject);
             return;
         }
+
+        if (sendThroughEmailApi(actualRecipient, subject, htmlBody, true)) return;
 
         try {
             MimeMessage message = mailSender.createMimeMessage();

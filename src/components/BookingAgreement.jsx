@@ -5,6 +5,11 @@ import AgreementRecord from './AgreementRecord';
 import api from '../api/axios';
 import { CheckIcon } from '@heroicons/react/24/solid';
 
+const receiptSources = [
+  'Commercial Bank of Ethiopia (CBE)', 'Awash Bank', 'Dashen Bank',
+  'Bank of Abyssinia', 'Hibret Bank', 'telebirr', 'M-PESA', 'Chapa', 'Other',
+];
+
 const stateLabels = {
   AWAITING_SIGNATURES: 'Waiting for both signatures',
   AWAITING_RECEIPT: 'Waiting for payment receipt',
@@ -42,6 +47,7 @@ export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }
   const consent = Boolean(contract?.revision) && contract.revision === consentRevision;
   const [printCopy, setPrintCopy] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [receiptSource, setReceiptSource] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -176,19 +182,32 @@ export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }
           <button className="btn-primary" disabled={busy || !consent}>Sign contract</button>
         </form>}
         {contract.rejectionReason && <p className="text-rose-700">Receipt returned: {contract.rejectionReason}</p>}
+        {contract.receiptUploadedAt && <p className="text-sm text-slate-600">Receipt source: <strong>{contract.receiptSource || 'Not specified'}</strong></p>}
         {contract.receiptUploadedAt && <button type="button" className="rounded border px-4 py-2" disabled={busy} onClick={() => perform(download)}>Download receipt</button>}
         {canUpload && <form className="space-y-3" onSubmit={e => {
           e.preventDefault();
           if (!receipt) return;
+          if (!receiptSources.includes(receiptSource)) { setError('Select the bank or payment platform that issued the receipt.'); return; }
           if (receipt.size > 5 * 1024 * 1024) { setError('The receipt must be 5 MB or smaller.'); return; }
           const form = new FormData();
           form.append('receipt', receipt);
-          perform(() => update('/receipt', form, { headers: { 'Content-Type': 'multipart/form-data' } }));
+          form.append('receiptSource', receiptSource);
+          perform(async () => {
+            await update('/receipt', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+            setReceipt(null);
+            setReceiptSource('');
+          });
         }}>
+          <label className="block text-sm">Bank or payment platform
+            <select className="mt-1 block w-full rounded border p-2 sm:max-w-sm" required disabled={busy} value={receiptSource} onChange={e => setReceiptSource(e.target.value)}>
+              <option value="">Select receipt source</option>
+              {receiptSources.map(source => <option key={source} value={source}>{source}</option>)}
+            </select>
+          </label>
           <label className="block">Upload proof of payment (PDF, PNG or JPEG, up to 5 MB)
             <input className="block" type="file" accept=".pdf,.png,.jpeg,.jpg" required onChange={e => setReceipt(e.target.files[0])} />
           </label>
-          <button className="btn-primary" disabled={busy || !receipt}>Submit receipt</button>
+          <button className="btn-primary" disabled={busy || !receipt || !receiptSource}>Submit receipt</button>
         </form>}
         {awaitingReview && <div className="space-y-3">
           <button type="button" className="btn-primary" disabled={busy || !reviewed || Boolean(contract.availabilityWarning)} onClick={() => perform(async () => {
