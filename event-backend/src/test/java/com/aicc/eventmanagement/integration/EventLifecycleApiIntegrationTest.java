@@ -105,6 +105,9 @@ class EventLifecycleApiIntegrationTest {
     @Autowired private com.aicc.eventmanagement.services.VendorService vendorService;
     @org.springframework.boot.test.mock.mockito.SpyBean
     private com.aicc.eventmanagement.services.EmailService workflowEmail;
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.aicc.eventmanagement.services.FaydaSandboxService faydaSandbox;
     @Autowired private JwtUtils jwt;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private UserRepository users;
@@ -1464,7 +1467,7 @@ class EventLifecycleApiIntegrationTest {
         long inquiry = acceptedInquiry();
         String inquiryLink = "/client/inquiries/" + inquiry;
         JsonNode clientInbox = call(GET, "/notifications", client, null, 200);
-        assertThat(clientInbox.path("unreadCount").asLong()).isEqualTo(2);
+        assertThat(clientInbox.path("unreadCount").asLong()).isEqualTo(3);
         JsonNode proposal = nodes(clientInbox.path("items")).stream()
                 .filter(item -> item.path("title").asText().equals("Your event proposal is ready"))
                 .findFirst().orElseThrow();
@@ -1478,7 +1481,7 @@ class EventLifecycleApiIntegrationTest {
         String markRead = "/notifications/" + proposal.path("id").asLong() + "/read";
         call(PATCH, markRead, coordinator, null, 404);
         call(PATCH, markRead, client, null, 204);
-        assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isEqualTo(1);
+        assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isEqualTo(2);
 
         String receipt = signAndUpload(inquiry);
         assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")))
@@ -1491,10 +1494,47 @@ class EventLifecycleApiIntegrationTest {
         respond(offer, av.user(), "ACCEPTED");
         respond(currentOffer(event, "security"), security.user(), "ACCEPTED");
         assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
-                .anyMatch(item -> item.path("title").asText().equals("Your event is confirmed")
-                        && item.path("path").asText().equals("/client/events/" + event));
+                .filteredOn(item -> item.path("title").asText().equals("Your event is confirmed")
+                        && item.path("path").asText().equals("/client/events/" + event)).hasSize(1);
+        assertNotice(av.user(), "Your assigned event is confirmed", "/vendor/assignments/" + offer.path("id").asLong());
+        assertWorkflowEmail(client.getEmail(), "We received your event inquiry", inquiryLink);
+        assertWorkflowEmail(coordinator.getEmail(), "Payment receipt ready to review", "/coordinator/inquiries/" + inquiry);
+        assertWorkflowEmail(client.getEmail(), "Your event is confirmed", "/client/events/" + event);
+        assertWorkflowEmail(av.user().getEmail(), "Your assigned event is confirmed", "/vendor/assignments/" + offer.path("id").asLong());
         call(PATCH, "/notifications/read-all", client, null, 204);
         assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isZero();
+    }
+
+    @Test
+    void inquiryClosureAndVendorApplicationDecisionsSendEmail() throws Exception {
+        long inquiry = submittedInquiry();
+        call(PATCH, "/inquiries/" + inquiry + "/status?status=CLOSED", client, null, 200);
+        assertWorkflowEmail(client.getEmail(), "Your event inquiry was closed", "/client/inquiries/" + inquiry);
+
+        User admin = user("applications-email-admin", Role.ADMIN);
+        for (String decision : List.of("approve", "reject")) {
+            String email = "applications-" + decision + "-" + run + "@example.test";
+            publicPost("/api/v1/vendor-applications", Map.of("companyName", "Applicant " + run,
+                    "contactPerson", "Applicant", "email", email, "phone", "0911000000", "serviceCategory", "av",
+                    "description", "Audio and video services", "password", "Fixture-only-password"), 200);
+            var pending = nodes(call(GET, "/vendor-applications?status=PENDING", admin, null, 200));
+            long id = pending.stream().filter(item -> item.path("email").asText().equals(email))
+                    .findFirst().orElseThrow().path("id").asLong();
+            call(POST, "/vendor-applications/" + id + "/" + decision, admin, null, 200);
+            assertWorkflowEmail(email, "We received your vendor application", null);
+            if (decision.equals("approve")) {
+                assertWorkflowEmail(email, "Your vendor application was approved", "/login/vendor");
+            } else {
+                assertWorkflowEmail(email, "Your vendor application was declined", null);
+            }
+        }
+    }
+
+    private void assertWorkflowEmail(String recipient, String title, String path) {
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).times(1))
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
+                        notice -> recipient.equals(notice.recipient()) && title.equals(notice.title())
+                                && java.util.Objects.equals(path, notice.path())));
     }
 
     @Test

@@ -84,15 +84,13 @@ public class NotificationService {
 
         appNotificationRepository.save(item);
 
-        if (user.getEmail() != null && !user.getEmail().isBlank()) {
-            events.publishEvent(
-                    new EmailRequested(
-                            user.getEmail(),
-                            title,
-                            message,
-                            destination.path(referenceId)
-                    )
-            );
+        requestEmail(user.getEmail(), title, message, destination.path(referenceId));
+    }
+
+    @Transactional
+    public void requestEmail(String email, String title, String message, String path) {
+        if (email != null && !email.isBlank()) {
+            events.publishEvent(new EmailRequested(email.strip(), title, message, path));
         }
     }
 }

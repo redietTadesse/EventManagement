@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.services;
 
+import com.aicc.eventmanagement.entities.AppNotification.Destination;
 import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.entities.Vendor;
 import com.aicc.eventmanagement.entities.VendorApplication;
@@ -30,6 +31,7 @@ public class VendorApplicationService {
     private final UserRepository userRepository;
     private final VendorRepository vendorRepository;
     private final PasswordEncoder passwordEncoder;
+    private final NotificationService notifications;
 
     /** Public step: stores the application only. No user or vendor exists yet. */
     @Transactional
@@ -59,6 +61,12 @@ public class VendorApplicationService {
                 .build();
 
         VendorApplication saved = applicationRepository.save(application);
+        notifications.requestEmail(email, "We received your vendor application",
+                "The AICC team will review your application and email you with a decision.", null);
+        for (User admin : userRepository.findByRoleOrderByUsernameAsc(Role.ADMIN)) {
+            notifications.notifyUser(admin.getId(), Destination.ADMIN_VENDOR_APPLICATIONS, saved.getId(),
+                    "New vendor application", "Open vendor applications to review the new submission.");
+        }
         log.info("Vendor application {} received for company={}", saved.getId(), saved.getCompanyName());
         return saved;
     }
@@ -79,8 +87,7 @@ public class VendorApplicationService {
     /** Admin step after the in-person document check: creates the login and the vendor together. */
     @Transactional
     public VendorApplication approve(Long id, String note, String adminUsername) {
-        VendorApplication application = get(id);
-        requirePending(application);
+        VendorApplication application = lockPending(id);
 
         if (Boolean.TRUE.equals(userRepository.existsByEmail(application.getEmail()))) {
             throw new BusinessException(
@@ -129,6 +136,8 @@ public class VendorApplicationService {
         application.setStatus(VendorApplicationStatus.APPROVED);
         application.setVendorId(vendor.getId());
         markReviewed(application, note, adminUsername);
+        notifications.requestEmail(application.getEmail(), "Your vendor application was approved",
+                "You can now sign in to the vendor portal with the username " + username + ".", "/login/vendor");
 
         log.info("Vendor application {} approved by {} -> vendor {} username {}",
                 id, adminUsername, vendor.getId(), username);
@@ -137,22 +146,26 @@ public class VendorApplicationService {
 
     @Transactional
     public VendorApplication reject(Long id, String note, String adminUsername) {
-        VendorApplication application = get(id);
-        requirePending(application);
+        VendorApplication application = lockPending(id);
 
         application.setStatus(VendorApplicationStatus.REJECTED);
         markReviewed(application, note, adminUsername);
+        notifications.requestEmail(application.getEmail(), "Your vendor application was declined",
+                "Contact the AICC team if you have questions about the decision.", null);
 
         log.info("Vendor application {} rejected by {}", id, adminUsername);
         return applicationRepository.save(application);
     }
 
-    private void requirePending(VendorApplication application) {
+    private VendorApplication lockPending(Long id) {
+        VendorApplication application = applicationRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new EntityNotFoundException("Vendor application", id));
         if (application.getStatus() != VendorApplicationStatus.PENDING) {
             throw new BusinessException(
                     "This application has already been " + application.getStatus().name().toLowerCase(),
                     "APPLICATION_ALREADY_REVIEWED");
         }
+        return application;
     }
 
     private void markReviewed(VendorApplication application, String note, String adminUsername) {

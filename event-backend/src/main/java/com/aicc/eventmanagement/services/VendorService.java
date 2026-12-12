@@ -1,6 +1,5 @@
 package com.aicc.eventmanagement.services;
 
-import com.aicc.eventmanagement.entities.AppNotification;
 import com.aicc.eventmanagement.entities.AppNotification.Destination;
 import com.aicc.eventmanagement.entities.Event;
 import com.aicc.eventmanagement.entities.Inquiry;
@@ -73,7 +72,6 @@ public class VendorService {
     private final ApplicationEventPublisher eventPublisher;
     private final WorkflowEngine workflowEngine;
     private final VendorRankingService rankingService;
-    private final NotificationService notificationService;
     private final VendorEligibilityService eligibilityService;
     private final VendorRatingService ratingService;
     private final NotificationService notifications;
@@ -159,7 +157,14 @@ public class VendorService {
                 .isActive(false)
                 .build();
         log.info("Vendor application received for company={} username={}", req.getCompanyName(), username);
-        return vendorRepository.save(vendor);
+        Vendor saved = vendorRepository.save(vendor);
+        notifications.requestEmail(user.getEmail(), "We received your vendor application",
+                "The AICC team will review your application and email you when your account is active.", null);
+        for (User admin : userRepository.findByRoleOrderByUsernameAsc(Role.ADMIN)) {
+            notifications.notifyUser(admin.getId(), Destination.ADMIN_OVERVIEW, saved.getId(),
+                    "New vendor account awaiting activation", "Open the vendor directory to review the new account.");
+        }
+        return saved;
     }
 
     private String uniqueUsernameFromEmail(String email) {
@@ -210,8 +215,13 @@ public class VendorService {
 
         if (vendor.getUserId() != null) {
             userRepository.findById(vendor.getUserId()).ifPresent(u -> {
+                boolean activating = vendor.isActive() && !u.isActive();
                 u.setActive(vendor.isActive());
                 userRepository.save(u);
+                if (activating) {
+                    notifications.requestEmail(u.getEmail(), "Your vendor account is active",
+                            "Sign in to the vendor portal with the username " + u.getUsername() + ".", "/login/vendor");
+                }
             });
         }
 
@@ -940,16 +950,6 @@ public class VendorService {
         workflowEngine.transition(event, target, triggeringRole);
         eventRepository.save(event);
 
-        if (target == EventStatus.CONFIRMED && current != EventStatus.CONFIRMED) {
-            notificationService.notifyUser(
-                    event.getInquiry().getClientId(),
-                    AppNotification.Destination.CLIENT_EVENT,
-                    event.getId(),
-                    "Your event is confirmed",
-                    "All required vendors have accepted. Your event is now confirmed."
-            );
-        }
-
         eventPublisher.publishEvent(new WorkflowTransitionEvent(
                 this,
                 current,
@@ -997,6 +997,7 @@ public class VendorService {
         }
 
         assignment = assignmentRepository.findById(assignmentId).orElseThrow();
+        eventPublisher.publishEvent(new VendorAssignmentEvent(this, assignment));
         log.info("Vendor {} claimed open assignment {}", vendorId, assignmentId);
         evaluateEventRollup(assignment.getEvent(), Role.VENDOR);
         return assignment;

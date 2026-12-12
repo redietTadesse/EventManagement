@@ -30,3 +30,9 @@ npm.cmd run dev
 Open [the app](http://localhost:5173) or [the API reference](http://localhost:8080/swagger-ui/index.html). The frontend uses `http://localhost:8080/api/v1` by default. Set `VITE_API_URL` before starting Vite to use a different API.
 
 For a repeatable demo with disposable data, use the isolated browser setup in the [testing guide](event-backend/TESTING.md).
+
+## Workflow email
+
+On Render, set `BREVO_API_KEY` to a Brevo API key and `APP_EMAIL_FROM` to the sender address configured in Brevo. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Email is enabled by default and can be disabled with `APP_EMAIL_ENABLED=false`. The backend uses the Brevo HTTPS API when the key is configured. For SMTP environments, leave the key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` with credentials for the SMTP server.
+
+The admin email log records delivery attempts and whether the mail provider accepted them. Use accounts with real inboxes to verify delivery.
