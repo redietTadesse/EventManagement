@@ -210,13 +210,13 @@ public class BookingAgreementService {
                 : agreement.getReceiptUploadedAt() != null ? "AWAITING_REVIEW"
                 : agreement.getClientSignedAt() != null && agreement.getCoordinatorSignedAt() != null
                     ? "AWAITING_RECEIPT" : "AWAITING_SIGNATURES";
+        boolean activeHold = !state.equals("BOOKED")
+                && venues.hasContractHold(inquiry.getId(), terms.venueId(), terms.bookedFrom(), terms.bookedThrough());
         return new View(state, terms, revision, agreement.getClientSignature(), agreement.getClientSignedAt(),
                 agreement.getCoordinatorSignature(), agreement.getCoordinatorSignedAt(), agreement.getReceiptUploadedAt(),
                 agreement.getRejectionReason(), agreement.getVerifiedAt(), client, !client,
-                state.equals("BOOKED") || state.equals("TERMS_CHANGED")
-                        || venues.hasContractHold(inquiry.getId(), terms.venueId(), terms.bookedFrom(), terms.bookedThrough())
-                        ? null : availabilityWarning(terms), !state.equals("BOOKED") &&
-                        venues.hasContractHold(inquiry.getId(), terms.venueId(), terms.bookedFrom(), terms.bookedThrough()));
+                state.equals("BOOKED") || state.equals("TERMS_CHANGED") || activeHold
+                        ? null : availabilityWarning(terms), activeHold);
     }
 
     private boolean matchesCurrentTerms(Inquiry inquiry, BookingAgreement agreement) {
@@ -230,9 +230,9 @@ public class BookingAgreementService {
 
     private String availabilityWarning(Terms terms) {
         if (terms.bookedFrom().isBefore(LocalDate.now())) return "The venue booking window has already started.";
-        return venues.explainVenueFit(terms.eventDate(), terms.endDate(), terms.attendees(), null, terms.eventType())
-                .stream().filter(fit -> fit.venueId().equals(terms.venueId()) && !fit.eligible())
-                .findFirst().map(fit -> String.join(" ", fit.blockers())).orElse(null);
+        return venues.explainSingleVenueFit(terms.venueId(), terms.eventDate(), terms.endDate(),
+                        terms.attendees(), terms.eventType())
+                .filter(fit -> !fit.eligible()).map(fit -> String.join(" ", fit.blockers())).orElse(null);
     }
 
     private BookingAgreement signed(Inquiry inquiry) {
