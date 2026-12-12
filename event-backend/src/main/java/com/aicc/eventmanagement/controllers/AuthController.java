@@ -6,6 +6,7 @@ import com.aicc.eventmanagement.enums.VendorApplicationStatus;
 import com.aicc.eventmanagement.payload.JwtResponse;
 import com.aicc.eventmanagement.payload.LoginRequest;
 import com.aicc.eventmanagement.payload.SignupRequest;
+import com.aicc.eventmanagement.payload.UserResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
 import com.aicc.eventmanagement.security.JwtUtils;
@@ -45,7 +46,7 @@ public class AuthController {
         if (!user.isActive()) return ResponseEntity.status(403).body("This account is inactive. Contact the administrator.");
 
         String jwt = jwtUtils.generateJwtToken(user.getUsername(), user.getRole().name(), user.getTokenVersion());
-        return ResponseEntity.ok(new JwtResponse(jwt, user.getRole().name()));
+        return ResponseEntity.ok(new JwtResponse(jwt, UserResponse.from(user)));
     }
 
     // Only true when the password also matches, so this cannot be used to discover who has applied.
