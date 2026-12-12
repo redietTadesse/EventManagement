@@ -343,7 +343,7 @@ test('a client compares seating-specific capacity and carries the chosen venue a
   });
 });
 
-test('a client previews a layout, sees the preferred room conflict and sends nonbinding preferences together', async () => {
+test('a client previews a layout, can inspect room availability and sends nonbinding preferences together', async () => {
   const user = userEvent.setup();
   const writes = [];
   openWorkspace('CLIENT', {
@@ -356,7 +356,13 @@ test('a client previews a layout, sees the preferred room conflict and sends non
     writes.push([config.url, JSON.parse(config.data)]); return {id:42};
   });
   await screen.findByText(/28 fewer than requested/);
-  await screen.findByText('Room is held for another booking.', {selector:'.preference-summary p'});
+  const availability = await screen.findByText('See availability across all rooms');
+  assert.equal(availability.closest('details').open, false);
+  assert.equal(screen.queryByText('Your preferred room does not match this request.'), null);
+  assert.equal(screen.queryByText('You can keep this preference and ask your coordinator for alternatives.'), null);
+  await user.click(availability);
+  assert.equal(availability.closest('details').open, true);
+  assert.ok(screen.getByText('Room is held for another booking.'));
   await user.click(screen.getByRole('button',{name:'View from above'}));
   assert.equal(screen.getByRole('button',{name:'View from above'}).getAttribute('aria-pressed'), 'true');
   await user.click(screen.getByText('Which setups fit 160 guests?'));

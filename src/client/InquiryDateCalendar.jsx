@@ -186,11 +186,9 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
       {validRange && !rangeResult && <p role="status" className="text-sm text-slate-600">Checking your selected dates…</p>}
       {inspectedDate&&!readOnly&&<button type="button" className="btn-outline" onClick={()=>selectDate(inspectedDate,choosingEnd)}>Use this date and ask AICC for alternatives</button>}
       {validRange && rangeResult?.venues && (
-        <div ref={rangeReasons} tabIndex={-1}>{preferredFit ? <>
-          <div className="preference-summary" role="status"><h3>{preferredFit.name}</h3><p>{preferredFit.available ? 'Your preferred room is available for the requested window.' : 'Your preferred room does not match this request.'}</p>
-            {!preferredFit.available && <><p>{preferredFit.reasons.join(' ')}</p><small>You can keep this preference and ask your coordinator for alternatives.</small></>}
-          </div><details><summary className="cursor-pointer font-medium">See availability across all rooms</summary><VenueAvailabilityReasons venues={rangeResult.venues} /></details>
-        </> : <VenueAvailabilityReasons venues={rangeResult.venues}
+        <div ref={rangeReasons} tabIndex={-1}>{preferredFit ?
+          <details><summary className="cursor-pointer font-medium">See availability across all rooms</summary><VenueAvailabilityReasons venues={rangeResult.venues} /></details>
+        : <VenueAvailabilityReasons venues={rangeResult.venues}
           dateLabel={[end && end !== start ? `${start} through ${end}` : start, attendance && `${attendance} attendees`].filter(Boolean).join(' · ')} />}</div>
       )}
       {rangeResult?.venues && (!rangeResult.available || preferredFit?.available === false) && children}
