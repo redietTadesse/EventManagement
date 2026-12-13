@@ -638,6 +638,11 @@ public class VenueService {
      */
     @Transactional
     public List<VenueBooking> holdVenue(Long venueId, LocalDate startDate, int days, String heldBy) {
+        return holdVenue(venueId, startDate, days, heldBy, null);
+    }
+
+    private List<VenueBooking> holdVenue(Long venueId, LocalDate startDate, int days, String heldBy,
+                                        LocalDateTime deadline) {
         if (days < 1 || days > MAX_HOLD_DAYS) {
             throw new BusinessException("A hold must cover between 1 and " + MAX_HOLD_DAYS + " days");
         }
@@ -653,17 +658,18 @@ public class VenueService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiresAt = now.plusHours(holdExpiryHours);
+        LocalDateTime expiresAt = deadline == null ? now.plusHours(holdExpiryHours) : deadline;
+        LocalDate lastDate = startDate.plusDays(days - 1L);
+        if (deadline != null && unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(venueId, startDate, lastDate)) {
+            throw new BusinessException("The venue is blocked during the requested booking window.", "VENUE_UNAVAILABLE");
+        }
+        if (eventRepository.countVenueEventsInRangeExcludingEvent(venueId, startDate, lastDate, DEAD_STATUSES, -1L) > 0) {
+            throw new BusinessException("The venue already has an event during the requested hold.", "VENUE_CONFLICT");
+        }
         List<VenueBooking> result = new ArrayList<>();
 
         for (int i = 0; i < days; i++) {
             LocalDate date = startDate.plusDays(i);
-
-            if (eventRepository.isVenueBookedOn(venueId, date, DEAD_STATUSES)) {
-                throw new BusinessException(
-                        String.format("Venue %s already has an event on %s", venue.getName(), date),
-                        "VENUE_CONFLICT");
-            }
 
             VenueBooking existing = currentBookingForUpdate(venueId, date).orElse(null);
 
@@ -820,14 +826,9 @@ public class VenueService {
 
     @Transactional
     public void holdForContract(Long inquiryId, Long venueId, LocalDate from, LocalDate through, java.time.Instant deadline) {
-        getByIdForUpdate(venueId);
-        if (unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(venueId, from, through))
-            throw new BusinessException("The venue is blocked during the requested booking window.", "VENUE_UNAVAILABLE");
         int days = Math.toIntExact(java.time.temporal.ChronoUnit.DAYS.between(from, through) + 1);
-        var rows = holdVenue(venueId, from, days, "contract:" + inquiryId);
         var expiry = java.time.LocalDateTime.ofInstant(deadline, java.time.ZoneId.systemDefault());
-        rows.forEach(row -> row.setExpiresAt(expiry));
-        venueBookingRepository.saveAll(rows);
+        holdVenue(venueId, from, days, "contract:" + inquiryId, expiry);
     }
 
     public boolean hasContractHold(Long inquiryId, Long venueId, LocalDate from, LocalDate through) {
