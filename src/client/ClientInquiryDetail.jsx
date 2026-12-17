@@ -1,7 +1,7 @@
 import AvailabilityWaitingList from '../components/AvailabilityWaitingList';
 import InquiryBusinessDetails from '../components/InquiryBusinessDetails';
 import ProposalReview from '../components/ProposalReview';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import AuditTimeline from '../components/AuditTimeline';
@@ -34,7 +34,8 @@ export default function ClientInquiryDetail() {
   const navigate = useNavigate();
   const { fetchInquiryById, acceptProposal, rejectProposal } = useApp();
   const [inquiry, setInquiry] = useState(null);
-  const [timeline, setTimeline] = useState(null);
+  const [timelineResult, setTimelineResult] = useState(null);
+  const [timelineRevision, setTimelineRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -42,25 +43,32 @@ export default function ClientInquiryDetail() {
   const [changeReason, setChangeReason] = useState('');
   const [responseNotice, setResponseNotice] = useState('');
 
-  const loadInquiry = useCallback(async () => {
-    try {
-      const data = await fetchInquiryById(id);
-      setInquiry(data);
-
-      const timelineRes = await api.get(`/inquiries/${id}/timeline`);
-      setTimeline(timelineRes.data);
-
-      setError('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load inquiry details');
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setInquiry(null);
+    setError('');
+    fetchInquiryById(id)
+      .then(data => { if (active) setInquiry(data); })
+      .catch(err => { if (active) setError(err.response?.data?.message || 'Failed to load inquiry details'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [fetchInquiryById, id]);
 
   useEffect(() => {
-    loadInquiry();
-  }, [loadInquiry]);
+    const controller = new AbortController();
+    api.get(`/inquiries/${id}/timeline`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setTimelineResult({ id, revision: timelineRevision, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTimelineResult({ id, revision: timelineRevision, error: true });
+      });
+    return () => controller.abort();
+  }, [id, timelineRevision]);
+  const currentTimeline = timelineResult?.id === id && timelineResult?.revision === timelineRevision
+    ? timelineResult : null;
+  const timeline = currentTimeline?.data;
   useEffect(() => {
     if (loading || String(inquiry?.id) !== id || !['#client-agreement', '#client-proposal'].includes(hash)) return;
     const section = document.getElementById(hash.slice(1));
@@ -79,8 +87,7 @@ export default function ClientInquiryDetail() {
           ? await rejectProposal(id, changeReason)
           : await rejectProposal(id);
       setInquiry(updated);
-      api.get(`/inquiries/${id}/timeline`).then(response => setTimeline(response.data))
-        .catch(() => setError('Your response was saved, but progress could not be refreshed. Refresh this page to try again.'));
+      setTimelineRevision(value => value + 1);
       if (decision === 'changes') {
         setChangeMode(false);
         setChangeReason('');
@@ -153,6 +160,10 @@ export default function ClientInquiryDetail() {
           </div>
           {timeline && <EventTimeline timeline={timeline} status={status}
             proposalAccepted={inquiry.status === 'PROPOSAL_ACCEPTED' || inquiry.status === 'EVENT_CREATED' || Boolean(event?.id)} />}
+          {currentTimeline?.error && <p role="status" className="px-5 pb-4 text-sm text-emerald-50">
+            Booking progress could not be loaded.{' '}
+            <button type="button" className="underline" onClick={() => setTimelineRevision(value => value + 1)}>Retry</button>
+          </p>}
         </section>
 
         {responseNotice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{responseNotice}</p>}

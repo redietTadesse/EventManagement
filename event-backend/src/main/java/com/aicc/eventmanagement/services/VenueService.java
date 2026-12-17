@@ -18,6 +18,7 @@ import com.aicc.eventmanagement.repositories.EventRepository;
 import com.aicc.eventmanagement.repositories.VenueBookingRepository;
 import com.aicc.eventmanagement.repositories.VenueRepository;
 import com.aicc.eventmanagement.repositories.VenueUnavailableDateRepository;
+import com.aicc.eventmanagement.util.VenueBookingWindow;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,8 +35,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableSet;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -168,32 +171,27 @@ public class VenueService {
 
     // --- Availability ---
     public List<Venue> getAvailableForProposal(LocalDate start, LocalDate end, Integer attendees, String type, String setup, Long inquiryId) {
-        if(inquiryId==null)return getAvailableVenues(start,end,attendees,type,setup);
-        return venueRepository.findAll().stream().filter(Venue::isActive).filter(v->{
-            Integer seats=LayoutCapacity.capacity(v,setup);if(seats==null||(attendees!=null&&attendees>seats))return false;
-            var window=bookingWindow(v,type,start,end==null?start:end);
-            if(unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(v.getId(),window.from(),window.through()))return false;
-            if(eventRepository.countVenueEventsInRangeExcludingEvent(v.getId(),window.from(),window.through(),DEAD_STATUSES,-1L)>0)return false;
-            return venueBookingRepository.findBlockingRowsInRange(window.from(),window.through(),LocalDateTime.now()).stream()
-                .filter(row->row.getVenue().getId().equals(v.getId())).noneMatch(row->row.getStatus()==VenueBooking.BookingStatus.CONFIRMED
-                    ||!java.util.Objects.equals(row.getHeldBy(),"contract:"+inquiryId));
-        }).toList();
+        if (inquiryId == null) return getAvailableVenues(start, end, attendees, type, setup);
+        validateAvailabilityRange(start, end, attendees);
+        var candidates = venueRepository.findAll().stream().filter(Venue::isActive)
+                .filter(venue -> fitsLayout(venue, setup, attendees)).toList();
+        return filterAvailableVenues(candidates, start, end, type, "contract:" + inquiryId);
     }
     public List<Venue> getAvailableVenues(LocalDate start, LocalDate end, Integer attendees, String type, String setup) {
         return getAvailableVenues(start, end, attendees, type).stream()
-                .filter(v -> LayoutCapacity.capacity(v, setup) != null && (attendees == null || LayoutCapacity.capacity(v, setup) >= attendees)).toList();
+                .filter(venue -> fitsLayout(venue, setup, attendees)).toList();
     }
 
+    private static boolean fitsLayout(Venue venue, String setup, Integer attendees) {
+        Integer seats = LayoutCapacity.capacity(venue, setup);
+        return seats != null && (attendees == null || seats >= attendees);
+    }
+
+    @Transactional(readOnly = true)
     public List<VenueFitResponse> explainVenueFit(LocalDate start, LocalDate end, Integer attendees,
             Long exclude, String type, String setup) {
-        return explainVenueFit(start, end, attendees, exclude, type).stream().map(fit -> {
-            var capacity = LayoutCapacity.capacity(getById(fit.venueId()), setup);
-            var blockers = new ArrayList<>(fit.blockers());
-            if (capacity == null) blockers.add("Capacity for " + setup + " setup needs confirmation.");
-            else if (attendees != null && capacity < attendees) blockers.add("Seats " + capacity + " in " + setup + " setup; " + attendees + " requested.");
-            return new VenueFitResponse(fit.venueId(), fit.name(), fit.location(), capacity, fit.active(), blockers.isEmpty(),
-                    fit.blockedFrom(), fit.blockedThrough(), fit.explanation(), blockers);
-        }).toList();
+        validateAvailabilityRange(start, end, attendees);
+        return explainVenues(venueRepository.findAll(), start, end, attendees, exclude, type, setup, true);
     }
 
     public boolean isVenueAvailable(Long venueId, LocalDate date) {
@@ -271,24 +269,37 @@ public class VenueService {
     }
 
     public List<Venue> getAvailableVenues(LocalDate startDate, LocalDate endDate, Integer expectedAttendees, String eventType) {
+        validateAvailabilityRange(startDate, endDate, expectedAttendees);
+        var candidates = venueRepository.findAll().stream()
+                .filter(Venue::isActive)
+                .filter(v -> !exceedsCapacity(v, expectedAttendees))
+                .toList();
+        return filterAvailableVenues(candidates, startDate, endDate, eventType, null);
+    }
+
+    private List<Venue> filterAvailableVenues(List<Venue> candidates, LocalDate start, LocalDate end,
+                                             String eventType, String allowedHoldOwner) {
+        if (candidates.isEmpty()) return List.of();
+        var range = loadVenueRange(candidates, start, end, eventType);
+        return candidates.stream()
+                .filter(venue -> !range.conflicts(venue.getId(), -1L, allowedHoldOwner).blocked())
+                .toList();
+    }
+
+    private static void validateAvailabilityRange(LocalDate startDate, LocalDate endDate, Integer expectedAttendees) {
         if (startDate == null || (endDate != null && endDate.isBefore(startDate))) {
             throw new BusinessException("End date cannot be before start date", "INVALID_DATE_RANGE");
         }
         if (expectedAttendees != null && expectedAttendees < 1) {
             throw new BusinessException("Attendee count must be at least one", "INVALID_ATTENDEE_COUNT");
         }
-        return venueRepository.findAll().stream()
-                .filter(Venue::isActive)
-                .filter(v -> !exceedsCapacity(v, expectedAttendees))
-                .filter(v -> isVenueAvailableForRange(v, startDate, endDate, -1L, expectedAttendees, eventType))
-                .toList();
     }
 
     public record DayAvailability(LocalDate date, boolean available) {}
 
-    private static com.aicc.eventmanagement.util.VenueBookingWindow bookingWindow(
+    private static VenueBookingWindow bookingWindow(
             Venue venue, String eventType, LocalDate start, LocalDate end) {
-        return com.aicc.eventmanagement.util.VenueBookingWindow.forEvent(eventType, start, end,
+        return VenueBookingWindow.forEvent(eventType, start, end,
                 venue.getSetupBufferDays(), venue.getTeardownBufferDays());
     }
 
@@ -300,10 +311,7 @@ public class VenueService {
     @Transactional(readOnly = true)
     public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
                                                         String eventType, String setup) {
-        return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> {
-            Integer seats = LayoutCapacity.capacity(venue, setup);
-            return seats != null && (attendees == null || seats >= attendees);
-        });
+        return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> fitsLayout(venue, setup, attendees));
     }
 
     private List<DayAvailability> loadAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
@@ -381,33 +389,85 @@ public class VenueService {
     @Transactional(readOnly = true)
     public List<VenueFitResponse> explainVenueFit(
             LocalDate startDate, LocalDate endDate, Integer expectedAttendees, Long excludedEventId, String eventType) {
-        if (startDate == null || (endDate != null && endDate.isBefore(startDate))) {
-            throw new BusinessException("End date cannot be before start date", "INVALID_DATE_RANGE");
-        }
-        if (expectedAttendees != null && expectedAttendees < 1) {
-            throw new BusinessException("Attendee count must be at least one", "INVALID_ATTENDEE_COUNT");
-        }
+        validateAvailabilityRange(startDate, endDate, expectedAttendees);
+        return explainVenues(venueRepository.findAll(), startDate, endDate, expectedAttendees,
+                excludedEventId, eventType, null, false);
+    }
 
-        LocalDate actualEndDate = endDate != null ? endDate : startDate;
+    @Transactional(readOnly = true)
+    public Optional<VenueFitResponse> explainSingleVenueFit(
+            Long venueId, LocalDate start, LocalDate end, Integer attendees, String eventType) {
+        validateAvailabilityRange(start, end, attendees);
+        return venueRepository.findById(venueId).map(venue ->
+                explainVenues(List.of(venue), start, end, attendees, null, eventType, null, false).get(0));
+    }
+
+    private List<VenueFitResponse> explainVenues(List<Venue> venues, LocalDate start, LocalDate end,
+            Integer attendees, Long excludedEventId, String eventType, String setup, boolean checkLayout) {
+        if (venues.isEmpty()) return List.of();
         long eventIdToExclude = excludedEventId != null ? excludedEventId : -1L;
-        return venueRepository.findAll().stream()
-                .map(venue -> explainVenue(venue, startDate, actualEndDate,
-                        expectedAttendees, eventIdToExclude, eventType))
+        var range = loadVenueRange(venues, start, end, eventType);
+        return venues.stream()
+                .map(venue -> explainVenue(venue, range.windows().get(venue.getId()), attendees,
+                        range.conflicts(venue.getId(), eventIdToExclude, null), setup, checkLayout))
                 .toList();
     }
 
-    private VenueFitResponse explainVenue(
-            Venue venue, LocalDate startDate, LocalDate endDate,
-            Integer expectedAttendees, Long excludedEventId, String eventType) {
-        var window = bookingWindow(venue, eventType, startDate, endDate);
+    private VenueRange loadVenueRange(List<Venue> venues, LocalDate start, LocalDate end, String eventType) {
+        Map<Long, VenueBookingWindow> windows = new HashMap<>();
+        LocalDate from = start;
+        LocalDate through = end == null ? start : end;
+        for (Venue venue : venues) {
+            var window = bookingWindow(venue, eventType, start, end);
+            windows.put(venue.getId(), window);
+            if (window.from().isBefore(from)) from = window.from();
+            if (window.through().isAfter(through)) through = window.through();
+        }
+        var bookings = venueBookingRepository.findBlockingRowsInRange(from, through, LocalDateTime.now()).stream()
+                .collect(Collectors.groupingBy(booking -> booking.getVenue().getId()));
+        var blackouts = unavailableDateRepository.findCalendarBlackouts(from, through).stream()
+                .collect(Collectors.groupingBy(blackout -> blackout.getVenue().getId()));
+        var events = eventRepository.findVenueBookedEventsInRange(from, through, DEAD_STATUSES).stream()
+                .collect(Collectors.groupingBy(Event::getVenueId));
+        return new VenueRange(windows, bookings, blackouts, events);
+    }
+
+    private record VenueConflicts(boolean hold, boolean blackout, boolean confirmedBooking, boolean activeEvent) {
+        boolean blocked() {
+            return hold || blackout || confirmedBooking || activeEvent;
+        }
+    }
+
+    private record VenueRange(Map<Long, VenueBookingWindow> windows, Map<Long, List<VenueBooking>> bookings,
+            Map<Long, List<VenueUnavailableDate>> blackouts, Map<Long, List<Event>> events) {
+        VenueConflicts conflicts(Long venueId, long excludeEventId, String allowedHoldOwner) {
+            var window = windows.get(venueId);
+            var relevantBookings = bookings.getOrDefault(venueId, List.of()).stream()
+                    .filter(booking -> contains(window, booking.getBookingDate())).toList();
+            boolean held = relevantBookings.stream().anyMatch(booking -> booking.getStatus() == VenueBooking.BookingStatus.HELD
+                    && (allowedHoldOwner == null || !allowedHoldOwner.equals(booking.getHeldBy())));
+            boolean confirmed = relevantBookings.stream().anyMatch(booking -> booking.getStatus() == VenueBooking.BookingStatus.CONFIRMED
+                    && (booking.getEvent() == null || booking.getEvent().getId() != excludeEventId));
+            boolean blackout = blackouts.getOrDefault(venueId, List.of()).stream()
+                    .anyMatch(row -> contains(window, row.getUnavailableDate()));
+            boolean activeEvent = events.getOrDefault(venueId, List.of()).stream()
+                    .anyMatch(event -> event.getId() != excludeEventId && contains(window, event.getInquiry().getEventDate()));
+            return new VenueConflicts(held, blackout, confirmed, activeEvent);
+        }
+
+        private static boolean contains(VenueBookingWindow window, LocalDate date) {
+            return !date.isBefore(window.from()) && !date.isAfter(window.through());
+        }
+    }
+
+    private VenueFitResponse explainVenue(Venue venue, VenueBookingWindow window, Integer expectedAttendees,
+                                         VenueConflicts conflicts, String setup, boolean checkLayout) {
         LocalDate blockedFrom = window.from();
         LocalDate blockedThrough = window.through();
         List<String> explanation = new ArrayList<>();
         List<String> blockers = new ArrayList<>();
 
-        boolean activeHold = venueBookingRepository.findBlockingRowsInRange(blockedFrom, blockedThrough, LocalDateTime.now()).stream()
-                .anyMatch(row -> row.getVenue().getId().equals(venue.getId()) && row.getStatus() == VenueBooking.BookingStatus.HELD);
-        if (activeHold) blockers.add("A live venue hold protects dates within the required booking window.");
+        if (conflicts.hold()) blockers.add("A live venue hold protects dates within the required booking window.");
 
         if (venue.isActive()) {
             explanation.add("Venue is active.");
@@ -426,29 +486,31 @@ public class VenueService {
             explanation.add("Capacity fits " + expectedAttendees + " expected attendees.");
         }
 
-        boolean blockedDate = unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(
-                venue.getId(), blockedFrom, blockedThrough);
-        if (blockedDate) {
+        if (conflicts.blackout()) {
             blockers.add("An administrator-blocked date overlaps the setup, event, or teardown window.");
         } else {
             explanation.add("No administrator-blocked date overlaps " + blockedFrom + " through " + blockedThrough + ".");
         }
 
-        long confirmedBookings = venueBookingRepository.countConfirmedBookingsInRangeExcludingEvent(
-                venue.getId(), blockedFrom, blockedThrough, excludedEventId);
-        if (confirmedBookings > 0) {
+        if (conflicts.confirmedBooking()) {
             blockers.add("Another confirmed venue booking overlaps the setup, event, or teardown window.");
         }
 
-        long scheduledEvents = eventRepository.countVenueEventsInRangeExcludingEvent(
-                venue.getId(), blockedFrom, blockedThrough, DEAD_STATUSES, excludedEventId);
-        if (scheduledEvents > 0) {
+        if (conflicts.activeEvent()) {
             blockers.add("Another active event uses this venue during the setup, event, or teardown window.");
         }
 
         explanation.addAll(blockers);
+        Integer capacity = venue.getCapacity();
+        if (checkLayout) {
+            capacity = LayoutCapacity.capacity(venue, setup);
+            if (capacity == null) blockers.add("Capacity for " + setup + " setup needs confirmation.");
+            else if (expectedAttendees != null && capacity < expectedAttendees) {
+                blockers.add("Seats " + capacity + " in " + setup + " setup; " + expectedAttendees + " requested.");
+            }
+        }
         return new VenueFitResponse(venue.getId(), venue.getName(), venue.getLocation(),
-                venue.getCapacity(), venue.isActive(), blockers.isEmpty(), blockedFrom, blockedThrough,
+                capacity, venue.isActive(), blockers.isEmpty(), blockedFrom, blockedThrough,
                 List.copyOf(explanation), List.copyOf(blockers));
     }
 
@@ -576,6 +638,11 @@ public class VenueService {
      */
     @Transactional
     public List<VenueBooking> holdVenue(Long venueId, LocalDate startDate, int days, String heldBy) {
+        return holdVenue(venueId, startDate, days, heldBy, null);
+    }
+
+    private List<VenueBooking> holdVenue(Long venueId, LocalDate startDate, int days, String heldBy,
+                                        LocalDateTime deadline) {
         if (days < 1 || days > MAX_HOLD_DAYS) {
             throw new BusinessException("A hold must cover between 1 and " + MAX_HOLD_DAYS + " days");
         }
@@ -591,17 +658,18 @@ public class VenueService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiresAt = now.plusHours(holdExpiryHours);
+        LocalDateTime expiresAt = deadline == null ? now.plusHours(holdExpiryHours) : deadline;
+        LocalDate lastDate = startDate.plusDays(days - 1L);
+        if (deadline != null && unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(venueId, startDate, lastDate)) {
+            throw new BusinessException("The venue is blocked during the requested booking window.", "VENUE_UNAVAILABLE");
+        }
+        if (eventRepository.countVenueEventsInRangeExcludingEvent(venueId, startDate, lastDate, DEAD_STATUSES, -1L) > 0) {
+            throw new BusinessException("The venue already has an event during the requested hold.", "VENUE_CONFLICT");
+        }
         List<VenueBooking> result = new ArrayList<>();
 
         for (int i = 0; i < days; i++) {
             LocalDate date = startDate.plusDays(i);
-
-            if (eventRepository.isVenueBookedOn(venueId, date, DEAD_STATUSES)) {
-                throw new BusinessException(
-                        String.format("Venue %s already has an event on %s", venue.getName(), date),
-                        "VENUE_CONFLICT");
-            }
 
             VenueBooking existing = currentBookingForUpdate(venueId, date).orElse(null);
 
@@ -758,20 +826,15 @@ public class VenueService {
 
     @Transactional
     public void holdForContract(Long inquiryId, Long venueId, LocalDate from, LocalDate through, java.time.Instant deadline) {
-        getByIdForUpdate(venueId);
-        if (unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(venueId, from, through))
-            throw new BusinessException("The venue is blocked during the requested booking window.", "VENUE_UNAVAILABLE");
         int days = Math.toIntExact(java.time.temporal.ChronoUnit.DAYS.between(from, through) + 1);
-        var rows = holdVenue(venueId, from, days, "contract:" + inquiryId);
         var expiry = java.time.LocalDateTime.ofInstant(deadline, java.time.ZoneId.systemDefault());
-        rows.forEach(row -> row.setExpiresAt(expiry));
-        venueBookingRepository.saveAll(rows);
+        holdVenue(venueId, from, days, "contract:" + inquiryId, expiry);
     }
 
     public boolean hasContractHold(Long inquiryId, Long venueId, LocalDate from, LocalDate through) {
-        return venueBookingRepository.findByVenueId(venueId).stream()
-                .filter(row -> !row.getBookingDate().isBefore(from) && !row.getBookingDate().isAfter(through))
-                .filter(row -> row.isActiveHold(LocalDateTime.now()) && java.util.Objects.equals(row.getHeldBy(), "contract:" + inquiryId))
+        String holdOwner = "contract:" + inquiryId;
+        return venueBookingRepository.findActiveHoldOwners(venueId, from, through, LocalDateTime.now()).stream()
+                .filter(holdOwner::equals)
                 .count() == java.time.temporal.ChronoUnit.DAYS.between(from, through) + 1;
     }
 

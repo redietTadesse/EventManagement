@@ -177,9 +177,12 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
         ))}
       </div>
       {!monthResult && <p role="status" className="text-sm text-slate-600">Checking calendar availability…</p>}
+      {monthResult?.retrying && <p role="status" className="text-sm text-slate-600">
+        The calendar is taking longer than expected. Retrying…
+      </p>}
       {(monthResult?.error || rangeResult?.error) && (
         <p role="status" className="text-sm text-amber-800">
-          Availability could not be checked.{' '}
+          {monthResult?.authError ? 'Calendar access was denied. Sign in again to check availability.' : 'Availability could not be checked.'}{' '}
           <button type="button" className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button>
         </p>
       )}

@@ -21,6 +21,8 @@ public interface VendorRepository extends JpaRepository<Vendor, Long> {
 
     List<Vendor> findByIsActive(boolean isActive);
 
+    long countByIsActive(boolean isActive);
+
     @Query("SELECT v FROM Vendor v WHERE v.serviceCategory = :category AND v.isActive = true")
     List<Vendor> findActiveByCategory(@Param("category") String category);
 

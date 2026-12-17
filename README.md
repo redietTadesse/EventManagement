@@ -33,6 +33,6 @@ For a repeatable demo with disposable data, use the isolated browser setup in th
 
 ## Workflow email
 
-On Render, set `BREVO_API_KEY` to a Brevo API key and `APP_EMAIL_FROM` to the sender address configured in Brevo. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Email is enabled by default and can be disabled with `APP_EMAIL_ENABLED=false`. The backend uses the Brevo HTTPS API when the key is configured. For SMTP environments, leave the key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` with credentials for the SMTP server.
+On Render, set `RESEND_API_KEY` to a Resend API key, `APP_EMAIL_FROM` to an address on your verified sending domain, and `APP_EMAIL_ENABLED=true` to enable delivery on the defense profile. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Resend sends through HTTPS. For SMTP environments, leave the Resend key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` for your SMTP server.
 
 The admin email log records delivery attempts and whether the mail provider accepted them. Use accounts with real inboxes to verify delivery.

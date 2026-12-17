@@ -17,15 +17,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.util.HtmlUtils;
 
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Sends workflow email notifications and maintains the development email log. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -37,8 +36,8 @@ public class EmailService {
     @Value("${app.email.from:noreply@aicc.et}")
     private String fromEmail;
 
-    @Value("${app.email.brevo-api-key:}")
-    private String brevoApiKey;
+    @Value("${app.email.resend-api-key:}")
+    private String resendApiKey;
 
     @Value("${app.email.enabled:true}")
     private boolean emailEnabled;
@@ -72,23 +71,18 @@ public class EmailService {
     }
 
     private boolean sendThroughEmailApi(String to, String subject, String body, boolean html) {
-        if (brevoApiKey == null || brevoApiKey.isBlank()) return false;
+        if (resendApiKey == null || resendApiKey.isBlank()) return false;
 
-        var payload = new HashMap<String, Object>();
-        payload.put("sender", Map.of("email", fromEmail, "name", "AICC Event Management"));
-        payload.put("to", List.of(Map.of("email", to)));
-        payload.put("subject", subject);
-        if (html) {
-            payload.put("htmlContent", body);
-        } else {
-            payload.put("textContent", body);
-            payload.put("htmlContent", "<html><body><div style=\"white-space: pre-wrap;\">"
-                    + HtmlUtils.htmlEscape(body) + "</div></body></html>");
-        }
+        var payload = Map.of(
+                "from", fromEmail,
+                "to", List.of(to),
+                "subject", subject,
+                html ? "html" : "text", body
+        );
         for (int attempt = 1; ; attempt++) {
             try {
-                emailApi.post().uri("https://api.brevo.com/v3/smtp/email")
-                        .header("api-key", brevoApiKey.strip())
+                emailApi.post().uri("https://api.resend.com/emails")
+                        .headers(headers -> headers.setBearerAuth(resendApiKey.strip()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(payload)
                         .retrieve().toBodilessEntity();
@@ -98,11 +92,11 @@ public class EmailService {
                 int status = e.getStatusCode().value();
                 if (status == 429 && pauseBeforeRetry(attempt)) continue;
                 recordDelivery(status == 401 || status == 403 ? "FAILED_AUTHENTICATION" : "FAILED_DELIVERY", to, subject);
-                log.error("Email API rejected '{}' with HTTP {}", subject, status);
+                log.error("Resend rejected '{}' with HTTP {}", subject, status);
                 return true;
             } catch (RestClientException e) {
                 recordDelivery("FAILED_DELIVERY", to, subject);
-                log.error("Email API request failed for '{}': {}", subject, e.getClass().getSimpleName());
+                log.error("Resend request failed for '{}': {}", subject, e.getClass().getSimpleName());
                 return true;
             }
         }

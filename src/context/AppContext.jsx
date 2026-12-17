@@ -61,8 +61,7 @@ export const AppProvider = ({ children }) => {
     try {
       const res = await authApi.post('/auth/login', { username, password });
 
-      // Backend returns JwtResponse { accessToken, tokenType, role }
-      const { accessToken, role } = res.data || {};
+      const { accessToken, role, user: profile } = res.data || {};
       const tokenValue = typeof accessToken === 'string' ? accessToken.trim() : '';
 
       if (!tokenValue || ['undefined', 'null'].includes(tokenValue)) {
@@ -71,8 +70,8 @@ export const AppProvider = ({ children }) => {
 
       localStorage.setItem('token', tokenValue);
 
-      const me = await api.get('/users/me');
-      const user = { ...me.data, role: role || me.data?.role };
+      const currentProfile = profile ?? (await api.get('/users/me')).data;
+      const user = { ...currentProfile, role: role || currentProfile?.role };
 
       dispatch({ type: 'LOGIN', payload: user });
       return user;
