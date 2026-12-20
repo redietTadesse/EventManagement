@@ -2,6 +2,7 @@ package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Event;
 import com.aicc.eventmanagement.entities.Venue;
+import com.aicc.eventmanagement.entities.VenueBooking;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.repositories.EventRepository;
 import com.aicc.eventmanagement.repositories.VenueBookingRepository;
@@ -14,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +38,25 @@ class VenueServiceTest {
 
     private Venue venue() {
         return Venue.builder().id(7L).name("Main Hall").setupBufferDays(0).teardownBufferDays(0).build();
+    }
+
+    @Test
+    void proposalChecksTheTeardownDayAndOnlyIgnoresItsOwnHold() {
+        LocalDate start = LocalDate.of(2027, 1, 10);
+        LocalDate end = start.plusDays(1);
+        Venue room = Venue.builder().id(3L).name("Meeting Room 03").active(true).capacity(288)
+                .layoutCapacities("{\"CLASSROOM\":132}").setupBufferDays(1).teardownBufferDays(1).build();
+        when(venueRepository.findById(room.getId())).thenReturn(Optional.of(room));
+        VenueBooking hold = VenueBooking.builder().venue(room).bookingDate(end.plusDays(1))
+                .status(VenueBooking.BookingStatus.HELD).heldBy("contract:5").build();
+        when(venueBookingRepository.findBlockingRowsInRange(
+                org.mockito.ArgumentMatchers.eq(start.minusDays(1)), org.mockito.ArgumentMatchers.eq(end.plusDays(1)), any()))
+                .thenReturn(List.of(hold));
+
+        venueService.requireAvailableForProposal(room.getId(), start, end, 100, "meeting", "CLASSROOM", 5L);
+        assertThatThrownBy(() -> venueService.requireAvailableForProposal(
+                room.getId(), start, end, 100, "meeting", "CLASSROOM", null))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("Meeting Room 03");
     }
 
     @Test

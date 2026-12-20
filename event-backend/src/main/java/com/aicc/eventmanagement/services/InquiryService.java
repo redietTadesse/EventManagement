@@ -61,6 +61,7 @@ public class InquiryService {
     private final VenueService venueService;
     private final VendorService vendorService;
     private final VendorRankingService rankingService;
+    private final VendorEligibilityService vendorEligibilityService;
     private final VendorRatingService ratingService;
     private final VendorAssignmentRepository assignmentRepository;
     private final VendorRepository vendorRepository;
@@ -492,9 +493,8 @@ public class InquiryService {
         if(request.getEndDate()!=null)inquiry.setEndDate(request.getEndDate());
         if(request.getExpectedAttendees()!=null)inquiry.setExpectedAttendees(request.getExpectedAttendees());
         if(request.getTableSetup()!=null)inquiry.setTableSetup(request.getTableSetup());
-        validateInquiryDates(inquiry.getEventDate(),inquiry.getEndDate());
-        LayoutCapacity.requireFit(venueService.getById(request.getVenueId()),inquiry.getTableSetup(),inquiry.getExpectedAttendees());
         List<String> categories = resolveProposalCategories(inquiry, request.getCategories());
+        validateProposalAvailability(inquiry, request.getVenueId(), categories, request.getVendorShortlist(), null);
         String proposalJson = buildProposalJsonInternal(request.getVenue(), request.getVenueId(), request.getVenueDetails(),
                 request.getPrice(), request.getTerms(), categories, request.getPricingTier(),
                 request.getVendorShortlist(), inquiry);
@@ -588,6 +588,15 @@ public class InquiryService {
 
         if (request.getExpectedVersion() != null && request.getExpectedVersion() != inquiry.getProposalVersion())
             throw new BusinessException("This proposal changed. Refresh before editing.", "STALE_PROPOSAL");
+
+        if (request.getEventDate() != null) inquiry.setEventDate(request.getEventDate());
+        if (request.getEndDate() != null) inquiry.setEndDate(request.getEndDate());
+        if (request.getExpectedAttendees() != null) inquiry.setExpectedAttendees(request.getExpectedAttendees());
+        if (request.getTableSetup() != null) inquiry.setTableSetup(request.getTableSetup());
+        if (request.getEventName() != null) inquiry.setEventName(request.getEventName().strip());
+        List<String> categories = resolveProposalCategories(inquiry, request.getCategories());
+        validateProposalAvailability(inquiry, request.getVenueId(), categories, request.getVendorShortlist(), id);
+
         var revision = new com.aicc.eventmanagement.entities.ProposalRevision();
         revision.setInquiryId(id); revision.setRevisionNumber(inquiry.getProposalVersion());
         revision.setProposalJson(inquiry.getProposal()); revision.setCreatedAt(LocalDateTime.now());
@@ -600,13 +609,6 @@ public class InquiryService {
             bookingAgreements.delete(agreement); bookingAgreements.flush();
         }
         proposalRevisions.save(revision);
-        if (request.getEventDate() != null) inquiry.setEventDate(request.getEventDate());
-        if (request.getEndDate() != null) inquiry.setEndDate(request.getEndDate());
-        if (request.getExpectedAttendees() != null) inquiry.setExpectedAttendees(request.getExpectedAttendees());
-        if (request.getTableSetup() != null) inquiry.setTableSetup(request.getTableSetup());
-        if (request.getEventName() != null) inquiry.setEventName(request.getEventName().strip());
-        validateInquiryDates(inquiry.getEventDate(), inquiry.getEndDate());
-        LayoutCapacity.requireFit(venueService.getById(request.getVenueId()), inquiry.getTableSetup(), inquiry.getExpectedAttendees());
         if (inquiry.getStatus() == EventStatus.PROPOSAL_ACCEPTED) {
             workflowEngine.transition(inquiry, EventStatus.PROPOSAL_SENT, userRole);
             eventPublisher.publishEvent(new WorkflowTransitionEvent(this, EventStatus.PROPOSAL_ACCEPTED,
@@ -614,7 +616,6 @@ public class InquiryService {
         }
         inquiry.setProposalVersion(inquiry.getProposalVersion() + 1);
 
-        List<String> categories = resolveProposalCategories(inquiry, request.getCategories());
         String proposalJson = buildProposalJsonInternal(request.getVenue(), request.getVenueId(), request.getVenueDetails(),
                 request.getPrice(), request.getTerms(), categories, request.getPricingTier(),
                 request.getVendorShortlist(), inquiry);
@@ -630,6 +631,37 @@ public class InquiryService {
         return saved;
     }
 
+    private void validateProposalAvailability(Inquiry inquiry, Long venueId, List<String> categories,
+                                              Map<String, List<Long>> shortlist, Long ownHoldInquiryId) {
+        LocalDate start = inquiry.getEventDate();
+        LocalDate end = inquiry.getEndDate();
+        validateInquiryDates(start, end);
+        venueService.requireAvailableForProposal(venueId, start, end, inquiry.getExpectedAttendees(),
+                inquiry.getEventType(), inquiry.getTableSetup(), ownHoldInquiryId);
+        if (shortlist == null || shortlist.isEmpty()) return;
+
+        List<String> externalCategories = CategoryUtils.externalVendorCategories(inquiry.getEventType(), categories);
+        List<String> conflicts = new ArrayList<>();
+        for (var entry : shortlist.entrySet()) {
+            String category = CategoryUtils.canonicalize(entry.getKey());
+            if (!externalCategories.contains(category) || entry.getValue() == null) continue;
+            for (Long vendorId : entry.getValue().stream().distinct().toList()) {
+                var vendor = vendorId == null ? null : vendorRepository.findById(vendorId).orElse(null);
+                var eligibility = vendorEligibilityService.evaluate(vendor, category, start, end,
+                        null, inquiry.getEventType(), Set.of());
+                if (!eligibility.eligible()) {
+                    String name = vendor == null ? "Vendor #" + vendorId : vendor.getCompanyName();
+                    conflicts.add(name + " (" + category + "): " + eligibility.reason());
+                }
+            }
+        }
+        if (!conflicts.isEmpty()) {
+            throw new BusinessException("Review the vendor shortlist before sending. " + String.join(". ", conflicts),
+                    "PROPOSAL_VENDOR_UNAVAILABLE");
+        }
+    }
+
+    /** Returns the top eligible vendor choices for each service category on an inquiry. */
     public VendorRecommendationResponse getRecommendedVendors(Long inquiryId) {
         Inquiry inquiry = getInquiryById(inquiryId);
         List<String> categories = resolvePreviewCategories(inquiry);

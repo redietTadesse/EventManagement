@@ -10,7 +10,7 @@ import { PreferenceSummary } from './InquiryPreferences';
 import VendorSuggestions from './VendorSuggestions';
 import VenueComparisonDialog from './VenueComparisonDialog';
 import TentativeVenueRequests from './TentativeVenueRequests';
-import { SEATING, initialProposalDraft, seatingCapacity, proposedWindow, proposalChecks, proposalPayload } from '../utils/proposalBuilder';
+import { SEATING, initialProposalDraft, prefillPreferredVendors, seatingCapacity, proposedWindow, proposalChecks, proposalPayload } from '../utils/proposalBuilder';
 import { compareProposals, proposalLabel, proposalMoney, proposalDateRange, readProposal, proposalVendors } from '../utils/proposalReview';
 import { tomorrowDateKey } from '../utils/eventPlan';
 
@@ -28,9 +28,31 @@ function PreferredRoomPlanner({ inquiry, draft, onChoose }) {
   </details>;
 }
 
-export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCancel, editMode = false }) {
+function readSavedDraft(key) {
+  if (!key) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    return saved?.draft && Array.isArray(saved.draft.categories) && saved.draft.vendorShortlist &&
+      Number.isFinite(saved.savedAt) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function ProposalComposer(props) {
+  const { state: { currentUser } } = useApp();
+  const { inquiry, editMode } = props;
+  const account = currentUser?.id ?? currentUser?.username;
+  const key = account == null ? null : JSON.stringify(['aicc-proposal-draft', account, inquiry.id, inquiry.proposalVersion ?? 0, Boolean(editMode)]);
+  return <ProposalDraftEditor key={key ?? 'unsaved'} storageKey={key} {...props} />;
+}
+
+function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode = false, storageKey }) {
   const { sendProposal, updateProposal } = useApp();
-  const [draft, setDraft] = useState(() => initialProposalDraft(inquiry, editMode));
+  const [savedDraft] = useState(() => readSavedDraft(storageKey));
+  const [draft, setDraft] = useState(() => savedDraft?.draft ?? initialProposalDraft(inquiry, editMode));
+  const [savedAt, setSavedAt] = useState(savedDraft?.savedAt ?? null);
+  const [storageError, setStorageError] = useState(false);
   const [step, setStep] = useState(0);
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -45,8 +67,13 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
   const [showComparison, setShowComparison] = useState(false);
   const [activeService, setActiveService] = useState(null);
   const [discard, setDiscard] = useState(false);
-  const [vendorNames, setVendorNames] = useState(() => Object.fromEntries(proposalVendors(readProposal(inquiry.proposal)).flatMap(group => group.vendors.map(vendor => [vendor.id, vendor.name]))));
+  const [vendorNames, setVendorNames] = useState(() => ({ ...inquiry.preferredVendorNames, ...savedDraft?.vendorNames,
+    ...Object.fromEntries(proposalVendors(readProposal(inquiry.proposal)).flatMap(group => group.vendors.map(vendor => [vendor.id, vendor.name]))),
+  }));
+  const loadPreferences = !editMode && !savedDraft && Boolean(inquiry.preferredVendorIds?.length);
+  const vendorDirectory = useApiResource(loadPreferences ? '/vendors/preference-options' : null);
   const initial = useRef(JSON.stringify(initialProposalDraft(inquiry, editMode)));
+  const lastSaved = useRef({ draft, vendorNames });
   const panel = useRef(null);
   const dirty = JSON.stringify(draft) !== initial.current;
   const earliestDate = tomorrowDateKey();
@@ -56,6 +83,17 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
   const loading = validDates && !fresh;
   const venueError = fresh ? result.error : '';
   const venues = fresh && !venueError ? result.venues : [];
+  const preferredVenueId = String(inquiry.preferredVenueId ?? '');
+  const preferredVenue = venues.find(venue => String(venue.id) === preferredVenueId);
+  const preferredSeats = seatingCapacity(preferredVenue, draft.tableSetup);
+  const preferredFits = preferredSeats != null && preferredSeats >= Number(draft.expectedAttendees);
+  const preferredChosen = preferredVenueId === draft.venueId;
+  let preferredStatus = 'Unavailable for this plan. Try another room, date or seating arrangement.';
+  if (venueError) preferredStatus = 'Availability could not be checked.';
+  else if (loading) preferredStatus = 'Checking availability…';
+  else if (!validDates) preferredStatus = 'Enter valid dates and attendance to check availability.';
+  else if (preferredVenue && draft.tableSetup === 'UNDECIDED') preferredStatus = 'Choose a seating arrangement to confirm capacity.';
+  else if (preferredFits) preferredStatus = preferredChosen ? 'Selected for this proposal.' : 'Available for this plan.';
   const selected = venues.find(venue => String(venue.id) === String(draft.venueId));
   const window = proposedWindow(draft, selected, inquiry.eventType);
   const capacity = seatingCapacity(selected, draft.tableSetup);
@@ -68,16 +106,37 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
   const previous = editMode ? readProposal(inquiry.proposal) : null;
   const payload = selected ? proposalPayload(draft, selected, inquiry.proposalVersion) : null;
   const changes = previous && payload ? compareProposals(payload, previous) : null;
-  const visibleVenues = [...venues].filter(venue => venue.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => (seatingCapacity(a, draft.tableSetup) ?? Infinity) - (seatingCapacity(b, draft.tableSetup) ?? Infinity));
+  const visibleVenues = venues.filter(venue => venue.name.toLowerCase().includes(search.toLowerCase())).sort((a, b) => {
+    const preferenceOrder = Number(String(b.id) === preferredVenueId) - Number(String(a.id) === preferredVenueId);
+    return preferenceOrder || (seatingCapacity(a, draft.tableSetup) ?? Infinity) - (seatingCapacity(b, draft.tableSetup) ?? Infinity);
+  });
   const comparisonRooms = venues.filter(venue => compared.includes(String(venue.id)));
   const update = (key, value) => { setDraft(old => ({ ...old, [key]: value })); setError(''); };
 
   useEffect(() => {
-    if (!dirty || sending) return;
+    if (!loadPreferences || !vendorDirectory.data.length) return;
+    setDraft(previous => prefillPreferredVendors(previous, inquiry, vendorDirectory.data));
+  }, [loadPreferences, inquiry, vendorDirectory.data]);
+
+  useEffect(() => {
+    if (!storageKey || (draft === lastSaved.current.draft && vendorNames === lastSaved.current.vendorNames)) return;
+    try {
+      const now = Date.now();
+      localStorage.setItem(storageKey, JSON.stringify({ draft, vendorNames, savedAt: now }));
+      lastSaved.current = { draft, vendorNames };
+      setSavedAt(now);
+      setStorageError(false);
+    } catch {
+      setStorageError(true);
+    }
+  }, [storageKey, draft, vendorNames]);
+
+  useEffect(() => {
+    if (!dirty || sending || (savedAt && !storageError)) return;
     const warn = event => { event.preventDefault(); event.returnValue = ''; };
     globalThis.addEventListener('beforeunload', warn);
     return () => globalThis.removeEventListener('beforeunload', warn);
-  }, [dirty, sending]);
+  }, [dirty, sending, savedAt, storageError]);
   useEffect(() => {
     const controller = new AbortController();
     setCategoryError('');
@@ -120,6 +179,15 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
       return { ...old, vendorShortlist: { ...old.vendorShortlist, [category]: ids } };
     });
   }
+  function removeSavedDraft() {
+    try {
+      if (storageKey) localStorage.removeItem(storageKey);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function send() {
     setAttempted(true);
     if (!valid || !payload || sending) return;
@@ -127,6 +195,7 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
     try {
       const saved = editMode ? await updateProposal(inquiry.id, payload) : await sendProposal(inquiry.id, payload);
       initial.current = JSON.stringify(draft);
+      removeSavedDraft();
       (onSuccess || onSubmit)?.(saved);
     } catch (err) {
       const data = err.response?.data;
@@ -137,7 +206,7 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
   const fieldError = key => attempted && checks[key] ? <small className="composer-field-error" role="alert">{checks[key]}</small> : null;
 
   return <div className="proposal-composer">
-    <header className="composer-heading"><div><p className="eyebrow">{editMode ? 'Revise the current proposal' : 'From client brief to a complete offer'}</p><h2>{editMode ? 'Shape the next proposal.' : 'Build a proposal that fits.'}</h2><p>Compare the space, agree the package and review what the client will receive.</p></div><span className="composer-draft-tag">Unsent draft</span></header>
+    <header className="composer-heading"><div><p className="eyebrow">{editMode ? 'Revise the current proposal' : 'From client brief to a complete offer'}</p><h2>{editMode ? 'Shape the next proposal.' : 'Build a proposal that fits.'}</h2><p>Compare the space, agree the package and review what the client will receive.</p></div><span className="composer-draft-tag" role="status">{storageError ? 'Draft could not be saved' : savedAt ? `Draft saved ${new Date(savedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}` : 'Unsent draft'}</span></header>
     <nav className="composer-steps" aria-label="Proposal preparation">{steps.map(([title, note], index) => <button key={title} type="button" disabled={sending} aria-current={step === index ? 'step' : undefined} onClick={() => goTo(index)}><span>{index < step ? <CheckIcon /> : '0' + (index + 1)}</span><span><strong>{title}</strong><small>{note}</small></span></button>)}</nav>
     {error && <p role="alert" className="composer-error">{error}</p>}
     <div className="composer-layout"><section className="composer-main" ref={panel} tabIndex={-1} aria-label={steps[step][0]}>
@@ -153,6 +222,14 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
         </div>
         <TentativeVenueRequests start={draft.eventDate} end={draft.endDate || draft.eventDate} />
         <div className="composer-room-heading"><div><h4>Choose a suitable space</h4><p>{loading ? 'Checking the full venue window…' : fresh ? venues.length + ' available spaces for these requirements' : 'Enter future dates and attendance to check.'}</p></div><button className="btn-outline" type="button" disabled={loading || !validDates} onClick={() => setRetry(value => value + 1)}>Recheck</button></div>
+        {preferredVenueId && <div className="composer-room-preference">
+          <div role="status">
+            <p>Client’s preferred venue</p>
+            <strong>{inquiry.preferredVenueName || preferredVenue?.name || 'Requested venue'}</strong>
+            <p>{preferredStatus}</p>
+          </div>
+          {preferredFits && !preferredChosen && <button className="btn-outline" type="button" onClick={() => update('venueId', preferredVenueId)}>Use preferred venue</button>}
+        </div>}
         {venueError && <p role="alert" className="composer-error">{venueError}</p>}
         {loading ? <div className="room-skeleton" role="status">Checking capacity, bookings and holds…</div> : venues.length > 0 ? <>
           <label className="composer-room-search"><MagnifyingGlassIcon /><span className="sr-only">Find a room</span><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a hall or meeting room" /></label>
@@ -160,7 +237,7 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
             const seats = seatingCapacity(venue, draft.tableSetup); const chosen = String(venue.id) === String(draft.venueId); const comparison = compared.includes(String(venue.id));
             return <article key={venue.id} className={'composer-room ' + (chosen ? 'is-selected' : '')}>
               <div className="composer-room-top"><BuildingOffice2Icon /><span>{chosen ? 'Selected for proposal' : 'Available now'}</span>{chosen && <CheckCircleIcon />}</div>
-              <h4>{venue.name}</h4>{inquiry.preferredVenueId === venue.id && <strong className="client-room-pick">Client’s first choice</strong>}<p>{venue.location || 'Addis International Convention Center'}</p>
+              <h4>{venue.name}</h4>{preferredVenueId === String(venue.id) && <strong className="client-room-pick">Client’s first choice</strong>}<p>{venue.location || 'Addis International Convention Center'}</p>
               <div className="room-capacity"><strong>{seats ?? '—'}</strong><span>{seats == null ? 'Seats to be confirmed' : proposalLabel(draft.tableSetup) + ' capacity'}</span></div>
               {seats != null && <><div className="room-capacity-bar" aria-hidden="true"><span style={{ width: Math.min(100, Number(draft.expectedAttendees) / seats * 100) + '%' }} /></div><p className="room-capacity-note">{draft.expectedAttendees} guests · {seats - Number(draft.expectedAttendees)} spare seats</p></>}
               <div className="room-card-actions"><button type="button" className={chosen ? 'btn-outline' : 'btn-primary'} onClick={() => update('venueId', String(venue.id))}>{chosen ? 'Selected' : 'Use this room'}</button><label><input type="checkbox" checked={comparison} disabled={!comparison && comparisonRooms.length >= 3} onChange={() => setCompared(old => comparison ? old.filter(id => id !== String(venue.id)) : [...old.filter(id => venues.some(v => String(v.id) === id)), String(venue.id)])} />Compare</label></div>
@@ -170,13 +247,14 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
         </> : fresh && !venueError && <div className="composer-empty"><ExclamationTriangleIcon /><h4>No venue meets this combination.</h4><p>Try another seating setup or explore nearby dates below. Changed terms still need the client’s agreement.</p></div>}
         {fieldError('venue')}
         {inquiry.preferredVenueId && <PreferredRoomPlanner inquiry={inquiry} draft={draft} onChoose={key => setDraft(old => ({ ...old, tableSetup:key, venueId:String(inquiry.preferredVenueId) }))} />}
-        {selected && selected.id !== inquiry.preferredVenueId && <details className="composer-alternatives"><summary>See the seating arrangement</summary><SeatingPreview setup={draft.tableSetup} venue={selected} guests={draft.expectedAttendees} onChooseSetup={key => update('tableSetup',key)} /></details>}
+        {selected && String(selected.id) !== preferredVenueId && <details className="composer-alternatives"><summary>See the seating arrangement</summary><SeatingPreview setup={draft.tableSetup} venue={selected} guests={draft.expectedAttendees} onChooseSetup={key => update('tableSetup',key)} /></details>}
         <details className="composer-alternatives"><summary>Explore nearby dates and other booking options</summary><AlternativeBookingPlans preferredRoom={inquiry.preferredVenueId ? {id:inquiry.preferredVenueId, name:inquiry.preferredVenueName} : selected} inquiryId={editMode ? inquiry.id : undefined} plan={{ date: draft.eventDate, endDate: draft.endDate, attendees: draft.expectedAttendees, eventType: inquiry.eventType, tableSetup: draft.tableSetup }} onChoose={option => setDraft(old => ({ ...old, eventDate: option.eventDate, endDate: option.endDate, venueId: String(option.venueId) }))} /></details>
         <div className="composer-section-heading composer-pricing-heading"><span>THE COMMERCIAL DETAILS</span><h3>Agree the price and terms.</h3><p>The total covers the full booking window and selected services. AICC enters its agreed price.</p></div>
         <div className="composer-fields"><label>Quoted total in ETB<input type="number" min="1" step="1" max="2147483647" value={draft.customPrice} onChange={e => update('customPrice', e.target.value)} placeholder="Enter the agreed total" />{fieldError('customPrice')}</label><div className="composer-price-note">Current quote<strong>{draft.customPrice ? proposalMoney(draft.customPrice) : 'To be entered'}</strong></div><label className="composer-wide">Terms for the client<textarea rows={5} value={draft.terms} onChange={e => update('terms', e.target.value)} placeholder="Include what the quote covers, payment instructions and cancellation terms." />{fieldError('terms')}</label></div>
       </>}
       {step === 1 && <>
         <div className="composer-section-heading"><span>02 / BUILD THE PACKAGE</span><h3>Choose services and vendor preferences.</h3><p>Suggestions guide later sourcing; they do not reserve a vendor or create an offer.</p></div>
+        {loadPreferences && vendorDirectory.error && <p role="alert">Could not fill in the client’s vendor preferences. <button type="button" onClick={vendorDirectory.reload}>Try again</button></p>}
         {categoryError && <p role="alert" className="composer-error">{categoryError} <button type="button" className="underline" onClick={() => setCategoryRetry(value => value + 1)}>Try again</button></p>}
         {!categories && !categoryError && <p role="status">Loading service categories…</p>}
         <fieldset className="composer-service-choices"><legend>Services included in this proposal</legend>{[...new Set([...(categories || []), ...draft.categories])].map(category => <label key={category} className={draft.categories.includes(category) ? 'is-selected' : ''}><input type="checkbox" checked={draft.categories.includes(category)} onChange={() => toggleService(category)} /><span>{proposalLabel(category)}{categories && !categories.includes(category) && <small>Not in the directory — remove to continue</small>}</span></label>)}</fieldset>
@@ -185,7 +263,7 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
           {service === 'venue' ? <p>AICC venue: {selected?.name || 'Choose the room in the first step'}.</p> : service === 'catering' && inquiry.eventType !== 'wedding' ? <p>AICC provides catering for this event. An external catering vendor is not required.</p> : <>
             <p className="composer-service-note">Selected vendors are tried in the order shown. Saved client preferences take priority. Eligibility is checked again during booking.</p>
             {(draft.vendorShortlist[service] || []).length > 0 && <ol className="composer-priority-list" aria-label="Preferred vendor priority">{draft.vendorShortlist[service].map((vendorId, index, ids) => <li key={vendorId}><span>{index + 1}</span><p>{vendorNames[vendorId] || 'Vendor #' + vendorId}<small>{index === 0 ? 'First preference' : 'Next preference'}</small></p><button type="button" aria-label={'Move vendor ' + vendorId + ' earlier'} disabled={index === 0} onClick={() => moveVendor(service, vendorId, -1)}>↑</button><button type="button" aria-label={'Move vendor ' + vendorId + ' later'} disabled={index === ids.length - 1} onClick={() => moveVendor(service, vendorId, 1)}>↓</button><button type="button" aria-label={'Remove vendor ' + vendorId} onClick={() => update('vendorShortlist', { ...draft.vendorShortlist, [service]: ids.filter(id => id !== vendorId) })}><XMarkIcon /></button></li>)}</ol>}
-            <VendorSuggestions clientPreferences={inquiry.preferredVendorIds} key={service + '-' + draft.eventDate} category={service} eventDate={draft.eventDate} selectedVendorIds={draft.vendorShortlist[service] || []} onSelectVendor={vendor => {
+            <VendorSuggestions clientPreferences={inquiry.preferredVendorIds} key={service + '-' + draft.eventDate} category={service} eventDate={draft.eventDate} endDate={draft.endDate} eventType={inquiry.eventType} selectedVendorIds={draft.vendorShortlist[service] || []} onSelectVendor={vendor => {
               setVendorNames(old => ({ ...old, [vendor.id]: vendor.companyName }));
               const ids = draft.vendorShortlist[service] || []; update('vendorShortlist', { ...draft.vendorShortlist, [service]: ids.includes(Number(vendor.id)) ? ids.filter(id => id !== Number(vendor.id)) : [...ids, Number(vendor.id)] });
             }} />
@@ -200,9 +278,28 @@ export default function ProposalComposer({ inquiry, onSuccess, onSubmit, onCance
         {!valid && <div className="composer-error"><strong>Resolve these before sending</strong><ul>{Object.values(checks).map(message => <li key={message}>{message}</li>)}</ul><button type="button" onClick={() => goTo(checks.services && Object.keys(checks).length === 1 ? 1 : 0)} className="underline">Return to the details</button></div>}
       </>}
       </fieldset>
-      <footer className="composer-footer"><button type="button" className="btn-outline" disabled={sending} onClick={() => step ? goTo(step - 1) : dirty ? setDiscard(true) : onCancel?.()}><ArrowLeftIcon />{step ? 'Back' : 'Cancel'}</button><span>{step === 2 ? 'Sending does not book the venue.' : 'Nothing is sent until the final review.'}</span>{step < 2 ? <button type="button" className="btn-primary" onClick={next}>Continue<ArrowRightIcon /></button> : <button type="button" className="btn-primary" disabled={!valid || sending} onClick={send}>{sending ? 'Sending proposal…' : editMode ? 'Send revised proposal' : 'Send proposal'}<PaperAirplaneIcon /></button>}</footer>
+      <footer className="composer-footer"><button type="button" className="btn-outline" disabled={sending} onClick={() => step ? goTo(step - 1) : dirty || savedAt ? setDiscard(true) : onCancel?.()}><ArrowLeftIcon />{step ? 'Back' : 'Close'}</button><span>{step === 2 ? 'Sending does not book the venue.' : 'Nothing is sent until the final review.'}</span>{step < 2 ? <button type="button" className="btn-primary" onClick={next}>Continue<ArrowRightIcon /></button> : <button type="button" className="btn-primary" disabled={!valid || sending} onClick={send}>{sending ? 'Sending proposal…' : editMode ? 'Send revised proposal' : 'Send proposal'}<PaperAirplaneIcon /></button>}</footer>
     </section><aside className="composer-brief"><p className="eyebrow">The client’s recorded requirements</p><h3>{inquiry.eventName || 'Event request'}</h3><p>{inquiry.clientName} · #{inquiry.id}</p><dl><div><dt>Requested dates</dt><dd>{dateRange(inquiry.eventDate, inquiry.endDate)}</dd></div><div><dt>Attendance</dt><dd>{inquiry.expectedAttendees} guests</dd></div><div><dt>Seating</dt><dd>{proposalLabel(inquiry.tableSetup)}</dd></div><div><dt>Requested services</dt><dd>{inquiry.requestedCategories?.length ? inquiry.requestedCategories.map(proposalLabel).join(', ') : 'No services selected'}</dd></div></dl><PreferenceSummary inquiry={inquiry} />{inquiry.requirements && <details><summary>Additional requirements</summary><p>{inquiry.requirements}</p></details>}<div className="composer-live-plan"><span>YOUR CURRENT PLAN</span><h4>{selected?.name || 'Choose a room'}</h4><p>{draft.expectedAttendees} guests · {proposalLabel(draft.tableSetup)}</p>{capacity != null && <p>{capacity} seats in this setup</p>}{window && <><strong>{window.days}-day venue window</strong><p>{dateRange(window.from, window.through)}</p></>}<strong>{draft.customPrice ? proposalMoney(draft.customPrice) : 'Total to be entered'}</strong></div><p className="composer-brief-note">Availability is checked again when the booking is made. This preview creates no reservation.</p></aside></div>
     <VenueComparisonDialog open={showComparison} onClose={() => setShowComparison(false)} venues={comparisonRooms} plan={{ ...draft, eventType: inquiry.eventType }} onChoose={venue => { update('venueId', String(venue.id)); setShowComparison(false); }} />
-    <Dialog open={discard} onClose={setDiscard} className="relative z-[80]"><div className="composer-dialog-backdrop" aria-hidden="true" /><div className="composer-dialog-scroll"><Dialog.Panel className="composer-discard-dialog"><Dialog.Title>Leave this draft?</Dialog.Title><p>Your edits have not been sent or saved. Keep editing to finish the proposal.</p><div><button type="button" className="btn-outline" onClick={() => setDiscard(false)}>Keep editing</button><button type="button" className="btn-danger" onClick={() => { setDiscard(false); onCancel?.(); }}>Discard edits</button></div></Dialog.Panel></div></Dialog>
+    <Dialog open={discard} onClose={setDiscard} className="relative z-[80]">
+      <div className="composer-dialog-backdrop" aria-hidden="true" />
+      <div className="composer-dialog-scroll"><Dialog.Panel className="composer-discard-dialog">
+        <Dialog.Title>Leave this draft?</Dialog.Title>
+        <p>{savedAt && !storageError ? 'You can resume this draft on this browser.' : 'Leaving will discard any edits that could not be saved.'}</p>
+        <div>
+          <button type="button" className="btn-outline" onClick={() => setDiscard(false)}>Keep editing</button>
+          {savedAt && !storageError && <button type="button" className="btn-outline" onClick={onCancel}>Close and keep draft</button>}
+          <button type="button" className="btn-danger" onClick={() => {
+            if (savedAt && !removeSavedDraft()) {
+              setError('Could not discard the saved draft. Your edits are still here.');
+              setDiscard(false);
+              return;
+            }
+            setDiscard(false);
+            onCancel?.();
+          }}>Discard edits</button>
+        </div>
+      </Dialog.Panel></div>
+    </Dialog>
   </div>;
 }

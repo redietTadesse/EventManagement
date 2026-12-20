@@ -458,6 +458,57 @@ test('switching between inquiry sections preserves the unsent proposal edits', a
   assert.equal(sent.length, 0);
 });
 
+test('a coordinator resumes an autofilled draft after a send conflict and can discard it', async () => {
+  const user = userEvent.setup();
+  const request = { ...inquiry, proposal: null, status: 'INQUIRY_SUBMITTED', preferredVenueId: 12,
+    preferredVendorIds: [51], preferredVendorNames: { 51: 'Forum Sound' } };
+  const path = '/coordinator/inquiries/17?section=proposal';
+  const fixtures = { '/inquiries/17': request, '/venues/available': venues,
+    '/vendors/service-categories': ['av'], '/vendors/preference-options': [{ id: 51, serviceCategory: 'av' }] };
+  const conflict = 'Review the vendor shortlist before sending. Forum Sound has a booked date during the event.';
+  let attempted;
+  openWorkspace('COORDINATOR', fixtures, path, config => {
+    attempted = JSON.parse(config.data);
+    throw Object.assign(new Error(conflict), { response: { status: 409, data: { message: conflict } } });
+  });
+  await screen.findByRole('button', { name: 'Selected' });
+  const preference = screen.getByText('Client’s preferred venue').parentElement;
+  assert.ok(within(preference).getByText('Room A'));
+  assert.ok(within(preference).getByText('Selected for this proposal.'));
+  await user.type(screen.getByLabelText('Quoted total in ETB'), '7200');
+  await user.type(screen.getByLabelText('Terms for the client'), 'Agreed revised terms');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await screen.findByRole('button', { name: 'Remove vendor 51' });
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.click(screen.getByRole('button', { name: 'Send proposal' }));
+  await screen.findByText(conflict, { selector: '.composer-error' });
+  assert.equal(attempted.venueId, 12);
+  assert.deepEqual(attempted.vendorShortlist, { av: [51] });
+
+  cleanup();
+  openWorkspace('COORDINATOR', fixtures, path);
+  await screen.findByText(/Draft saved/);
+  assert.equal(screen.getByLabelText('Quoted total in ETB').value, '7200');
+  assert.equal(screen.getByLabelText('Terms for the client').value, 'Agreed revised terms');
+  await user.click(screen.getByRole('button', { name: 'Close', exact: true }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard edits' }));
+  await user.click(screen.getByRole('tab', { name: 'Proposal & versions' }));
+  assert.equal(screen.getByLabelText('Quoted total in ETB').value, '');
+});
+
+test('the room picker keeps an unavailable client preference visible after choosing another room', async () => {
+  const user = userEvent.setup();
+  const request = { ...inquiry, proposal: null, status: 'INQUIRY_SUBMITTED', preferredVenueId: '12', preferredVenueName: 'Room A' };
+  openWorkspace('COORDINATOR', { '/inquiries/17': request, '/venues/available': [venues[1]],
+    '/vendors/service-categories': ['av'] }, '/coordinator/inquiries/17?section=proposal');
+  await user.click(await screen.findByRole('button', { name: 'Use this room' }));
+  const preference = screen.getByText('Client’s preferred venue').parentElement;
+  assert.ok(within(preference).getByText('Room A'));
+  assert.ok(within(preference).getByText(/Unavailable for this plan/));
+  assert.equal(screen.queryByRole('button', { name: 'Use preferred venue' }), null);
+  assert.ok(screen.getByRole('button', { name: 'Selected' }));
+});
+
 test('booking checks show conflicts and recorded rankings without promising a booking or a response time', async () => {
   const user = userEvent.setup();
   render(h(BookingChecks, { onCancel() {}, preview: {

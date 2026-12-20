@@ -4,6 +4,8 @@ import api from '../api/axios';
 export default function VendorSuggestions({
   category,
   eventDate,
+  endDate,
+  eventType,
   eventId,
   excludeVendorId,
   selectedVendorIds = [],
@@ -28,6 +30,8 @@ export default function VendorSuggestions({
       setError('');
       try {
         const params = { date: eventDate };
+        if (endDate) params.endDate = endDate;
+        if (eventType) params.eventType = eventType;
         if (excludeVendorId) params.excludeVendorId = excludeVendorId;
         if (eventId) {
           const response = await api.get(
@@ -56,7 +60,7 @@ export default function VendorSuggestions({
 
     load();
     return () => { cancelled = true; };
-  }, [category, eventDate, eventId, excludeVendorId]);
+  }, [category, eventDate, endDate, eventType, eventId, excludeVendorId]);
 
   if (!category || !eventDate) {
     return <p className="py-5 text-sm text-slate-500">Select a category and event date to see suggestions.</p>;

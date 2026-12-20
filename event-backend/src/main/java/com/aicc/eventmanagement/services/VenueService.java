@@ -170,6 +170,19 @@ public class VenueService {
     }
 
     // --- Availability ---
+    /** Rechecks just the selected room using the same buffered window as proposal search. */
+    public void requireAvailableForProposal(Long venueId, LocalDate start, LocalDate end, Integer attendees,
+                                            String eventType, String setup, Long inquiryId) {
+        Venue venue = getById(venueId);
+        LayoutCapacity.requireFit(venue, setup, attendees);
+        String ownHold = inquiryId == null ? null : "contract:" + inquiryId;
+        if (!venue.isActive() || filterAvailableVenues(List.of(venue), start, end, eventType, ownHold).isEmpty()) {
+            throw new BusinessException(venue.getName() + " is unavailable for the full venue window. Choose another venue or adjust the dates.",
+                    "PROPOSAL_VENUE_UNAVAILABLE");
+        }
+    }
+
+    /** Finds proposal candidates while allowing the same inquiry's existing contract hold. */
     public List<Venue> getAvailableForProposal(LocalDate start, LocalDate end, Integer attendees, String type, String setup, Long inquiryId) {
         if (inquiryId == null) return getAvailableVenues(start, end, attendees, type, setup);
         validateAvailabilityRange(start, end, attendees);
@@ -427,7 +440,7 @@ public class VenueService {
                 .collect(Collectors.groupingBy(booking -> booking.getVenue().getId()));
         var blackouts = unavailableDateRepository.findCalendarBlackouts(from, through).stream()
                 .collect(Collectors.groupingBy(blackout -> blackout.getVenue().getId()));
-        var events = eventRepository.findVenueBookedEventsInRange(from, through, DEAD_STATUSES).stream()
+        var events = eventRepository.findVenueEventsOverlapping(from, through, DEAD_STATUSES).stream()
                 .collect(Collectors.groupingBy(Event::getVenueId));
         return new VenueRange(windows, bookings, blackouts, events);
     }
@@ -451,7 +464,12 @@ public class VenueService {
             boolean blackout = blackouts.getOrDefault(venueId, List.of()).stream()
                     .anyMatch(row -> contains(window, row.getUnavailableDate()));
             boolean activeEvent = events.getOrDefault(venueId, List.of()).stream()
-                    .anyMatch(event -> event.getId() != excludeEventId && contains(window, event.getInquiry().getEventDate()));
+                    .anyMatch(event -> {
+                        var inquiry = event.getInquiry();
+                        LocalDate start = inquiry.getEventDate();
+                        LocalDate end = inquiry.getEndDate() == null ? start : inquiry.getEndDate();
+                        return event.getId() != excludeEventId && !start.isAfter(window.through()) && !end.isBefore(window.from());
+                    });
             return new VenueConflicts(held, blackout, confirmed, activeEvent);
         }
 

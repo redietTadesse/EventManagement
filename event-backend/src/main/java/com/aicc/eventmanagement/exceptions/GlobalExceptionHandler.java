@@ -31,6 +31,7 @@ public class GlobalExceptionHandler {
                 ? HttpStatus.FORBIDDEN
                 : HttpStatus.BAD_REQUEST;
         if (java.util.Set.of("COORDINATOR_CONFLICT", "VENUE_CONFLICT", "VENUE_HELD", "STALE_PROPOSAL",
+                "PROPOSAL_VENUE_UNAVAILABLE", "PROPOSAL_VENDOR_UNAVAILABLE",
                 "ASSIGNMENT_NOT_OPEN", "ASSIGNMENT_ALREADY_CLAIMED").contains(ex.getErrorCode())) {
             status = HttpStatus.CONFLICT;
         }
