@@ -76,6 +76,14 @@ public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long
 
     List<VenueBooking> findByVenueId(Long venueId);
 
+    @Query("""
+           SELECT vb.heldBy FROM VenueBooking vb
+           WHERE vb.venue.id = :venueId AND vb.bookingDate BETWEEN :start AND :end
+             AND vb.status = 'HELD' AND vb.expiresAt > :now
+           """)
+    List<String> findActiveHoldOwners(@Param("venueId") Long venueId, @Param("start") LocalDate start,
+                                     @Param("end") LocalDate end, @Param("now") LocalDateTime now);
+
 
     /**
      * Venues unavailable on a date: confirmed bookings plus holds that have not expired.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialProposalDraft, seatingCapacity, proposedWindow, proposalChecks, proposalPayload } from './proposalBuilder.js';
+import { initialProposalDraft, prefillPreferredVendors, seatingCapacity, proposedWindow, proposalChecks, proposalPayload } from './proposalBuilder.js';
 const venue = { id: 12, name: 'Meeting Room', capacity: 300, layoutCapacities: '{"THEATRE":300,"CLASSROOM":132}', setupBufferDays: 1, teardownBufferDays: 1 };
 const draft = { eventName: 'Research summit', eventDate: '2027-02-28', endDate: '', expectedAttendees: 100, tableSetup: 'CLASSROOM', customPrice: '6000', terms: 'Agreed payment terms', categories: [], vendorShortlist: {} };
 test('venue fit uses the agreed seating capacity and never substitutes the room maximum for unknown layouts', () => {
@@ -16,6 +16,18 @@ test('editing retains intentionally empty services and the actual sent dates, na
   assert.equal(result.eventName, draft.eventName);
   assert.equal(result.eventDate, draft.eventDate);
   assert.deepEqual(result.vendorShortlist.av, [14]);
+});
+test('a new draft uses the preferred room and matching vendors without overwriting an edited shortlist', () => {
+  const inquiry = { preferredVenueId: 12, eventType: 'conference', preferredVendorIds: [9, 7, 9, 8, 6],
+    requestedCategories: ['av', 'security', 'catering'], proposal: { venueId: 14 } };
+  const directory = [{ id: 7, serviceCategory: 'av' }, { id: 9, serviceCategory: 'av' },
+    { id: 8, serviceCategory: 'security' }, { id: 6, serviceCategory: 'catering' }];
+  const initial = initialProposalDraft(inquiry, false);
+  assert.equal(initial.venueId, '12');
+  assert.equal(initialProposalDraft(inquiry, true).venueId, '14');
+  assert.deepEqual(prefillPreferredVendors(initial, inquiry, directory).vendorShortlist, { av: [9, 7], security: [8] });
+  const edited = { ...initial, vendorShortlist: { av: [], security: [22] } };
+  assert.equal(prefillPreferredVendors(edited, inquiry, directory), edited);
 });
 test('meeting and exhibition windows include setup, takedown, minimum duration and calendar boundaries', () => {
   assert.deepEqual(proposedWindow(draft, venue, 'meeting'), { from: '2027-02-27', through: '2027-03-01', days: 3 });

@@ -26,6 +26,7 @@ export function initialProposalDraft(inquiry, editMode) {
   if (editMode) { try { proposal = typeof inquiry.proposal === 'string' ? JSON.parse(inquiry.proposal) : inquiry.proposal || {}; } catch { /* Keep the editable inquiry brief. */ } }
   return {
     ...proposalDraft(proposal),
+    venueId: String(proposal.venueId ?? (editMode ? '' : inquiry.preferredVenueId ?? '')),
     eventName: proposal.eventName ?? inquiry.eventName ?? '',
     eventDate: proposal.eventDate || inquiry.eventDate || '',
     endDate: proposal.endDate || inquiry.endDate || '',
@@ -33,6 +34,20 @@ export function initialProposalDraft(inquiry, editMode) {
     tableSetup: proposal.tableSetup || inquiry.tableSetup || 'UNDECIDED',
     categories: Array.isArray(proposal.categories) ? [...proposal.categories] : Array.isArray(inquiry.requestedCategories) ? [...inquiry.requestedCategories] : [],
   };
+}
+
+export function prefillPreferredVendors(draft, inquiry, directory) {
+  const vendors = new Map(directory.map(vendor => [Number(vendor.id), vendor]));
+  const additions = {};
+  for (const id of new Set((inquiry.preferredVendorIds ?? []).map(Number))) {
+    const category = vendors.get(id)?.serviceCategory;
+    if (!draft.categories.includes(category) || category === 'venue' ||
+        (category === 'catering' && inquiry.eventType !== 'wedding') ||
+        Object.hasOwn(draft.vendorShortlist, category)) continue;
+    (additions[category] ??= []).push(id);
+  }
+  if (!Object.keys(additions).length) return draft;
+  return { ...draft, vendorShortlist: { ...draft.vendorShortlist, ...additions } };
 }
 export function proposalChecks(draft, venue, { loading, error, checked, earliestDate } = {}) {
   const issues = {};

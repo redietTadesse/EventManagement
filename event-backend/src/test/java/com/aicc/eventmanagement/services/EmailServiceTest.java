@@ -54,21 +54,22 @@ class EmailServiceTest {
     }
 
     @Test
-    void brevoDeliveryRetriesRateLimitsAndSendsTheWorkflowEmail() {
+    void resendDeliveryRetriesRateLimitsAndSendsTheWorkflowEmail() {
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
         ReflectionTestUtils.setField(service, "emailApi", builder.build());
-        ReflectionTestUtils.setField(service, "brevoApiKey", "fixture-key");
-        String endpoint = "https://api.brevo.com/v3/smtp/email";
+        ReflectionTestUtils.setField(service, "resendApiKey", "fixture-key");
+        String endpoint = "https://api.resend.com/emails";
         server.expect(requestTo(endpoint)).andExpect(method(HttpMethod.POST))
-                .andExpect(header("api-key", "fixture-key"))
-                .andExpect(jsonPath("$.to[0].email").value("client@example.test"))
-                .andExpect(jsonPath("$.sender.email").value("sender@example.test"))
+                .andExpect(header("Authorization", "Bearer fixture-key"))
+                .andExpect(jsonPath("$.to[0]").value("client@example.test"))
+                .andExpect(jsonPath("$.from").value("sender@example.test"))
                 .andExpect(jsonPath("$.subject").value(org.hamcrest.Matchers.startsWith("Proposal ready")))
-                .andExpect(jsonPath("$.textContent").value(org.hamcrest.Matchers.containsString(
+                .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString(
                         "https://events.example.test/client/inquiries/7")))
-                .andExpect(jsonPath("$.htmlContent").value(org.hamcrest.Matchers.containsString(
-                        "https://events.example.test/client/inquiries/7")))
+                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString("<h1 style=\"font-size:24px;margin:12px 0\">Proposal ready</h1>")))
+                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(
+                        "href=\"https://events.example.test/client/inquiries/7\"")))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
         server.expect(requestTo(endpoint)).andRespond(withStatus(HttpStatus.CREATED));
 
@@ -77,6 +78,25 @@ class EmailServiceTest {
         server.verify();
         assertThat(sender.message).isNull();
         assertThat(service.getEmailLog()).anyMatch(line -> line.contains("ACCEPTED_BY_MAIL_SERVER"));
+    }
+
+    @Test
+    void resendUsesTheDemoRecipientOverrideAndReportsProviderRejection() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        ReflectionTestUtils.setField(service, "emailApi", builder.build());
+        ReflectionTestUtils.setField(service, "resendApiKey", "fixture-key");
+        ReflectionTestUtils.setField(service, "recipientOverride", "delivered@resend.dev");
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andExpect(jsonPath("$.to[0]").value("delivered@resend.dev"))
+                .andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        send();
+
+        server.verify();
+        assertThat(sender.message).isNull();
+        assertThat(service.getEmailLog()).anyMatch(line -> line.contains("FAILED_AUTHENTICATION"))
+                .noneMatch(line -> line.contains("ACCEPTED_BY_MAIL_SERVER"));
     }
 
     @Test

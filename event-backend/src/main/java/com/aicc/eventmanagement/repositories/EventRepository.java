@@ -144,4 +144,17 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("start") LocalDate start,
             @Param("end") LocalDate end,
             @Param("excludedStatuses") List<EventStatus> excludedStatuses);
+
+    @EntityGraph(attributePaths = "inquiry")
+    @Query("""
+           SELECT e FROM Event e
+           WHERE e.venueId IS NOT NULL
+             AND e.inquiry.eventDate <= :end
+             AND COALESCE(e.inquiry.endDate, e.inquiry.eventDate) >= :start
+             AND e.status NOT IN :excludedStatuses
+           """)
+    List<Event> findVenueEventsOverlapping(
+            @Param("start") LocalDate start,
+            @Param("end") LocalDate end,
+            @Param("excludedStatuses") List<EventStatus> excludedStatuses);
 }

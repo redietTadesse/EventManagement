@@ -28,8 +28,15 @@ public class VendorSuggestionService {
      * Returns vendors sorted by suitability score (highest first).
      */
     public List<VendorSuggestion> getSuggestions(String category, LocalDate date, Long excludeVendorId, Long clientId) {
+        return getSuggestions(category, date, null, excludeVendorId, null);
+    }
+
+    public List<VendorSuggestion> getSuggestions(String category, LocalDate date, LocalDate endDate,
+                                                 Long excludeVendorId, String eventType) {
         Set<Long> excluded = excludeVendorId == null ? Set.of() : Set.of(excludeVendorId);
-        List<VendorRankingService.Ranked> ranked = rankingService.rank(category, date, excluded);
+        List<VendorRankingService.Ranked> ranked = endDate == null && eventType == null
+                ? rankingService.rank(category, date, excluded)
+                : rankingService.rank(category, date, endDate, excluded, eventType);
         if (ranked.isEmpty()) {
             log.info("No available vendors for category {} on date {}", category, date);
             return List.of();

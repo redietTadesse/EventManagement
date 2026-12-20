@@ -6,6 +6,7 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mail.MailException;
@@ -19,17 +20,23 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.HtmlUtils;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Sends workflow email notifications and maintains the development email log. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class EmailService {
+    private static final String WORKFLOW_HTML = workflowTemplate("html");
+    private static final String WORKFLOW_TEXT = workflowTemplate("txt");
+
 
     private final JavaMailSender mailSender;
     private final RestClient emailApi = createEmailApi();
@@ -37,8 +44,8 @@ public class EmailService {
     @Value("${app.email.from:noreply@aicc.et}")
     private String fromEmail;
 
-    @Value("${app.email.brevo-api-key:}")
-    private String brevoApiKey;
+    @Value("${app.email.resend-api-key:}")
+    private String resendApiKey;
 
     @Value("${app.email.enabled:true}")
     private boolean emailEnabled;
@@ -65,30 +72,35 @@ public class EmailService {
     }
 
     public void sendWorkflowNotification(NotificationService.EmailRequested notice) {
-        String link = notice.path() == null ? "" :
-                "\n\nOpen in AICC: " + frontendUrl.replaceAll("/+$", "") + notice.path();
+        String url = notice.path() == null ? "" : frontendUrl.replaceAll("/+$", "") + notice.path();
+        String textLink = url.isEmpty() ? "" : "\n\nOpen in AICC: " + url;
+        String htmlLink = url.isEmpty() ? "" : "<p><a href=\"" + HtmlUtils.htmlEscape(url) + "\">Open in AICC</a></p>";
         sendEmail(notice.recipient(), notice.title() + " – AICC",
-                notice.message() + link);
+                WORKFLOW_TEXT.formatted(notice.title(), notice.message(), textLink),
+                WORKFLOW_HTML.formatted(HtmlUtils.htmlEscape(notice.title()), HtmlUtils.htmlEscape(notice.message()), htmlLink));
     }
 
-    private boolean sendThroughEmailApi(String to, String subject, String body, boolean html) {
-        if (brevoApiKey == null || brevoApiKey.isBlank()) return false;
-
-        var payload = new HashMap<String, Object>();
-        payload.put("sender", Map.of("email", fromEmail, "name", "AICC Event Management"));
-        payload.put("to", List.of(Map.of("email", to)));
-        payload.put("subject", subject);
-        if (html) {
-            payload.put("htmlContent", body);
-        } else {
-            payload.put("textContent", body);
-            payload.put("htmlContent", "<html><body><div style=\"white-space: pre-wrap;\">"
-                    + HtmlUtils.htmlEscape(body) + "</div></body></html>");
+    private static String workflowTemplate(String extension) {
+        try (var stream = new ClassPathResource("email/workflow." + extension).getInputStream()) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load the AICC workflow email template", e);
         }
+    }
+
+    private boolean sendThroughEmailApi(String to, String subject, String textBody, String htmlBody) {
+        if (resendApiKey == null || resendApiKey.isBlank()) return false;
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("from", fromEmail);
+        payload.put("to", List.of(to));
+        payload.put("subject", subject);
+        if (textBody != null) payload.put("text", textBody);
+        if (htmlBody != null) payload.put("html", htmlBody);
         for (int attempt = 1; ; attempt++) {
             try {
-                emailApi.post().uri("https://api.brevo.com/v3/smtp/email")
-                        .header("api-key", brevoApiKey.strip())
+                emailApi.post().uri("https://api.resend.com/emails")
+                        .headers(headers -> headers.setBearerAuth(resendApiKey.strip()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(payload)
                         .retrieve().toBodilessEntity();
@@ -98,11 +110,11 @@ public class EmailService {
                 int status = e.getStatusCode().value();
                 if (status == 429 && pauseBeforeRetry(attempt)) continue;
                 recordDelivery(status == 401 || status == 403 ? "FAILED_AUTHENTICATION" : "FAILED_DELIVERY", to, subject);
-                log.error("Email API rejected '{}' with HTTP {}", subject, status);
+                log.error("Resend rejected '{}' with HTTP {}", subject, status);
                 return true;
             } catch (RestClientException e) {
                 recordDelivery("FAILED_DELIVERY", to, subject);
-                log.error("Email API request failed for '{}': {}", subject, e.getClass().getSimpleName());
+                log.error("Resend request failed for '{}': {}", subject, e.getClass().getSimpleName());
                 return true;
             }
         }
@@ -517,6 +529,10 @@ public class EmailService {
      * If recipientOverride is set, sends to that address instead (for testing).
      */
     private void sendEmail(String to, String subject, String body) {
+        sendEmail(to, subject, body, null);
+    }
+
+    private void sendEmail(String to, String subject, String body, String htmlBody) {
         if (to == null || to.isEmpty()) {
             log.warn("No email address provided. Skipping email: {}", subject);
             return;
@@ -537,7 +553,7 @@ public class EmailService {
             return;
         }
 
-        if (sendThroughEmailApi(actualRecipient, subject, body, false)) return;
+        if (sendThroughEmailApi(actualRecipient, subject, body, htmlBody)) return;
 
         try {
             SimpleMailMessage message = new SimpleMailMessage();
@@ -582,7 +598,7 @@ public class EmailService {
             return;
         }
 
-        if (sendThroughEmailApi(actualRecipient, subject, htmlBody, true)) return;
+        if (sendThroughEmailApi(actualRecipient, subject, null, htmlBody)) return;
 
         try {
             MimeMessage message = mailSender.createMimeMessage();

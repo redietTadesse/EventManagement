@@ -91,33 +91,27 @@ public class DashboardService {
 
         long totalUsers = userRepository.count();
         long activeUsers = userRepository.countByIsActive(true);
-        long activeVendors = vendorRepository.findByIsActive(true).size();
-        long totalEvents = eventRepository.count();
-
-        // Every status represented, even those with zero events, in enum order.
-        Map<String, Long> eventsByStatus = new LinkedHashMap<>();
-        for (EventStatus status : EventStatus.values()) {
-            eventsByStatus.put(status.name(), (long) eventRepository.findByStatus(status).size());
-        }
-
-        return new DashboardStatsResponse(
-                totalUsers, activeUsers, activeVendors, totalEvents, eventsByStatus);
+        return buildStats(totalUsers, activeUsers);
     }
 
     public DashboardStatsResponse getCoordinatorStats() {
         log.info("Building dashboard stats (coordinator)");
 
-        long activeVendors = vendorRepository.findByIsActive(true).size();
-        long totalEvents = eventRepository.count();
+        return buildStats(0L, 0L);
+    }
 
+    private DashboardStatsResponse buildStats(long totalUsers, long activeUsers) {
+        long activeVendors = vendorRepository.countByIsActive(true);
+        Map<String, Long> counts = statusCounts(eventRepository.countGroupedByStatus());
         // Every status represented, even those with zero events, in enum order.
         Map<String, Long> eventsByStatus = new LinkedHashMap<>();
         for (EventStatus status : EventStatus.values()) {
-            eventsByStatus.put(status.name(), (long) eventRepository.findByStatus(status).size());
+            eventsByStatus.put(status.name(), counts.getOrDefault(status.name(), 0L));
         }
 
+        long totalEvents = eventsByStatus.values().stream().mapToLong(Long::longValue).sum();
         return new DashboardStatsResponse(
-                0L, 0L, activeVendors, totalEvents, eventsByStatus);
+                totalUsers, activeUsers, activeVendors, totalEvents, eventsByStatus);
     }
 
     public List<DashboardUpcomingEvent> getUpcomingEvents(LocalDate startDate, LocalDate endDate) {
