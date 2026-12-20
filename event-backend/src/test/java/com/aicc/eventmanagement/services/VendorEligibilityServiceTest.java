@@ -1,6 +1,8 @@
 package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Vendor;
+import com.aicc.eventmanagement.enums.Role;
+import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import com.aicc.eventmanagement.repositories.VendorBookedDateRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.util.Set;
@@ -24,6 +27,7 @@ class VendorEligibilityServiceTest {
 
     @Mock private VendorBookedDateRepository bookedDateRepository;
     @Mock private VendorAssignmentRepository assignmentRepository;
+    @Mock private UserRepository userRepository;
     @InjectMocks private VendorEligibilityService eligibilityService;
 
     private final LocalDate eventDate = LocalDate.of(2027, 3, 1);
@@ -41,6 +45,22 @@ class VendorEligibilityServiceTest {
 
         assertThat(eligibilityService.evaluate(vendor, "audio_visual", eventDate,
                 null, "conference", Set.of()).eligible()).isTrue();
+    }
+
+    @Test
+    void requiringFaydaExcludesVendorsUntilTheirLinkedAccountIsVerified() {
+        ReflectionTestUtils.setField(eligibilityService, "identityVerificationRequired", true);
+        Vendor vendor = vendor("av", null);
+        assertThat(eligibilityService.evaluate(vendor, "av", eventDate, null, "conference", Set.of()).code())
+                .isEqualTo("VENDOR_IDENTITY_UNVERIFIED");
+
+        vendor.setUserId(17L);
+        assertThat(eligibilityService.evaluate(vendor, "av", eventDate, null, "conference", Set.of()).code())
+                .isEqualTo("VENDOR_IDENTITY_UNVERIFIED");
+        when(userRepository.existsByIdAndRoleAndIsActiveTrueAndFaydaSandboxVerifiedAtIsNotNull(17L, Role.VENDOR))
+                .thenReturn(true);
+        assertThat(eligibilityService.evaluate(vendor, "av", eventDate, null, "conference", Set.of()).eligible())
+                .isTrue();
     }
 
     @Test

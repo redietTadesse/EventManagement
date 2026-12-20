@@ -10,6 +10,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * A vendor offer or assignment for an event service category, preserving response, ranking decision, and later review data.
+ */
 @Entity
 @Table(name = "vendor_assignments")
 @Getter
@@ -62,6 +65,9 @@ public class VendorAssignment {
 
     @Column(name = "responded_at")
     private LocalDateTime respondedAt;
+
+    @Column(name = "reconfirmation", nullable = false)
+    private boolean reconfirmation;
 
     @Column(columnDefinition = "TEXT")
     private String declineReason;

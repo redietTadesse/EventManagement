@@ -4,6 +4,8 @@ import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -29,35 +31,46 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/** Starts and verifies an identity check with the Fayda sandbox service. */
 @Service
+@Slf4j
 public class FaydaSandboxService {
     private static final String HOST = "https://esignet.ida.fayda.et";
     private static final String TOKEN_ENDPOINT = HOST + "/v1/esignet/oauth/v2/token";
     private static final String PURPOSE = "aicc-fayda-sandbox-verification";
     private final ObjectMapper json;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final HttpClient http;
     private final SecureRandom random = new SecureRandom();
     private final javax.crypto.SecretKey ticketKey = Jwts.ENC.A256GCM.key().build();
 
     @Value("${FAYDA_CLIENT_ID:}") private String clientId;
     @Value("${FAYDA_PRIVATE_JWK:}") private String privateJwk;
     @Value("${FAYDA_REDIRECT_URI:}") private String redirectUri;
+    @Value("${FAYDA_AUTHORIZE_URI:" + HOST + "/authorize}") private String authorizeUri;
+    @Value("${FAYDA_TOKEN_URI:" + TOKEN_ENDPOINT + "}") private String tokenUri;
     @Value("${FAYDA_ISSUER:" + HOST + "}") private String issuer;
     @Value("${FAYDA_JWKS_URI:" + HOST + "/.well-known/jwks.json}") private String jwksUri;
     @Value("${FAYDA_ACR_VALUES:mosip:idp:acr:generated-code}") private String acrValues;
     @Value("${FAYDA_ASSERTION_AUDIENCE:}") private String assertionAudience;
 
+    @Autowired
     public FaydaSandboxService(ObjectMapper json) {
+        this(json, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+    }
+
+    FaydaSandboxService(ObjectMapper json, HttpClient http) {
         this.json = json;
+        this.http = http;
     }
 
     public record Journey(String authorizationUrl, String state, String ticket) {}
 
     public boolean enabled() {
         return !clientId.isBlank() && !privateJwk.isBlank() && !redirectUri.isBlank()
-                && !issuer.isBlank() && jwksUri.startsWith("https://");
+                && !issuer.isBlank() && jwksUri.strip().startsWith("https://");
     }
 
+    /** Creates a short-lived verification ticket and sign-in link tied to this account. */
     public Journey begin(String account) {
         requireEnabled();
         String state = randomValue();
@@ -68,44 +81,58 @@ public class FaydaSandboxService {
             String ticket = Jwts.builder().subject(account).issuer(PURPOSE)
                     .claim("state", state).claim("nonce", nonce).claim("verifier", verifier)
                     .expiration(Date.from(Instant.now().plusSeconds(600))).encryptWith(ticketKey, Jwts.ENC.A256GCM).compact();
-            String url = UriComponentsBuilder.fromUriString(HOST + "/authorize")
+            String url = UriComponentsBuilder.fromUriString(authorizeUri.strip())
                     .queryParam("client_id", "{client}").queryParam("redirect_uri", "{redirect}")
                     .queryParam("response_type", "code").queryParam("scope", "openid")
                     .queryParam("state", state).queryParam("nonce", nonce)
                     .queryParam("acr_values", "{acr}")
                     .queryParam("code_challenge", challenge).queryParam("code_challenge_method", "S256")
-                    .encode().buildAndExpand(Map.of("client", clientId, "redirect", redirectUri, "acr", acrValues)).toUriString();
+                    .encode().buildAndExpand(Map.of(
+                            "client", clientId.strip(),
+                            "redirect", redirectUri.strip(),
+                            "acr", acrValues.strip()
+                    )).toUriString();
             return new Journey(url, state, ticket);
         } catch (Exception failure) {
+            log.warn("Fayda authorization start failed: {}", failure.getClass().getSimpleName());
             throw verificationFailed();
         }
     }
 
+    /** Exchanges the returned code and checks the signed response belongs to this request. */
     public void verify(String account, String code, String state, String ticket) {
         requireEnabled();
         if (code == null || code.isBlank() || code.length() > 4096 || state == null || ticket == null || ticket.length() > 4096) {
             throw verificationFailed();
         }
         try {
+            String trimmedClientId = clientId.strip();
+            String resolvedTokenUri = tokenUri.strip();
             var attempt = Jwts.parser().decryptWith(ticketKey).requireIssuer(PURPOSE)
                     .requireSubject(account).require("state", state).build().parseEncryptedClaims(ticket).getPayload();
             String nonce = attempt.get("nonce", String.class);
             String verifier = attempt.get("verifier", String.class);
-            JsonNode key = json.readTree(Base64.getDecoder().decode(privateJwk));
+            JsonNode key = parsePrivateJwk(privateJwk);
             var factory = KeyFactory.getInstance("RSA");
             var signer = (RSAPrivateKey) factory.generatePrivate(new RSAPrivateKeySpec(number(key, "n"), number(key, "d")));
             Instant now = Instant.now();
-            String assertion = Jwts.builder().header().type("JWT").keyId(key.path("kid").asText()).and()
-                    .issuer(clientId).subject(clientId)
-                    .audience().add(assertionAudience.isBlank() ? TOKEN_ENDPOINT : assertionAudience).and()
+            var headerBuilder = Jwts.builder().header().type("JWT");
+            String kid = key.path("kid").asText();
+            if (!kid.isBlank()) {
+                headerBuilder.keyId(kid);
+            }
+            String audience = assertionAudience.isBlank() ? resolvedTokenUri : assertionAudience.strip();
+            String assertion = headerBuilder.and()
+                    .issuer(trimmedClientId).subject(trimmedClientId)
+                    .audience().add(audience).and()
                     .id(UUID.randomUUID().toString()).issuedAt(Date.from(now))
                     .expiration(Date.from(now.plusSeconds(60))).signWith(signer, Jwts.SIG.RS256).compact();
-            String form = Map.of("grant_type", "authorization_code", "client_id", clientId, "code", code,
-                            "redirect_uri", redirectUri, "code_verifier", verifier, "client_assertion", assertion,
+            String form = Map.of("grant_type", "authorization_code", "client_id", trimmedClientId, "code", code.strip(),
+                            "redirect_uri", redirectUri.strip(), "code_verifier", verifier, "client_assertion", assertion,
                             "client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
                     .entrySet().stream().map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
                     .collect(Collectors.joining("&"));
-            JsonNode token = send(HttpRequest.newBuilder(URI.create(TOKEN_ENDPOINT)).timeout(Duration.ofSeconds(8))
+            JsonNode token = send(HttpRequest.newBuilder(URI.create(resolvedTokenUri)).timeout(Duration.ofSeconds(8))
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(form)).build());
             String idToken = token.path("id_token").asText();
@@ -114,14 +141,14 @@ public class FaydaSandboxService {
             if (!"RS256".equals(header.path("alg").asText()) || header.path("kid").asText().isBlank()) {
                 throw new IllegalArgumentException();
             }
-            JsonNode keys = send(HttpRequest.newBuilder(URI.create(jwksUri)).timeout(Duration.ofSeconds(5)).GET().build());
+            JsonNode keys = send(HttpRequest.newBuilder(URI.create(jwksUri.strip())).timeout(Duration.ofSeconds(5)).GET().build());
             for (JsonNode candidate : keys.path("keys")) {
                 if (!"RSA".equals(candidate.path("kty").asText()) || !header.path("kid").equals(candidate.path("kid"))) continue;
                 var publicKey = factory.generatePublic(new RSAPublicKeySpec(number(candidate, "n"), number(candidate, "e")));
-                var claims = Jwts.parser().verifyWith(publicKey).requireIssuer(issuer).requireAudience(clientId)
+                var claims = Jwts.parser().verifyWith(publicKey).requireIssuer(issuer.strip()).requireAudience(trimmedClientId)
                         .require("nonce", nonce).build().parseSignedClaims(idToken).getPayload();
                 if (claims.getExpiration() == null || claims.getSubject() == null || claims.getSubject().isBlank()
-                        || (claims.getAudience().size() > 1 || claims.containsKey("azp")) && !clientId.equals(claims.get("azp"))) {
+                        || (claims.getAudience().size() > 1 || claims.containsKey("azp")) && !trimmedClientId.equals(claims.get("azp"))) {
                     throw new IllegalArgumentException();
                 }
                 return;
@@ -129,9 +156,21 @@ public class FaydaSandboxService {
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
         } catch (Exception failure) {
-            // Provider bodies may contain identity data. Return a generic error.
+            // Provider bodies may contain identity data. Log only the exception type.
+            log.warn("Fayda verification failed: {}", failure.getClass().getSimpleName());
         }
         throw verificationFailed();
+    }
+
+    private JsonNode parsePrivateJwk(String raw) throws Exception {
+        String trimmed = raw.strip();
+        if (trimmed.startsWith("{")) {
+            return json.readTree(trimmed);
+        }
+        byte[] decoded = (trimmed.indexOf('-') >= 0 || trimmed.indexOf('_') >= 0)
+                ? Base64.getUrlDecoder().decode(trimmed)
+                : Base64.getDecoder().decode(trimmed);
+        return json.readTree(decoded);
     }
 
     private void requireEnabled() {

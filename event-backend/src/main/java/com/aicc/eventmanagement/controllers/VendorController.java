@@ -2,19 +2,23 @@ package com.aicc.eventmanagement.controllers;
 
 import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.entities.Vendor;
+import com.aicc.eventmanagement.entities.VendorApplication;
 import com.aicc.eventmanagement.entities.VendorAssignment;
 import com.aicc.eventmanagement.enums.Role;
+import com.aicc.eventmanagement.enums.VendorApplicationStatus;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.payload.AvailabilityGridResponse;
 import com.aicc.eventmanagement.payload.CreateVendorRequest;
 import com.aicc.eventmanagement.payload.UpdateVendorRequest;
 import com.aicc.eventmanagement.payload.VendorAssignmentResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
+import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
 import com.aicc.eventmanagement.services.AvailabilityService;
 import com.aicc.eventmanagement.services.ConflictResolutionService;
 import com.aicc.eventmanagement.services.ConflictResolutionService.AlternativeVendor;
 import com.aicc.eventmanagement.services.ConflictResolutionService.ResolutionSuggestion;
 import com.aicc.eventmanagement.services.VendorRatingService;
+import com.aicc.eventmanagement.services.VendorEligibilityService;
 import com.aicc.eventmanagement.services.VendorRatingService.RatingStats;
 import com.aicc.eventmanagement.services.VendorService;
 import com.aicc.eventmanagement.util.CategoryUtils;
@@ -32,9 +36,17 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.Instant;
+import java.util.Map;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
+/**
+ * Handles vendor profiles, availability, ratings, assignments, and scheduling conflicts. Admin-only actions
+ * change vendor records; vendors can view their own profile and assignments.
+ */
 @RestController
 @RequestMapping("/api/v1/vendors")
 @RequiredArgsConstructor
@@ -47,6 +59,8 @@ public class VendorController {
     private final VendorRatingService ratingService;
     private final ConflictResolutionService conflictService;
     private final UserRepository userRepository;
+    private final VendorApplicationRepository applicationRepository;
+    private final VendorEligibilityService eligibilityService;
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -117,6 +131,33 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.getAllVendors());
     }
 
+    public record ManagedVendor(Vendor vendor, VendorApplicationStatus applicationStatus,
+                                Instant faydaSandboxVerifiedAt, boolean identityRestricted) {}
+
+    @GetMapping("/management")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<ManagedVendor> getManagedVendors() {
+        List<Vendor> vendors = vendorService.getAllVendors();
+        if (vendors.isEmpty()) return List.of();
+
+        List<Long> accountIds = vendors.stream().map(Vendor::getUserId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, User> accounts = userRepository.findAllById(accountIds).stream()
+                .filter(user -> user.getRole() == Role.VENDOR)
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, VendorApplicationStatus> applications = applicationRepository
+                .findByVendorIdInOrderByCreatedAtDesc(vendors.stream().map(Vendor::getId).toList()).stream()
+                .collect(Collectors.toMap(VendorApplication::getVendorId, VendorApplication::getStatus,
+                        (latest, older) -> latest));
+
+        return vendors.stream().map(vendor -> {
+            User account = accounts.get(vendor.getUserId());
+            Instant verifiedAt = account == null ? null : account.getFaydaSandboxVerifiedAt();
+            boolean restricted = eligibilityService.isIdentityVerificationRequired()
+                    && (verifiedAt == null || !account.isActive());
+            return new ManagedVendor(vendor, applications.get(vendor.getId()), verifiedAt, restricted);
+        }).toList();
+    }
+
     // =========================================================
     // UPDATE VENDOR
     // =========================================================
@@ -169,6 +210,17 @@ public class VendorController {
     // =========================================================
     // GET VENDOR BY ID
     // =========================================================
+
+    /** Keeps tax ID and identity-verification timestamp out of general vendor profile responses. */
+    @GetMapping("/{id}/registration")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get administrator-only vendor registration details")
+    public ResponseEntity<com.aicc.eventmanagement.payload.VendorRegistrationResponse> getRegistration(@PathVariable Long id) {
+        Vendor vendor = vendorService.getVendorById(id);
+        java.time.Instant verifiedAt = vendor.getUserId() == null ? null : userRepository.findById(vendor.getUserId())
+                .map(User::getFaydaSandboxVerifiedAt).orElse(null);
+        return ResponseEntity.ok(new com.aicc.eventmanagement.payload.VendorRegistrationResponse(vendor.getTin(), verifiedAt));
+    }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN', 'CLIENT')")
@@ -226,6 +278,7 @@ public class VendorController {
     // GET VENDOR ASSIGNMENTS
     // =========================================================
 
+    /** Vendors may query this route only for their own ID; staff can inspect any vendor's assignments. */
     @GetMapping("/{id}/assignments")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN', 'VENDOR')")
     @Operation(summary = "Get all assignments for a vendor")
@@ -254,6 +307,7 @@ public class VendorController {
     // GET PENDING ASSIGNMENTS
     // =========================================================
 
+    /** Applies the same self-only boundary as the full assignment list for vendor callers. */
     @GetMapping("/{id}/pending")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN', 'VENDOR')")
     @Operation(summary = "Get pending assignments for a vendor")

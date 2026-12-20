@@ -10,11 +10,13 @@ export default function ForceAssignModal({
 }) {
   const [selectedVendorId, setSelectedVendorId] = useState('');
   const [reason, setReason] = useState('');
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       setSelectedVendorId('');
       setReason('');
+      setFormError('');
     }
   }, [isOpen]);
 
@@ -22,13 +24,14 @@ export default function ForceAssignModal({
 
   const handleForceAssign = () => {
     if (!selectedVendorId) {
-      alert('Please select a vendor');
+      setFormError('Please select a vendor.');
       return;
     }
     if (!reason.trim()) {
-      alert('Please enter a reason for this coordinator assignment');
+      setFormError('Please enter a reason for this coordinator assignment.');
       return;
     }
+    setFormError('');
     onForceAssign(selectedVendorId, reason.trim());
   };
 
@@ -62,7 +65,7 @@ export default function ForceAssignModal({
             </label>
             <select
               value={selectedVendorId}
-              onChange={(e) => setSelectedVendorId(e.target.value)}
+              onChange={(e) => { setSelectedVendorId(e.target.value); setFormError(''); }}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"
               disabled={loading}
             >
@@ -81,7 +84,7 @@ export default function ForceAssignModal({
             </label>
             <textarea
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => { setReason(e.target.value); setFormError(''); }}
               maxLength={500}
               rows={3}
               placeholder="Why are you choosing this vendor?"
@@ -95,6 +98,8 @@ export default function ForceAssignModal({
               <strong>Note:</strong> This will override the automatic vendor assignment process and force the selected vendor to this assignment.
             </p>
           </div>
+
+          {formError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
 
           <div className="flex gap-3 pt-2">
             <button

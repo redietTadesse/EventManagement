@@ -31,6 +31,10 @@ Open [the app](http://localhost:5173) or [the API reference](http://localhost:80
 
 For a repeatable demo with disposable data, use the isolated browser setup in the [testing guide](event-backend/TESTING.md).
 
+### Fayda sandbox assignment eligibility
+
+Fayda sandbox verification is optional by default. To require it for new vendor work in a demo environment, configure the Fayda sandbox client (`FAYDA_CLIENT_ID`, `FAYDA_PRIVATE_JWK`, and `FAYDA_REDIRECT_URI`) and set `VENDOR_IDENTITY_VERIFICATION_REQUIRED=true` before starting the API. Use a vendor account with no prior sandbox check to demonstrate the restriction. The Vendor Portal offers the check, the admin vendor directory shows the result, and the coordinator's vendor decision preview explains the exclusion. The recorded check represents a sandbox test identity.
+
 ## Workflow email
 
 On Render, set `RESEND_API_KEY` to a Resend API key, `APP_EMAIL_FROM` to an address on your verified sending domain, and `APP_EMAIL_ENABLED=true` to enable delivery on the defense profile. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Resend sends through HTTPS. For SMTP environments, leave the Resend key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` for your SMTP server.

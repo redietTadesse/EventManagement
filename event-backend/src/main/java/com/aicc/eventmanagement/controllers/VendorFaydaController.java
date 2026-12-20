@@ -4,6 +4,7 @@ import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.enums.Role;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.services.FaydaSandboxService;
+import com.aicc.eventmanagement.services.VendorEligibilityService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +14,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 
+/**
+ * Lets active vendors start and complete Fayda identity verification and check its status. A verification
+ * time is saved only after the returned verification details pass validation.
+ */
 @RestController
 @RequestMapping("/api/v1/vendors/me/fayda")
 @PreAuthorize("hasRole('VENDOR')")
@@ -20,8 +25,9 @@ import java.time.Instant;
 public class VendorFaydaController {
     private final FaydaSandboxService fayda;
     private final UserRepository users;
+    private final VendorEligibilityService eligibility;
 
-    public record Status(boolean enabled, Instant verifiedAt) {}
+    public record Status(boolean enabled, Instant verifiedAt, boolean required) {}
     public record Completion(String code, String state, String ticket) {}
 
     @GetMapping
@@ -34,6 +40,7 @@ public class VendorFaydaController {
         return fayda.begin(vendor(principal).getUsername());
     }
 
+    /** Checks the returned verification details before saving the completion time for an active vendor. */
     @PostMapping("/complete")
     public Status complete(@AuthenticationPrincipal UserDetails principal, @RequestBody Completion completion) {
         User user = vendor(principal);
@@ -45,7 +52,7 @@ public class VendorFaydaController {
     }
 
     private Status status(User user) {
-        return new Status(fayda.enabled(), user.getFaydaSandboxVerifiedAt());
+        return new Status(fayda.enabled(), user.getFaydaSandboxVerifiedAt(), eligibility.isIdentityVerificationRequired());
     }
 
     private User vendor(UserDetails principal) {
