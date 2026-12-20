@@ -17,7 +17,7 @@ public class JwtUtils {
     @Value("${jwt.secret}")
     private String jwtSecret;
 
-    @Value("${jwt.expirationMs}")
+    @Value("${jwt.expirationMs:86400000}")
     private long jwtExpirationMs;
 
     private SecretKey getSigningKey() {

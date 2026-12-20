@@ -43,6 +43,19 @@ node --test src/components/calendarModel.test.js src/coordinator/dashboardModel.
 npm.cmd run build
 ```
 
+## Local test accounts and email
+
+After Flyway applies `V46__seed_test_accounts.sql`, these local accounts use the same 9-character password, `Test@1234`:
+
+| Role | Username |
+|---|---|
+| Admin | `test_admin` |
+| Coordinator | `test_coordinator` |
+| Client | `test_client1` or `test_client2` |
+| Vendor | `test_vendor1` or `test_vendor2` |
+
+Those seed accounts use reserved `example.com` addresses, so they cannot receive real email. To test delivery from the landing-page control, register an active local account with an email address you can access, then start the backend with `APP_EMAIL_ENABLED=true` and `APP_EMAIL_PUBLIC_TEST_ENABLED=true` plus a working email provider. The public test endpoint is disabled by default; do not enable it on a deployed environment.
+
 ## Isolated browser walkthrough
 
 From `event-backend`, start the browser fixture server:

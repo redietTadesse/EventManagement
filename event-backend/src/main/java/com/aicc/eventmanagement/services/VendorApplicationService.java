@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,9 +34,9 @@ public class VendorApplicationService {
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notifications;
 
-    /** Public step: stores the application only. No user or vendor exists yet. */
+    /** Stores the application and optional Fayda completion time. No user or vendor exists yet. */
     @Transactional
-    public VendorApplication submit(VendorApplyRequest req) {
+    public VendorApplication submit(VendorApplyRequest req, Instant faydaVerifiedAt) {
         String email = req.getEmail().trim();
 
         if (Boolean.TRUE.equals(userRepository.existsByEmail(email))) {
@@ -57,6 +58,7 @@ public class VendorApplicationService {
                 .establishedYear(req.getEstablishedYear())
                 .username(uniqueUsernameFromEmail(email))
                 .passwordHash(passwordEncoder.encode(req.getPassword()))
+                .faydaSandboxVerifiedAt(faydaVerifiedAt)
                 .status(VendorApplicationStatus.PENDING)
                 .build();
 
@@ -107,6 +109,7 @@ public class VendorApplicationService {
                 .fullName(application.getContactPerson())
                 .phone(application.getPhone())
                 .role(Role.VENDOR)
+                .faydaSandboxVerifiedAt(application.getFaydaSandboxVerifiedAt())
                 .isActive(true)
                 .build();
         userRepository.save(user);

@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.payload;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -43,4 +44,7 @@ public class VendorApplyRequest {
     private String website;
 
     private Integer establishedYear;
+
+    @Valid
+    private FaydaCompletion fayda;
 }

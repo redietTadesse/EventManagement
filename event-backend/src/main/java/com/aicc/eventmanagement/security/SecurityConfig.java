@@ -62,13 +62,17 @@ public class SecurityConfig {
                                 .requestMatchers("/api/auth/**", "/api-docs/**", "/swagger-ui/**",
                                         "/swagger-ui.html", "/v3/api-docs/**").denyAll()
                                 .requestMatchers(HttpMethod.POST, "/api/v1/vendors/apply",
-                                        "/api/v1/vendor-applications").denyAll()
+                                        "/api/v1/vendor-applications",
+                                        "/api/v1/vendor-applications/fayda/start").denyAll()
                                 .anyRequest().authenticated();
                         return;
                     }
                     auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/email-test/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/email-test").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/vendors/apply").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/vendor-applications/fayda/start").permitAll()
                         // Public vendor application form. Only the POST on the collection is open;
                         // listing and approve/reject stay ADMIN-only via @PreAuthorize.
                         .requestMatchers(HttpMethod.POST, "/api/v1/vendor-applications").permitAll()

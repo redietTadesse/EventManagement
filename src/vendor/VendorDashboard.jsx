@@ -101,6 +101,7 @@ export default function VendorDashboard() {
   return <Layout title="Vendor overview"><div className="space-y-6">
     <header className="desk-mast"><VenueLightField/><div><p>Vendor workspace</p><h1>Offers & commitments</h1><span>{profile?.companyName || currentUser?.fullName}</span></div>
       <div className="mast-actions"><Link className="btn-primary" to="/vendor/open">Find open requests <ArrowRightIcon/></Link></div></header>
+    <FaydaVerification/>
     {isFlagged && <div className="rounded-xl border border-rose-300 bg-rose-50 p-5" role="alert"><h2 className="font-semibold text-rose-900">Your vendor account needs review</h2><p className="mt-2 text-sm text-rose-800">Your account has confirmed reports of missed events. AICC will review these before deciding on any account changes. Contact AICC with supporting information if a report is incorrect.</p></div>}
     {(profileError || assignmentsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
       {profileError || assignmentsError}
@@ -127,6 +128,5 @@ export default function VendorDashboard() {
           : <div className="plan-blank"><h3>{view === 'offers' ? 'No offers awaiting your response' : 'No upcoming commitments'}</h3><Link to="/vendor/open" className="btn-outline">Explore open requests</Link></div>}
       </div>}
     </section>
-    <FaydaVerification/>
   </div></Layout>;
 }

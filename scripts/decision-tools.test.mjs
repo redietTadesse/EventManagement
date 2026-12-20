@@ -206,6 +206,103 @@ test('vendor Fayda callback rejects a mismatched state with no provider exchange
   assert.equal(writes, 0);
 });
 
+test('application Fayda callback returns to the form without retaining its password', async () => {
+  sessionStorage.setItem('aicc.fayda.application.attempt', JSON.stringify({
+    state: 'matched',
+    ticket: 'signed-ticket',
+    email: 'applicant@example.test',
+  }));
+  sessionStorage.setItem('aicc.fayda.application.draft', JSON.stringify({
+    companyName: 'Example Services',
+    email: 'applicant@example.test',
+    password: 'must-not-survive-redirect',
+  }));
+  let writes = 0;
+  openWorkspace('VENDOR', {}, '/vendor/fayda/callback?state=matched&code=example-code', () => { writes++; return {}; });
+  await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
+  assert.equal(document.querySelector('input[name="companyName"]').value, 'Example Services');
+  assert.equal(document.querySelector('input[name="password"]').value, '');
+  assert.equal(JSON.parse(sessionStorage.getItem('aicc.fayda.application.completion')).code, 'example-code');
+  assert.equal(writes, 0);
+});
+
+test('vendor application submits returned Fayda proof only when the email still matches', async () => {
+  const user = userEvent.setup();
+  sessionStorage.setItem('aicc.fayda.application.draft', JSON.stringify({
+    companyName: 'Example Services',
+    contactPerson: 'Applicant',
+    email: 'applicant@example.test',
+    phone: '0911000000',
+    serviceCategory: 'av',
+    description: 'Audio and video services',
+    password: '',
+  }));
+  sessionStorage.setItem('aicc.fayda.application.completion', JSON.stringify({
+    code: 'signed-code',
+    state: 'matched',
+    ticket: 'signed-ticket',
+    email: 'applicant@example.test',
+  }));
+  let applicationPayload;
+  openWorkspace('VENDOR', { '/vendors/service-categories': ['av'] }, '/vendor-application', config => {
+    applicationPayload = JSON.parse(config.data);
+    return { message: 'Application received.', companyName: 'Example Services', username: 'applicant' };
+  });
+  await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
+  await user.type(document.querySelector('input[name="password"]'), 'new-password');
+  await user.click(screen.getByRole('button', { name: 'Submit Application' }));
+  await screen.findByText('Application Submitted!');
+  assert.deepEqual(applicationPayload.fayda, {
+    code: 'signed-code',
+    state: 'matched',
+    ticket: 'signed-ticket',
+  });
+  for (const key of [
+    'aicc.fayda.application.attempt',
+    'aicc.fayda.application.draft',
+    'aicc.fayda.application.completion',
+    'aicc.fayda.application.message',
+  ]) sessionStorage.removeItem(key);
+});
+
+test('vendor application does not attach Fayda proof after the applicant changes email', async () => {
+  const user = userEvent.setup();
+  sessionStorage.setItem('aicc.fayda.application.draft', JSON.stringify({
+    companyName: 'Example Services',
+    contactPerson: 'Applicant',
+    email: 'applicant@example.test',
+    phone: '0911000000',
+    serviceCategory: 'av',
+    description: 'Audio and video services',
+    password: '',
+  }));
+  sessionStorage.setItem('aicc.fayda.application.completion', JSON.stringify({
+    code: 'signed-code',
+    state: 'matched',
+    ticket: 'signed-ticket',
+    email: 'applicant@example.test',
+  }));
+  let applicationPayload;
+  openWorkspace('VENDOR', { '/vendors/service-categories': ['av'] }, '/vendor-application', config => {
+    applicationPayload = JSON.parse(config.data);
+    return { message: 'Application received.', companyName: 'Example Services', username: 'applicant' };
+  });
+  await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
+  const email = document.querySelector('input[name="email"]');
+  await user.clear(email);
+  await user.type(email, 'another@example.test');
+  await user.type(document.querySelector('input[name="password"]'), 'new-password');
+  await user.click(screen.getByRole('button', { name: 'Submit Application' }));
+  await screen.findByText('Application Submitted!');
+  assert.equal(applicationPayload.fayda, undefined);
+  for (const key of [
+    'aicc.fayda.application.attempt',
+    'aicc.fayda.application.draft',
+    'aicc.fayda.application.completion',
+    'aicc.fayda.application.message',
+  ]) sessionStorage.removeItem(key);
+});
+
 test('the coordinator follows two overlapping proposals to their room and sees the actual hold on the shared day', async () => {
   const user = userEvent.setup();
   const later = nextYear + '-06-17';

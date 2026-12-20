@@ -70,6 +70,11 @@ public class EmailService {
                 notice.message() + link);
     }
 
+    public void sendTestEmail(String recipient) {
+        sendEmail(recipient, "AICC email delivery test",
+                "This is a test email requested from the AICC Event Portal.");
+    }
+
     private boolean sendThroughEmailApi(String to, String subject, String body, boolean html) {
         if (resendApiKey == null || resendApiKey.isBlank()) return false;
 

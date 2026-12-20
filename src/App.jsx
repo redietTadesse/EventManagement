@@ -58,6 +58,8 @@ function AppRoutes() {
       <Route path="/reset-password" element={<PasswordRecovery reset />} />
       <Route path="/login/:portal?" element={<Login />} />
       <Route path="/vendor-application" element={<VendorApplication />} />
+      <Route path="/vendor/fayda/callback" element={<FaydaCallback />} />
+      <Route path="/callback" element={<FaydaCallback />} />
 
       <Route element={<ProtectedRoute allowedRoles={['CLIENT']} />}>
         <Route path="/client/dashboard" element={<ClientDashboard />} />
@@ -88,8 +90,6 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute allowedRoles={['VENDOR']} />}>
         <Route path="/vendor/dashboard" element={<VendorDashboard />} />
-        <Route path="/vendor/fayda/callback" element={<FaydaCallback />} />
-        <Route path="/callback" element={<FaydaCallback />} />
         <Route path="/vendor/assignments" element={<MyAssignments />} />
         <Route path="/vendor/assignments/:id" element={<AssignmentDetail />} />
         <Route path="/vendor/open" element={<OpenAssignments />} />
