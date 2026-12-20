@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 
+/**
+ * Optional status, client, event-type, name, date, and attendance filters for finding inquiries.
+ */
 @Data
 @Builder
 @NoArgsConstructor

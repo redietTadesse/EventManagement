@@ -15,6 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.*;
 
+/**
+ * Handles supporting inquiry tasks: client feedback, proposal history, tentative venue dates, and an
+ * administrator demand report. Routes that expose an inquiry check that the caller can access it.
+ */
 @RestController @RequestMapping("/api/v1") @RequiredArgsConstructor @Transactional
 public class InquiryBusinessController {
     private final InquiryRepository inquiries;
@@ -39,6 +43,7 @@ public class InquiryBusinessController {
         return revisions.findByInquiryIdOrderByRevisionNumberDesc(id);
     }
     public record Tentative(Long venueId, LocalDate from, LocalDate through) {}
+    /** Shows accepted proposals without events as tentative dates, unless a live contract hold already covers them. */
     @GetMapping("/venues/tentative") @PreAuthorize("hasAnyRole('CLIENT','COORDINATOR','ADMIN')")
     public List<Tentative> tentative(@RequestParam LocalDate start, @RequestParam LocalDate end) {
         if (end.isBefore(start) || end.isAfter(start.plusDays(366))) throw new BusinessException("Choose a range up to one year.","INVALID_DATE_RANGE");

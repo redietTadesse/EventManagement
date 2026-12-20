@@ -8,6 +8,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * Supplies a database ID and automatic creation and update times to related entity classes.
+ */
 @MappedSuperclass
 @Getter
 @Setter

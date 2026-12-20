@@ -13,6 +13,7 @@ import EventIssues from '../components/EventIssues';
 import CoordinatorOwnership from '../components/CoordinatorOwnership';
 import CoordinatorReportModal from './CoordinatorReportModal';
 import EventSetupSheet from './EventSetupSheet';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
@@ -47,6 +48,7 @@ export default function EventDetail() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [lifecycleSaving, setLifecycleSaving] = useState('');
   const [lifecycleFeedback, setLifecycleFeedback] = useState(null);
+  const [lifecycleConfirm, setLifecycleConfirm] = useState('');
   const [dateFeedback, setDateFeedback] = useState('');
   const [assignmentSaving, setAssignmentSaving] = useState(false);
   const [vendorFeedback, setVendorFeedback] = useState({});
@@ -440,8 +442,8 @@ useEffect(() => {
   };
 
   const handleLifecycleAction = async (status) => {
+    setLifecycleConfirm('');
     const cancelling = status === 'CANCELLED';
-    if (!window.confirm(cancelling ? 'Cancel this event? Active vendor assignments and venue bookings will be cancelled.' : 'Record this event as completed?')) return;
     setLifecycleSaving(status);
     setLifecycleFeedback(null);
     try {
@@ -648,8 +650,8 @@ useEffect(() => {
                 {event.status === 'COMPLETED' && (
                   <button type="button" onClick={() => setShowReportModal(true)} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50">Report Incident</button>
                 )}
-                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => handleLifecycleAction('COMPLETED')} className="rounded-lg border border-emerald-300 px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
-                {actions.cancel && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => handleLifecycleAction('CANCELLED')} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">{lifecycleSaving === 'CANCELLED' ? 'Cancelling…' : 'Cancel event'}</button>}
+                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('COMPLETED')} className="rounded-lg border border-emerald-300 px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
+                {actions.cancel && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('CANCELLED')} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">{lifecycleSaving === 'CANCELLED' ? 'Cancelling…' : 'Cancel event'}</button>}
               </div>
               {lifecycleFeedback && <p role={lifecycleFeedback.type === 'error' ? 'alert' : 'status'} className={`text-sm ${lifecycleFeedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{lifecycleFeedback.message}</p>}
               {dateFeedback && <p role="status" className="text-sm text-emerald-700">{dateFeedback}</p>}
@@ -961,7 +963,7 @@ useEffect(() => {
 
           {activeTab === 'issues' && <EventIssues key={id} eventId={id} staff={!readOnly} readOnly={readOnly} assignments={assignments} tasks={checklist} canReport={!readOnly && !['CANCELLED', 'CLOSED', 'COMPLETED'].includes(event.status)} />}
           {activeTab === 'history' && <>
-            <AuditTimeline referenceType="EVENT" referenceId={id} refreshKey={historyRefresh} title="Event history" />
+            <AuditTimeline referenceType="EVENT" referenceId={id} refreshKey={historyRefresh} title="Event status history" showStaffDetails />
             <VendorDecisionHistory eventId={id} refreshKey={historyRefresh} expandedCategory={historyCategory} />
           </>}
         </section>
@@ -997,6 +999,18 @@ useEffect(() => {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(lifecycleConfirm)}
+        title={lifecycleConfirm === 'CANCELLED' ? 'Cancel this event?' : 'Record this event as completed?'}
+        confirmLabel={lifecycleConfirm === 'CANCELLED' ? 'Cancel event' : 'Complete event'}
+        onCancel={() => setLifecycleConfirm('')}
+        onConfirm={() => handleLifecycleAction(lifecycleConfirm)}
+      >
+        {lifecycleConfirm === 'CANCELLED'
+          ? 'Active vendor assignments and venue bookings will be cancelled.'
+          : 'Accepted vendor assignments will be marked completed.'}
+      </ConfirmDialog>
     </Layout>
   );
 }

@@ -7,6 +7,9 @@ import lombok.NoArgsConstructor;
 
 import java.util.List;
 
+/**
+ * Recommended vendor options grouped by requested service category.
+ */
 @Data
 @Builder
 @NoArgsConstructor

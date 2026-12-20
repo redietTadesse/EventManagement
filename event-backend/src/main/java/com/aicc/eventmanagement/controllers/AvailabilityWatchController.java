@@ -6,6 +6,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Lets clients check or change availability alerts for an inquiry. The service checks that the caller can
+ * access that inquiry.
+ */
 @RestController @RequestMapping("/api/v1/inquiries/{id}/availability-watch") @RequiredArgsConstructor
 @PreAuthorize("hasRole('CLIENT')")
 public class AvailabilityWatchController {

@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 
+/** Manages signatures, receipt review, and booking an inquiry after payment is verified. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -45,7 +46,7 @@ public class BookingAgreementService {
     public record View(String state, Terms terms, String revision, String clientSignature, Instant clientSignedAt,
                        String coordinatorSignature, Instant coordinatorSignedAt, Instant receiptUploadedAt,
                        String rejectionReason, Instant verifiedAt, boolean client, boolean canManage,
-                       String availabilityWarning, boolean paymentHoldActive) {
+                       String availabilityWarning, boolean paymentHoldActive, String savedSigningName) {
         @com.fasterxml.jackson.annotation.JsonProperty("paymentDueAt")
         public Instant paymentDueAt() {
             if (clientSignedAt == null || coordinatorSignedAt == null) return null;
@@ -55,6 +56,7 @@ public class BookingAgreementService {
     }
     public record Receipt(byte[] contents, String type) {}
 
+    /** Returns the agreement state visible to a client or the assigned coordinator. */
     @Transactional(readOnly = true)
     public View view(Long id, String username) {
         Inquiry inquiry = inquiries.findById(id).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
@@ -62,6 +64,7 @@ public class BookingAgreementService {
         return view(inquiry, user, agreements.findById(id).orElse(null));
     }
 
+    /** Snapshots accepted proposal terms once so both signatures refer to identical terms. */
     public void prepareForAcceptedProposal(Inquiry inquiry) {
         if (inquiry == null || inquiry.getStatus() != EventStatus.PROPOSAL_ACCEPTED || inquiry.getEvent() != null) return;
         if (agreements.existsById(inquiry.getId())) return;
@@ -74,7 +77,8 @@ public class BookingAgreementService {
                 "Open inquiry #" + inquiry.getId() + " to review and sign the contract before uploading payment.");
     }
 
-    public View sign(Long id, String username, String signature, String revision) {
+    /** Records a party's signature and starts the venue hold when both signatures exist. */
+    public View sign(Long id, String username, String signature, String revision, boolean rememberName) {
         Inquiry inquiry = lock(id);
         User user = authorized(inquiry, username);
         requireAccepted(inquiry);
@@ -119,9 +123,13 @@ public class BookingAgreementService {
             venues.holdForContract(id, terms.venueId(), terms.bookedFrom(), terms.bookedThrough(), signedAt.plus(java.time.Duration.ofDays(7)));
             notifyClient(inquiry, "Contract signed", "The venue is held for seven days. Upload your payment receipt and allow time for coordinator review before the deadline.");
         }
+        if (addedSignature && rememberName) {
+            user.setSavedSigningName(name);
+        }
         return view(inquiry, user, agreement);
     }
 
+    /** Stores a client receipt for coordinator review, allowing replacement after rejection. */
     public View upload(Long id, String username, byte[] contents) {
         Inquiry inquiry = lock(id);
         User user = authorized(inquiry, username);
@@ -142,6 +150,7 @@ public class BookingAgreementService {
         return view(inquiry, user, agreement);
     }
 
+    /** Retrieves the stored receipt only after verifying inquiry access. */
     @Transactional(readOnly = true)
     public Receipt receipt(Long id, String username) {
         Inquiry inquiry = inquiries.findById(id).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
@@ -151,6 +160,7 @@ public class BookingAgreementService {
         return new Receipt(agreement.getReceipt(), agreement.getReceiptType());
     }
 
+    /** Rejects the current receipt version and requests a corrected upload from the client. */
     public View reject(Long id, String username, String reason, String expectedReceipt) {
         Inquiry inquiry = lock(id);
         User user = requireCoordinator(inquiry, username);
@@ -164,6 +174,7 @@ public class BookingAgreementService {
         return view(inquiry, user, agreement);
     }
 
+    /** Locks the venue, verifies the current receipt, then converts the signed inquiry to an event. */
     public Event verifyAndBook(Long id, String username, String expectedReceipt) {
         Inquiry inquiry = lock(id);
         User coordinator = requireCoordinator(inquiry, username);
@@ -196,13 +207,22 @@ public class BookingAgreementService {
     private View view(Inquiry inquiry, User user, BookingAgreement agreement) {
         boolean client = user.getRole() == Role.CLIENT;
         if (agreement == null && inquiry.getStatus() != EventStatus.PROPOSAL_ACCEPTED) {
-            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client, null, false);
+            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client, null, false, null);
         }
-        Terms terms = agreement == null ? currentTerms(inquiry) : decode(agreement.getTermsSnapshot());
+        Terms terms;
+        if (agreement == null) {
+            try { terms = currentTerms(inquiry); }
+            catch (BusinessException e) {
+                // Legacy/imported records may be accepted without a usable proposal.
+                // Reading status must remain possible; signing still validates currentTerms.
+                return new View("PROPOSAL_INCOMPLETE", null, null, null, null, null, null,
+                        null, null, null, client, !client, null, false, null);
+            }
+        } else terms = decode(agreement.getTermsSnapshot());
         String revision = revision(agreement == null ? encode(terms) : agreement.getTermsSnapshot());
         if (agreement == null) {
             return new View("AWAITING_SIGNATURES", terms, revision, null, null, null, null, null, null, null, client, !client,
-                    availabilityWarning(terms), false);
+                    availabilityWarning(terms), false, user.getSavedSigningName());
         }
         String state = agreement.getVerifiedAt() != null ? "BOOKED"
                 : !matchesCurrentTerms(inquiry, agreement) ? "TERMS_CHANGED"
@@ -212,11 +232,13 @@ public class BookingAgreementService {
                     ? "AWAITING_RECEIPT" : "AWAITING_SIGNATURES";
         boolean activeHold = !state.equals("BOOKED")
                 && venues.hasContractHold(inquiry.getId(), terms.venueId(), terms.bookedFrom(), terms.bookedThrough());
+        boolean canSign = state.equals("AWAITING_SIGNATURES")
+                && (client ? agreement.getClientSignedAt() : agreement.getCoordinatorSignedAt()) == null;
         return new View(state, terms, revision, agreement.getClientSignature(), agreement.getClientSignedAt(),
                 agreement.getCoordinatorSignature(), agreement.getCoordinatorSignedAt(), agreement.getReceiptUploadedAt(),
                 agreement.getRejectionReason(), agreement.getVerifiedAt(), client, !client,
                 state.equals("BOOKED") || state.equals("TERMS_CHANGED") || activeHold
-                        ? null : availabilityWarning(terms), activeHold);
+                        ? null : availabilityWarning(terms), activeHold, canSign ? user.getSavedSigningName() : null);
     }
 
     private boolean matchesCurrentTerms(Inquiry inquiry, BookingAgreement agreement) {
@@ -231,7 +253,7 @@ public class BookingAgreementService {
     private String availabilityWarning(Terms terms) {
         if (terms.bookedFrom().isBefore(LocalDate.now())) return "The venue booking window has already started.";
         return venues.explainSingleVenueFit(terms.venueId(), terms.eventDate(), terms.endDate(),
-                        terms.attendees(), terms.eventType())
+                        terms.attendees(), terms.eventType(), terms.tableSetup())
                 .filter(fit -> !fit.eligible()).map(fit -> String.join(" ", fit.blockers())).orElse(null);
     }
 

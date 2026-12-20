@@ -21,6 +21,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+/**
+ * Creates in-app notices when inquiries, proposals, vendor offers, or events change.
+ *
+ * <p>Requested emails are sent in the background only after the transaction commits, so a
+ * rolled-back change does not send an email.
+ */
 @Component
 @RequiredArgsConstructor
 public class EmailNotificationListener {

@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Filters out unavailable vendors and ranks the rest by reviews, workload, and fair rotation. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -109,6 +110,7 @@ public class VendorRankingService {
         return rank(category, date, null, alreadyTried, eventType);
     }
 
+    /** Ranks eligible candidates while excluding vendors already tried for the category. */
     public List<Ranked> rank(String category, LocalDate date, LocalDate endDate, Set<Long> alreadyTried, String eventType) {
         return evaluate(category, date, endDate, alreadyTried, null, eventType).ranked();
     }
@@ -254,6 +256,7 @@ public class VendorRankingService {
         return candidate;
     }
 
+    /** Ranks event candidates without retrying vendors already contacted for that service. */
     public List<Ranked> rankForEvent(
             Long eventId,
             String category,
@@ -287,6 +290,7 @@ public class VendorRankingService {
     }
 
     /** Read-only preview using the same eligibility rules and score calculation as assignment. */
+    /** Shows eligible and excluded candidates without changing any assignments. */
     public DecisionPreview previewForEvent(
             Long eventId,
             String eventType,
@@ -301,6 +305,7 @@ public class VendorRankingService {
     }
 
     /** Read-only eligibility and ranking preview before an event record exists. */
+    /** Previews the same scoring rules before an event record exists. */
     public DecisionPreview preview(
             String category,
             LocalDate date,
@@ -483,6 +488,7 @@ public class VendorRankingService {
         }
     }
 
+    /** Selects a vendor and saves why it was chosen for the event. */
     public Optional<Selection> selectForEvent(
             Long eventId,
             String category,

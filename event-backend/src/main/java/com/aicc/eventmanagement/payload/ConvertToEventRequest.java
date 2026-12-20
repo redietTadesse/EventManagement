@@ -5,6 +5,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * Optional event name, venue, category, and unfilled-category choices for inquiry conversion.
+ */
 @Data
 public class ConvertToEventRequest {
 

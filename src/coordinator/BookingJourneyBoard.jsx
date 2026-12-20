@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRightIcon, MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, ArrowUpRightIcon, MagnifyingGlassIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import api from '../api/axios';
 import useApiResource from '../hooks/useApiResource';
 import StatusBadge from '../components/StatusBadge';
@@ -65,38 +65,50 @@ function DecisionPanel({ row, stage, currentUserId, onClaim, onConflict }) {
 
 export default function BookingJourneyBoard({ inquiries, currentUserId, loaded, error, onClaim, onConflict }) {
   const [scope, setScope] = useState('mine');
-  const [chosenStage, setChosenStage] = useState('');
+  const [chosenStage, setChosenStage] = useState('all');
   const [chosenId, setChosenId] = useState(null);
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(15);
   const report = useMemo(() => bookingJourney(inquiries, scope, currentUserId), [inquiries, scope, currentUserId]);
   const query = search.trim().toLowerCase();
-  const stages = report.stages.map(stage => ({ ...stage, rows: stage.rows.filter(row =>
-    [row.name, row.clientName, row.coordinator?.name, row.id].some(value => String(value ?? '').toLowerCase().includes(query))) }));
-  const stage = stages.find(item => item.id === chosenStage) || stages.find(item => item.rows.length) || stages[0];
-  const row = stage.rows.slice(0, limit).find(item => item.id === chosenId) || stage.rows[0];
-  function resetSelection() { setChosenStage(''); setChosenId(null); setLimit(15); }
+  const matches = row => [row.name, row.clientName, row.coordinator?.name || 'Unassigned', row.id, row.event?.id]
+    .some(value => String(value ?? '').toLowerCase().includes(query));
+  const stages = report.stages.map(stage => ({ ...stage, rows: stage.rows.filter(matches) }));
+  const allStages = { id: 'all', label: 'All stages', rows: report.rows.filter(matches) };
+  const selectedStage = stages.find(item => item.id === chosenStage) || allStages;
+  const row = selectedStage.rows.slice(0, limit).find(item => item.id === chosenId) || selectedStage.rows[0];
+  const stage = row && stages.find(item => item.rows.includes(row));
+  function resetSelection() { setChosenId(null); setLimit(15); }
 
   return <section className="desk-sheet booking-desk" aria-label="Booking board">
-    <header className="desk-heading"><div><h2>Booking desk</h2><p>Choose a stage to see who is waiting and what you can do next.</p></div>
-      <label>Show work for<select value={scope} onChange={e => { setScope(e.target.value); resetSelection(); }}><option value="mine">Me and unclaimed requests</option><option value="all">All coordinators</option></select></label></header>
+    <header className="desk-heading"><h2>Booking requests</h2>
+      <label>Ownership<select value={scope} onChange={e => { setScope(e.target.value); resetSelection(); }}>
+        <option value="mine">Mine and unassigned</option><option value="assigned">Assigned to me</option>
+        <option value="unassigned">Unassigned</option><option value="all">All coordinators</option>
+      </select></label></header>
     {error && <p role="alert" className="desk-notice">{loaded ? 'Showing the last loaded requests.' : 'The requests could not be loaded.'} Refresh the workspace to try again.</p>}
     {loaded ? <>
-      <div className="booking-stages" role="group" aria-label="Filter by booking stage">{stages.map(item =>
-        <button type="button" key={item.id} className={'lane-' + item.id} aria-pressed={stage.id === item.id} onClick={() => { setChosenStage(item.id); setChosenId(null); setLimit(15); }}>
+      <div className="booking-stages" role="group" aria-label="Filter by booking stage">{[allStages, ...stages].map(item =>
+        <button type="button" key={item.id} className={'lane-' + item.id} aria-pressed={selectedStage.id === item.id} onClick={() => { setChosenStage(item.id); resetSelection(); }}>
           <strong>{item.rows.length}</strong><span>{item.label}</span>
         </button>)}</div>
       <div className="booking-split"><div className="booking-index">
-        <label className="desk-search"><MagnifyingGlassIcon aria-hidden="true"/><span className="sr-only">Search all stages</span><input type="search" value={search} onChange={e => {setSearch(e.target.value); resetSelection();}} placeholder="Search all stages"/></label>
+        <label className="desk-search"><MagnifyingGlassIcon aria-hidden="true"/><span className="sr-only">Search booking requests</span><input type="search" value={search} onChange={e => {setSearch(e.target.value); resetSelection();}} placeholder="Search name or ID"/></label>
         {row && <label className="booking-mobile-picker">Selected request<select value={row.id} onChange={event => {
-          const index = stage.rows.findIndex(item => String(item.id) === event.target.value);
-          if (index >= 0) { setLimit(Math.max(limit, index + 1)); setChosenId(stage.rows[index].id); }
-        }}>{stage.rows.map(item => <option key={item.id} value={item.id}>{item.name} · {item.clientName || 'Client request'}</option>)}</select></label>}
-        <ul>{stage.rows.slice(0, limit).map(item => <li key={item.id}><button type="button" aria-pressed={row?.id === item.id} onClick={() => setChosenId(item.id)}>
-          <strong>{item.name}</strong><small>{item.clientName || 'Client request'}</small></button></li>)}</ul>
-        {stage.rows.length > limit && <button className="lane-more" type="button" onClick={() => setLimit(limit + 15)}>Show more requests</button>}
+          const index = selectedStage.rows.findIndex(item => String(item.id) === event.target.value);
+          if (index >= 0) { setLimit(Math.max(limit, index + 1)); setChosenId(selectedStage.rows[index].id); }
+        }}>{selectedStage.rows.map(item => <option key={item.id} value={item.id}>#{item.id} · {item.name}</option>)}</select></label>}
+        <ul>{selectedStage.rows.slice(0, limit).map(item => <li key={item.id} className="booking-list-row">
+          <button type="button" aria-pressed={row?.id === item.id} onClick={() => setChosenId(item.id)}>
+            <strong>{item.name}</strong>
+            <small>#{item.id} · {item.coordinator?.name || 'Unassigned'}</small>
+            {selectedStage.id === 'all' && <StatusBadge status={item.currentStatus} />}
+          </button>
+          <Link to={item.href} aria-label={`Open ${item.name}, inquiry ${item.id}`} title="Open full record"><ArrowUpRightIcon aria-hidden="true" /></Link>
+        </li>)}</ul>
+        {selectedStage.rows.length > limit && <button className="lane-more" type="button" onClick={() => setLimit(limit + 15)}>Show more requests</button>}
       </div>{row ? <DecisionPanel key={row.id} row={row} stage={stage} currentUserId={currentUserId} onClaim={onClaim} onConflict={onConflict}/> :
-        <div className="booking-empty"><h3>{query ? 'No matches at this stage' : 'No requests at this stage'}</h3><p>{query ? 'Try another name or clear your search.' : 'Select another stage to review its bookings.'}</p>{query && <button className="lane-more" onClick={() => {setSearch(''); resetSelection();}}>Clear search</button>}</div>}</div>
+        <div className="booking-empty"><h3>{query ? 'No matching requests' : 'No requests in this view'}</h3><p>{query ? 'Try another name or ID, or clear your search.' : 'Choose another stage or ownership filter.'}</p>{query && <button className="lane-more" onClick={() => {setSearch(''); resetSelection();}}>Clear search</button>}</div>}</div>
     </> : !error && <p role="status" className="desk-notice">Loading the booking desk…</p>}
   </section>;
 }

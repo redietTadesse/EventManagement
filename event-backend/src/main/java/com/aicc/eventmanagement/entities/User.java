@@ -6,6 +6,9 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * An application account and role; changing the token version can invalidate older login tokens.
+ */
 @Entity
 @Table(name = "users")
 @Getter
@@ -34,6 +37,10 @@ public class User {
 
     @Column(name = "full_name")
     private String fullName;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "saved_signing_name", length = 120)
+    private String savedSigningName;
 
     private String phone;
     @com.fasterxml.jackson.annotation.JsonIgnore

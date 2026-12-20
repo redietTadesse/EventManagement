@@ -32,6 +32,10 @@ import java.util.List;
 import java.util.Map;
 import java.time.LocalDate;
 
+/**
+ * Handles event creation, lookup, readiness, status, and date changes. Clients and vendors can only access
+ * events they are allowed to see; staff write actions also check event access.
+ */
 @RestController
 @RequestMapping("/api/v1/events")
 @RequiredArgsConstructor
@@ -89,6 +93,7 @@ public class EventController {
         return ResponseEntity.ok(eventService.getEventReadiness(id));
     }
 
+    /** Previews the effects of a proposed date change without committing the reschedule. */
     @GetMapping("/{id}/impact")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Analyze the impact of changing an event date")
@@ -98,6 +103,7 @@ public class EventController {
         return ResponseEntity.ok(eventService.analyzeDateChangeImpact(id, newDate));
     }
 
+    /** Reschedules the event only after confirming the signed-in user can update it. */
     @Transactional
     @PutMapping("/{id}/date")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")

@@ -1,10 +1,13 @@
 package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Vendor;
+import com.aicc.eventmanagement.enums.Role;
+import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import com.aicc.eventmanagement.repositories.VendorBookedDateRepository;
 import com.aicc.eventmanagement.util.CategoryUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,14 +22,30 @@ public class VendorEligibilityService {
 
     private final VendorBookedDateRepository bookedDateRepository;
     private final VendorAssignmentRepository assignmentRepository;
+    private final UserRepository userRepository;
 
+    @Value("${app.vendor.identity-verification-required:false}")
+    private boolean identityVerificationRequired;
+
+    public boolean isIdentityVerificationRequired() {
+        return identityVerificationRequired;
+    }
+
+    /** Evaluates a single-day offer using category, account, insurance, and availability rules. */
     public EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate,
                                      Long eventId, String eventType, Set<Long> excludedVendorIds) {
         return evaluate(vendor, category, eventDate, null, eventId, eventType, excludedVendorIds);
     }
 
+    /** Evaluates eligibility across every day in a multi-day event window. */
     public EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate, LocalDate endDate,
                                      Long eventId, String eventType, Set<Long> excludedVendorIds) {
+        return evaluate(vendor, category, eventDate, endDate, eventId, eventType, excludedVendorIds, false);
+    }
+
+    EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate, LocalDate endDate,
+                               Long eventId, String eventType, Set<Long> excludedVendorIds,
+                               boolean reconfirmation) {
         if (vendor == null) return ineligible("VENDOR_NOT_FOUND", "Vendor does not exist");
         if (eventDate == null) return ineligible("INVALID_EVENT_DATE", "Event date is required");
         LocalDate lastDay = endDate == null ? eventDate : endDate;
@@ -48,6 +67,11 @@ public class VendorEligibilityService {
         }
         if (excludedVendorIds != null && excludedVendorIds.contains(vendor.getId())) {
             return ineligible("VENDOR_ALREADY_TRIED", "Vendor already declined or received this service for the event");
+        }
+        if (identityVerificationRequired && !reconfirmation
+                && (vendor.getUserId() == null || !userRepository.existsByIdAndRoleAndIsActiveTrueAndFaydaSandboxVerifiedAtIsNotNull(
+                        vendor.getUserId(), Role.VENDOR))) {
+            return ineligible("VENDOR_IDENTITY_UNVERIFIED", "Fayda sandbox verification is required for new assignments.");
         }
 
         // Missing expiry is allowed by the confirmed prototype policy. A recorded

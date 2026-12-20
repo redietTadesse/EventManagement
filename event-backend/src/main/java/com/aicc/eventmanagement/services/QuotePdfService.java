@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+/** Renders a client-facing quote PDF from the saved proposal and current service assignments. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -60,6 +61,7 @@ public class QuotePdfService {
     private final VendorAssignmentRepository vendorAssignmentRepository;
     private final ObjectMapper objectMapper;
 
+    /** Builds a quote document without inventing line-item prices not stored in the proposal. */
     public byte[] generateQuotePdf(Long inquiryId) {
         Inquiry inquiry = inquiryRepository.findById(inquiryId)
                 .orElseThrow(() -> new BusinessException("Inquiry not found", "INQUIRY_NOT_FOUND"));

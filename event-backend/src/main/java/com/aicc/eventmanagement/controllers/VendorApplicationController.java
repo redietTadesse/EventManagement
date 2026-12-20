@@ -23,6 +23,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * Accepts vendor applications and lets administrators review them. Only application submission is public;
+ * the application list, details, approval, and rejection require an administrator.
+ */
 @RestController
 @RequestMapping("/api/v1/vendor-applications")
 @RequiredArgsConstructor
@@ -38,7 +42,7 @@ public class VendorApplicationController {
         return fayda.begin(request.email().trim().toLowerCase(Locale.ROOT));
     }
 
-    // Public: the collection POST is allowed for applications; Fayda start is separately allowed.
+    /** Accepts public applications; Fayda start is public, while review endpoints require an administrator. */
     @PostMapping
     public ResponseEntity<VendorApplyResponse> apply(@Valid @RequestBody VendorApplyRequest request) {
         Instant faydaVerifiedAt = null;
@@ -70,6 +74,7 @@ public class VendorApplicationController {
         return ResponseEntity.ok(VendorApplicationResponse.from(applicationService.get(id)));
     }
 
+    /** Approves the application and attributes the review to the authenticated administrator. */
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<VendorApplicationResponse> approve(
@@ -81,6 +86,7 @@ public class VendorApplicationController {
                 applicationService.approve(id, note, principal.getUsername())));
     }
 
+    /** Rejects the application and attributes the review to the authenticated administrator. */
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<VendorApplicationResponse> reject(

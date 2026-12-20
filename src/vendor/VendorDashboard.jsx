@@ -1,4 +1,3 @@
-import VenueLightField from '../components/VenueLightField';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
@@ -6,7 +5,7 @@ import StatusBadge from '../components/StatusBadge';
 import Skeleton from '../components/Skeleton';
 import { ArrowRightIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
-import FaydaVerification from './FaydaVerification';
+import FaydaVerification, { useFaydaStatus } from './FaydaVerification';
 
 const formatDate = (value) => {
   if (!value) return 'Date not set';
@@ -27,6 +26,7 @@ const getLocalDate = () => {
 export default function VendorDashboard() {
   const { state, fetchMyVendorProfile, fetchMyAssignments } = useApp();
   const { currentUser } = state;
+  const faydaStatus = useFaydaStatus();
 
   const [folder, setFolder] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -99,9 +99,8 @@ export default function VendorDashboard() {
   const rows = view === 'offers' ? responseQueue : upcoming;
   const selected = rows.find(item => item.id === selectedId) || rows[0];
   return <Layout title="Vendor overview"><div className="space-y-6">
-    <header className="desk-mast"><VenueLightField/><div><p>Vendor workspace</p><h1>Offers & commitments</h1><span>{profile?.companyName || currentUser?.fullName}</span></div>
+    <header className="desk-mast"><div><h1>Vendor assignments</h1><span>{profile?.companyName || currentUser?.fullName}</span></div>
       <div className="mast-actions"><Link className="btn-primary" to="/vendor/open">Find open requests <ArrowRightIcon/></Link></div></header>
-    <FaydaVerification/>
     {isFlagged && <div className="rounded-xl border border-rose-300 bg-rose-50 p-5" role="alert"><h2 className="font-semibold text-rose-900">Your vendor account needs review</h2><p className="mt-2 text-sm text-rose-800">Your account has confirmed reports of missed events. AICC will review these before deciding on any account changes. Contact AICC with supporting information if a report is incorrect.</p></div>}
     {(profileError || assignmentsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
       {profileError || assignmentsError}
@@ -111,6 +110,7 @@ export default function VendorDashboard() {
       <span>Insurance {insuranceExpired ? 'expired' : 'valid through'} <strong>{formatDate(insuranceExpiryDate)}</strong></span>
       {insuranceExpired && <span>Contact AICC to update your record.</span>}
     </div>}
+    <FaydaVerification status={faydaStatus}/>
     <section className="desk-sheet">
       <header className="desk-heading"><div><h2>Assignment inbox</h2><p>Offers are ordered by response deadline. Accepted work is ordered by event date.</p></div><Link className="btn-outline" to="/vendor/assignments">All assignments</Link></header>
       {assignmentsError ? <p className="desk-notice">Your assignment list is unavailable.</p> : <div className="plan-library">

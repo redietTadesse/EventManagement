@@ -13,6 +13,15 @@ import TentativeVenueRequests from '../components/TentativeVenueRequests';
 import { proposalDateRange, proposalLabel } from '../utils/proposalReview';
 import { ArrowRightIcon } from '@heroicons/react/24/outline';
 import { EVENT_TYPES, MAX_ATTENDEES, readEventPlan } from '../utils/eventPlan';
+import { SEATING } from '../utils/proposalBuilder';
+
+const seatingInputId = 'inquiry-seating';
+const setupNotes = {
+  THEATRE: 'rows of chairs',
+  CLASSROOM: 'tables facing the front',
+  BANQUET: 'round dining tables',
+  CABARET: 'round tables facing the stage',
+};
 
 export default function NewInquiry() {
   const { state, createInquiry } = useApp();
@@ -49,30 +58,34 @@ export default function NewInquiry() {
   const [error, setError] = useState('');
   const errorNotice = useRef(null);
   useEffect(() => { if (error) { errorNotice.current?.focus(); errorNotice.current?.scrollIntoView({ block: 'center' }); } }, [error]);
-  const [touchedCategories, setTouchedCategories] = useState(false);
+  const touchedCategories = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/vendors/service-categories')
+      .then((response) => { if (active) setAvailableCategories(response.data || []); })
+      .catch(() => { if (active) setError('Could not load available event services.'); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
     const eventType = form.eventType;
-    Promise.all([api.get('/vendors/service-categories'), api.get('/vendors/service-categories', { params: { eventType } })])
-      .then(([response, defaults]) => {
-        if (!active) return;
-        const categories = response.data || [];
-        setAvailableCategories(categories);
-        if (!touchedCategories) {
-          setForm((previous) => previous.eventType === eventType
-            ? { ...previous, requestedCategories: defaults.data || [] }
-            : previous);
-        }
+    api.get('/vendors/service-categories', { params: { eventType } })
+      .then(({ data }) => {
+        if (!active || touchedCategories.current) return;
+        setForm((previous) => previous.eventType === eventType
+          ? { ...previous, requestedCategories: data || [] }
+          : previous);
       })
       .catch(() => { if (active) setError('Could not load available event services.'); });
     return () => { active = false; };
-  }, [form.eventType, touchedCategories]);
+  }, [form.eventType]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (name === 'eventType') {
-      setTouchedCategories(false);
+      touchedCategories.current = false;
       setForm((prev) => ({
         ...prev,
         eventType: value,
@@ -86,7 +99,7 @@ export default function NewInquiry() {
   };
 
   const toggleCategory = (category) => {
-    setTouchedCategories(true);
+    touchedCategories.current = true;
     setForm((prev) => {
       const existing = prev.requestedCategories || [];
       const next = existing.includes(category)
@@ -165,8 +178,9 @@ export default function NewInquiry() {
             <label>Event name<input name="eventName" value={form.eventName} onChange={handleChange} required maxLength={200} placeholder="e.g. Medical Equipment Exhibition 2027" autoComplete="off" /></label>
             <label>Event type<select name="eventType" value={form.eventType} onChange={handleChange}>{EVENT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <label>Expected attendees<input type="number" name="expectedAttendees" value={form.expectedAttendees} onChange={handleChange} required min="1" max={MAX_ATTENDEES} placeholder="Estimated number of guests" /></label>
-            <label className="sm:col-span-2">Table and seating setup<select name="tableSetup" value={form.tableSetup} onChange={handleChange}>
-              {[['UNDECIDED','Help me choose'],['THEATRE','Theatre — rows of chairs'],['CLASSROOM','Classroom — tables facing the front'],['BANQUET','Banquet — round dining tables'],['CABARET','Cabaret — round tables facing the stage'],['BOARDROOM','Boardroom — one shared meeting table'],['U_SHAPE','U-shape — tables arranged in a U']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+            <label className="sm:col-span-2">Table and seating setup<select id={seatingInputId} name="tableSetup" value={form.tableSetup} onChange={handleChange}>
+              <option value="UNDECIDED">Help me choose</option>
+              {SEATING.map(([value, label]) => <option key={value} value={value}>{label} — {setupNotes[value]}</option>)}
             </select><small>Room capacity depends on the setup. It is fine to ask your coordinator for advice.</small></label>
           </div>
           <VenueChoice resource={directory.venues} value={preferredVenueId} onChange={setVenueChoice} savedName={params.get('preferredVenue')} />
@@ -177,7 +191,7 @@ export default function NewInquiry() {
         <section className="inquiry-form-section" id="request-dates">
           <div className="inquiry-section-heading"><span>02</span><div><h2>Choose your dates</h2><p>We check space for your event, including the required setup and takedown days.</p></div></div>
           <TentativeVenueRequests start={form.eventDate} end={form.endDate || form.eventDate} />
-          <InquiryDateCalendar key={planRevision} preferredVenueId={preferredVenueId} tableSetup={form.tableSetup} eventType={form.eventType} start={form.eventDate} end={form.endDate} attendees={form.expectedAttendees}
+          <InquiryDateCalendar key={planRevision} preferredVenueId={preferredVenueId} tableSetup={form.tableSetup} seatingInputId={seatingInputId} eventType={form.eventType} start={form.eventDate} end={form.endDate} attendees={form.expectedAttendees}
             onChange={(eventDate, endDate) => setForm(previous => ({ ...previous, eventDate, endDate }))}>
             <details className="room-recovery"><summary>Find another room or nearby dates</summary>
               <AlternativeBookingPlans preferredRoom={preferredVenue} plan={{date:form.eventDate, endDate:form.endDate, attendees:form.expectedAttendees, eventType:form.eventType, tableSetup:form.tableSetup}}

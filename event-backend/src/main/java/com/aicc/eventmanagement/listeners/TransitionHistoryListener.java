@@ -11,6 +11,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Saves each workflow status change with the username of the person who made it.
+ *
+ * <p>Automated changes use {@code SYSTEM} when no user is signed in. A history-save error is
+ * logged rather than rethrown from this listener.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j

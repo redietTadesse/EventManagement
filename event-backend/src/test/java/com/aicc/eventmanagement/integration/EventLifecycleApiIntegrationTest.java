@@ -1285,13 +1285,31 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void clientSignupRejectsBlankMalformedAndOversizedEmailAddresses() throws Exception {
+        String username = "signup-" + run;
+        for (String email : List.of(" ", "not-an-email", "a".repeat(90) + "@example.test")) {
+            JsonNode invalid = publicPost("/api/auth/register", Map.of("username", username, "email", email,
+                    "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"), 400);
+            assertThat(invalid.path("details").path("email").asText()).isNotBlank();
+        }
+        assertThat(users.existsByUsername(username)).isFalse();
+        String email = username + "@example.test";
+        http.perform(MockMvcRequestBuilders.post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", username, "email", " " + email + " ",
+                        "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"))))
+                .andExpect(status().isOk());
+        assertThat(users.findByUsername(username).orElseThrow().getEmail()).isEqualTo(email);
+    }
+
+    @Test
     void passwordResetIsPrivateSingleUseAndEndsExistingSessions() throws Exception {
         String oldJwt = jwt.generateJwtToken(client.getUsername(), "CLIENT");
         JsonNode unknown = publicPost("/api/auth/forgot-password", Map.of("email", "missing-" + run + "@example.test"), 202);
         JsonNode known = publicPost("/api/auth/forgot-password", Map.of("email", client.getEmail()), 202);
         assertThat(known).isEqualTo(unknown);
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
-                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail()) && notice.title().equals("Reset your AICC password")));
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Reset your AICC password") && notice.accountSecurity()));
         var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).atLeastOnce()).sendWorkflowNotification(captured.capture());
         String link = captured.getAllValues().stream().filter(notice -> notice.recipient().equals(client.getEmail())
@@ -1300,6 +1318,9 @@ class EventLifecycleApiIntegrationTest {
         assertThat(recoveryRecords.findById(client.getId()).orElseThrow().getTokenHash()).isNotEqualTo(token).hasSize(64);
         String newPassword = "New demo password 2027!";
         publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 200);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Your AICC password changed") && notice.accountSecurity()));
         publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 400);
         assertThat(recoveryRecords.findById(client.getId())).isEmpty();
         http.perform(MockMvcRequestBuilders.get("/api/v1/users/me").header("Authorization", "Bearer " + oldJwt)).andExpect(status().isForbidden());
@@ -1535,6 +1556,29 @@ class EventLifecycleApiIntegrationTest {
                 .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
                         notice -> recipient.equals(notice.recipient()) && title.equals(notice.title())
                                 && java.util.Objects.equals(path, notice.path())));
+    }
+
+    @Test
+    void signingNameIsPrivateAndChangingItPreservesEarlierAgreement() throws Exception {
+        String first = agreementPath(acceptedInquiry());
+        String revision = call(GET, first, client, null, 200).path("revision").asText();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", false, "rememberName", true), 400);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isNull();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", true, "rememberName", true), 200);
+
+        String second = agreementPath(acceptedInquiry());
+        JsonNode offer = call(GET, second, client, null, 200);
+        assertThat(offer.path("savedSigningName").asText()).isEqualTo("First name");
+        assertThat(offer.path("clientSignature").isNull()).isTrue();
+        assertThat(call(GET, second, coordinator, null, 200).path("savedSigningName").asText(null)).isNull();
+
+        call(POST, second + "/signature", client,
+                Map.of("name", "Updated name", "revision", offer.path("revision").asText(),
+                        "consent", true, "rememberName", true), 200);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isEqualTo("Updated name");
+        assertThat(call(GET, first, client, null, 200).path("clientSignature").asText()).isEqualTo("First name");
     }
 
     @Test

@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Client-safe user profile representation with a display-name fallback.
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -11,6 +11,9 @@ import org.springframework.data.domain.Pageable;
 
 import java.util.Optional;
 
+/**
+ * Provides the user-scoped notification inbox, unread counts, and bulk read updates.
+ */
 public interface AppNotificationRepository extends JpaRepository<AppNotification, Long> {
     Page<AppNotification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
     Optional<AppNotification> findByIdAndUserId(Long id, Long userId);

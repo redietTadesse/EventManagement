@@ -3,6 +3,9 @@ package com.aicc.eventmanagement.payload;
 import lombok.Builder;
 import lombok.Data;
 
+/**
+ * Progress summary derived from venue confirmation, vendor confirmations, and checklist completion.
+ */
 @Data
 @Builder
 public class EventReadinessResponse {

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.*;
 
+/** Handles event issue reports, assigns responsibility, and tracks updates through resolution. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -60,12 +61,14 @@ public class EventIssueService {
                         "INVALID_RESPONSIBLE_USER"));
     }
 
+    /** Lists eligible responsible people for an event after checking record access. */
     @Transactional(readOnly = true)
     public List<Person> people(Long eventId, String username) {
         access.requireEventAccess(eventId, username);
         return responsibleUsers(eventId).stream().map(Person::from).toList();
     }
 
+    /** Returns issues visible to the requesting user for one event. */
     @Transactional(readOnly = true)
     public List<View> list(Long eventId, String username) {
         access.requireEventAccess(eventId, username);
@@ -74,12 +77,14 @@ public class EventIssueService {
                 .filter(issue -> visible(issue, user)).map(View::from).toList();
     }
 
+    /** Lists unresolved issues for staff follow-up. */
     @Transactional(readOnly = true)
     public List<View> outstanding() {
         return issues.findByStatusNotOrderByDueDateAscCreatedAtEager(EventIssue.Status.RESOLVED)
                 .stream().map(View::from).toList();
     }
 
+    /** Creates an issue and assigns responsibility according to the reporter's role. */
     public View create(Long eventId, Create request, String username) {
         User user = actor(username);
         Event event = events.findById(eventId).orElseThrow(() -> new EntityNotFoundException("Event", eventId));
@@ -138,6 +143,7 @@ public class EventIssueService {
         return View.from(issue);
     }
 
+    /** Applies a staff update only if the issue has not changed, and enforces its status sequence. */
     public View edit(Long id, Edit request, String username) {
         EventIssue issue = locked(id);
         User user = actor(username);
@@ -213,6 +219,7 @@ public class EventIssueService {
         }
     }
 
+    /** Adds a note to an unresolved issue visible to the requesting user. */
     public View note(Long id, Note request, String username) {
         EventIssue issue = locked(id);
         User user = actor(username);

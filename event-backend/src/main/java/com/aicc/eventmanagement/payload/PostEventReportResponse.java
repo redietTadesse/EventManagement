@@ -6,6 +6,9 @@ import com.aicc.eventmanagement.enums.IncidentType;
 
 import java.time.LocalDateTime;
 
+/**
+ * API view of a post-event incident report and its review outcome.
+ */
 public record PostEventReportResponse(
         Long id,
         Long eventId,

@@ -10,6 +10,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Accepts coordinator-submitted post-event incident reports for vendor work.
+ */
 @RestController
 @RequestMapping("/api/v1/events")
 @RequiredArgsConstructor
@@ -28,6 +31,7 @@ public class IncidentController {
         private String notes;
     }
 
+    /** Submits the incident for the event; confirmation and rejection are handled by IncidentReviewController. */
     @PostMapping("/{id}/report")
     @PreAuthorize("hasRole('COORDINATOR')")
     public ResponseEntity<String> submitReport(@PathVariable Long id, @Valid @RequestBody ReportRequest request) {

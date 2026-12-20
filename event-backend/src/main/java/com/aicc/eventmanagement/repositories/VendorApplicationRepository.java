@@ -11,6 +11,9 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Finds vendor applications and locks one during review; duplicate checks only match applications in the requested state.
+ */
 public interface VendorApplicationRepository extends JpaRepository<VendorApplication, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -20,6 +23,8 @@ public interface VendorApplicationRepository extends JpaRepository<VendorApplica
     List<VendorApplication> findByStatusOrderByCreatedAtAsc(VendorApplicationStatus status);
 
     List<VendorApplication> findAllByOrderByCreatedAtDesc();
+
+    List<VendorApplication> findByVendorIdInOrderByCreatedAtDesc(List<Long> vendorIds);
 
     boolean existsByEmailIgnoreCaseAndStatus(String email, VendorApplicationStatus status);
 

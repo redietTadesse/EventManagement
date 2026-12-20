@@ -7,6 +7,9 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Lists event issues and open work, and locks an issue while it is being changed so updates do not collide.
+ */
 public interface EventIssueRepository extends JpaRepository<EventIssue, Long> {
     List<EventIssue> findByEventIdOrderByCreatedAtDesc(Long eventId);
 

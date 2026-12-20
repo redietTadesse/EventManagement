@@ -6,6 +6,9 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.List;
 
+/**
+ * Lets coordinators see booking follow-ups and pause or resume their reminders.
+ */
 @RestController @RequiredArgsConstructor
 @RequestMapping("/api/v1/booking-followups")
 @PreAuthorize("hasRole('COORDINATOR')")

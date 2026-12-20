@@ -12,6 +12,9 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * A client event-planning request, its coordinator and proposal, and the event created from it if accepted.
+ */
 @Entity
 @Table(name = "inquiries")
 @Getter

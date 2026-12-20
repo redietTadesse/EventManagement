@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 
+/** Manages coordinator ownership of inquiries and events, including handovers. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -36,12 +37,14 @@ public class CoordinatorAssignmentService {
                 EventStatus.PROPOSAL_REJECTED).contains(status);
     }
 
+    /** Returns the current owner and handover history for an inquiry. */
     @Transactional(readOnly = true)
     public Ownership get(Long id) {
         Inquiry inquiry = inquiries.findById(id).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
         return view(inquiry);
     }
 
+    /** Counts active inquiry and event work for each coordinator. */
     @Transactional(readOnly = true)
     public List<Workload> workloads() {
         List<Inquiry> current = inquiries.findAll().stream().filter(this::active).toList();
@@ -56,6 +59,7 @@ public class CoordinatorAssignmentService {
         return inquiry.getCoordinator() != null && inquiry.getCoordinator().getId().equals(user.getId());
     }
 
+    /** Lets an active coordinator claim unassigned work under the inquiry lock. */
     public Ownership claim(Long id, String username) {
         User user = actor(username);
         if (user.getRole() != Role.COORDINATOR || !user.isActive()) {
@@ -71,6 +75,7 @@ public class CoordinatorAssignmentService {
         return view(inquiry);
     }
 
+    /** Reassigns work only if its coordinator has not changed since the request was opened. */
     public Ownership assign(Long id, Assign request, String username) {
         User actor = actor(username);
         if (actor.getRole() != Role.ADMIN) throw new AccessDeniedException("Only administrators can reassign work");
@@ -86,6 +91,7 @@ public class CoordinatorAssignmentService {
         return view(inquiry);
     }
 
+    /** Assigns an unowned inquiry to its first active coordinator before proposal work. */
     public Inquiry pickUpForProposal(Long id, String username) {
         User user = actor(username);
         if (user.getRole() != Role.COORDINATOR || !user.isActive()) {

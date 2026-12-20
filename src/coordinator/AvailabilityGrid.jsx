@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
 import api from '../api/axios';
+import { useToast } from '../context/ToastContext';
 
 const CATEGORIES = [
   'av',
@@ -12,10 +13,12 @@ const CATEGORIES = [
 ];
 
 export default function AvailabilityGrid() {
+  const { showToast } = useToast();
   const [category, setCategory] = useState('av');
   const [gridData, setGridData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
 
   // State for the click popup/modal
   const [selectedCell, setSelectedCell] = useState(null);
@@ -67,17 +70,21 @@ export default function AvailabilityGrid() {
     setAssignEventId('');
     setAssignReason('');
     setServiceOrder('');
+    setFormError('');
   };
 
   const handleAssign = async () => {
     if (!assignEventId) {
-      return alert('Please enter an Event ID');
+      setFormError('Please enter an Event ID.');
+      return;
     }
 
     if (!assignReason.trim()) {
-      return alert('Please enter a reason for this coordinator assignment');
+      setFormError('Please enter a reason for this coordinator assignment.');
+      return;
     }
 
+    setFormError('');
     setAssigning(true);
 
     try {
@@ -88,14 +95,11 @@ export default function AvailabilityGrid() {
         serviceOrder: serviceOrder.trim(),
       });
 
-      alert(
-        `Successfully assigned ${selectedCell.vendor.companyName} to Event #${assignEventId}`
-      );
-
+      showToast(`Successfully assigned ${selectedCell.vendor.companyName} to Event #${assignEventId}`, 'success');
       closeModal();
       fetchGrid();
     } catch (err) {
-      alert(err.response?.data?.message || 'Assignment failed');
+      showToast(err.response?.data?.message || 'Assignment failed', 'error');
     } finally {
       setAssigning(false);
     }
@@ -245,7 +249,7 @@ export default function AvailabilityGrid() {
                   type="number"
                   placeholder="e.g. 5"
                   value={assignEventId}
-                  onChange={(e) => setAssignEventId(e.target.value)}
+                  onChange={(e) => { setAssignEventId(e.target.value); setFormError(''); }}
                   className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
                 />
 
@@ -254,7 +258,7 @@ export default function AvailabilityGrid() {
                 </label>
                 <textarea
                   value={assignReason}
-                  onChange={(e) => setAssignReason(e.target.value)}
+                  onChange={(e) => { setAssignReason(e.target.value); setFormError(''); }}
                   maxLength={500}
                   rows={2}
                   placeholder="Why are you choosing this vendor?"
@@ -271,6 +275,8 @@ export default function AvailabilityGrid() {
                   placeholder="e.g. Arrive at 8:00 AM at Loading Dock B. Headcount: 150."
                   className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
                 />
+
+                {formError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
 
                 <button
                   onClick={handleAssign}

@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.exceptions;
 
+/** Reports a rejected business operation using an error code returned by the API. */
 public class BusinessException extends RuntimeException {
     private final String errorCode;
 

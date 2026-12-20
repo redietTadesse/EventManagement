@@ -6,6 +6,7 @@ import { proposalDateRange, proposalLabel } from '../utils/proposalReview';
 import StatusBadge from '../components/StatusBadge';
 import EventIssues from '../components/EventIssues';
 import { useApp } from '../context/AppContext';
+import FaydaVerification, { useFaydaStatus } from './FaydaVerification';
 
 function CrewBrief({ assignment }) {
   const dates = proposalDateRange({ eventDate: assignment.eventDate, endDate: assignment.eventEndDate });
@@ -28,6 +29,10 @@ export default function AssignmentDetail() {
     return () => window.removeEventListener('afterprint', finish);
   }, []);
   const [assignment, setAssignment] = useState(null);
+  const isPending = assignment?.status === 'PENDING';
+  const needsIdentityCheck = isPending && !assignment.reconfirmation;
+  const faydaStatus = useFaydaStatus(needsIdentityCheck);
+  const restricted = needsIdentityCheck && faydaStatus.data.required && !faydaStatus.data.verifiedAt;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -102,7 +107,6 @@ export default function AssignmentDetail() {
     );
   }
 
-  const isPending = assignment?.status === 'PENDING';
   const crewReady = assignment?.status === 'ACCEPTED' && !['CANCELLED','CLOSED','COMPLETED'].includes(assignment.eventStatus);
 
   return (
@@ -186,11 +190,12 @@ export default function AssignmentDetail() {
           </div>
         </div>
 
+        {restricted && <FaydaVerification status={faydaStatus}/>}
         {isPending && !declineMode && (
           <div className="bg-white rounded-xl shadow p-6 flex flex-col gap-3 sm:flex-row">
             <button
               onClick={handleAccept}
-              disabled={submitting}
+              disabled={submitting || restricted || (needsIdentityCheck && faydaStatus.loading)}
               className="flex-1 bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 rounded-lg transition disabled:opacity-50"
             >
               {submitting ? 'Processing…' : 'Accept assignment'}

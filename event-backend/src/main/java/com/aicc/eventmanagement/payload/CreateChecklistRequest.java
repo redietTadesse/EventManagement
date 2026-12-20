@@ -12,6 +12,9 @@ import java.time.LocalDate;
 import java.util.List;
 import com.aicc.eventmanagement.enums.Role;
 
+/**
+ * Validated input for adding an event checklist task, including its owner role and prerequisites.
+ */
 @Data
 @Builder
 @NoArgsConstructor

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 
 const ToastContext = createContext();
 let nextToastId = 0;
@@ -13,6 +13,16 @@ export const useToast = () => {
 
 export const ToastProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
+  const timers = useRef(new Map());
+
+  const removeToast = useCallback((id) => {
+    const timer = timers.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timers.current.delete(id);
+    }
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }, []);
 
   const showToast = useCallback((message, type = 'success', duration = 3000, persistent = false) => {
     const id = ++nextToastId;
@@ -23,20 +33,25 @@ export const ToastProvider = ({ children }) => {
     setToasts((prev) => [...prev, toast]);
 
     if (!persistent && duration > 0) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
+        timers.current.delete(id);
         removeToast(id);
       }, duration);
+      timers.current.set(id, timer);
     }
 
     return id;
-  }, []);
-
-  const removeToast = useCallback((id) => {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  }, []);
+  }, [removeToast]);
 
   const clearToasts = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current.clear();
     setToasts([]);
+  }, []);
+
+  useEffect(() => () => {
+    timers.current.forEach(clearTimeout);
+    timers.current.clear();
   }, []);
 
   const value = {

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/** Builds vendor availability grids from assignments and manually blocked dates. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -27,6 +28,7 @@ public class AvailabilityService {
     private final VendorAssignmentRepository assignmentRepository;
     private final VendorBookedDateRepository bookedDateRepository;
 
+    /** Combines vendor-specific assignment and blocked-date data for each requested day. */
     public AvailabilityGridResponse getAvailabilityGrid(String category, int daysAhead) {
         LocalDate startDate = LocalDate.now();
         LocalDate endDate = startDate.plusDays(daysAhead -1);

@@ -10,8 +10,6 @@ const descriptions = {
   CLASSROOM: 'Guests sit behind desks facing the speaker, with space for laptops and notes.',
   BANQUET: 'Guests sit around all sides of each dining table.',
   CABARET: 'One side of each round table stays open so guests can see the stage.',
-  BOARDROOM: 'One shared table brings everyone face to face for a discussion.',
-  U_SHAPE: 'Tables form three sides of a U, leaving the centre open for the presenter.',
 };
 
 export function RoomDiagram({ layout, seatsPerTable, angle = 28, overhead = false }) {

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Aggregates verified and outstanding agreement amounts for revenue reporting. */
 @Service
 @RequiredArgsConstructor
 public class RevenueDashboardService {
@@ -32,6 +33,7 @@ public class RevenueDashboardService {
                           Amount awaitingReceipt, Amount awaitingReview, List<Month> monthly,
                           List<Segment> byVenue, List<Segment> byEventType) {}
 
+    /** Groups verified contract totals by verification month, venue, and event type. */
     @Transactional(readOnly = true)
     public Summary summarize(int months) {
         Instant now = Instant.now();

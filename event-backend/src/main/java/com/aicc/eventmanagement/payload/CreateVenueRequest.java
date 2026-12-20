@@ -9,6 +9,9 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Input for creating a venue profile and its capacity, pricing, and scheduling buffers.
+ */
 @Getter
 @Setter
 public class CreateVenueRequest {

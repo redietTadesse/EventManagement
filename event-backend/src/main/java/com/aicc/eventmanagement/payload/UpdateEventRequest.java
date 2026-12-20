@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Partial update for editable event name and venue/category details.
+ */
 @Data
 @Builder
 @NoArgsConstructor

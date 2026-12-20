@@ -1,3 +1,10 @@
+:root {
+  --venue-ink: #121119;
+  --venue-panel: #30263d;
+  --venue-accent: #ffc09f;
+  --venue-lavender: #dfbcff;
+  --venue-display: Inter, "Segoe UI", sans-serif;
+}
 .aicc-public {background:var(--color-brand-paper);color:#152e30}
 .aicc-public .public-header {background:#112b30;border-bottom:1px solid #ffffff24}
 .aicc-public .public-hero {display:grid;position:relative;isolation:isolate;max-width:none;width:100%;min-height:clamp(32rem,76svh,52rem);background:#122e33;align-content:end;color:white;overflow:hidden}
@@ -80,14 +87,14 @@
 .festival-site :is(button,a,input,select):focus-visible {outline:3px solid #ee6e30;outline-offset:3px}
 @media(max-width:850px){.festival-site .atlas-inner {grid-template-columns:1fr}.festival-site .atlas-intro h1 br {display:none}.festival-site .atlas-intro h1 em::before {content:' '}.festival-site .atlas-intro h1 {font-size:clamp(3.3rem,10vw,5rem)}}
 /* The public programme uses luminous lines against a midnight background. */
-.festival-site {--ink:#171520;--acid:#ffc09f;--lavender:#dfbcff;--violet:#6144a4;background:var(--color-brand-paper)}
-.festival-site .public-header {background:#121119;border-bottom:1px solid #ffffff20}
+.festival-site {--ink:#171520;--acid:var(--venue-accent);--lavender:var(--venue-lavender);--violet:#6144a4;background:var(--color-brand-paper)}
+.festival-site .public-header {background:var(--venue-ink);border-bottom:1px solid #ffffff20}
 .festival-site .atlas-section {position:relative;isolation:isolate;background:radial-gradient(ellipse at 70% 62%,#462d59 0,transparent 56%),#13121c;color:#fff9f2;padding-block:clamp(3rem,7vw,7.6rem)}
 .venue-light-field {position:absolute;inset:0;width:100%;height:100%;z-index:-2;pointer-events:none}
 .festival-site .atlas-section::before {content:'';position:absolute;inset:0;background:linear-gradient(90deg,#13121cf2,#13121caa 28%,transparent 65%);z-index:-1}
 .festival-site .atlas-intro>p,.festival-site .atlas-intro label {color:#eee8f4}
 .festival-site .atlas-intro .atlas-label {color:#e3bdff;letter-spacing:.17em}
-.festival-site .atlas-intro h1 {font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-size:clamp(4.7rem,8.3vw,8.9rem);letter-spacing:-.085em;color:#fff8f1;margin-bottom:1.55rem;line-height:.87}
+.festival-site .atlas-intro h1 {font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-size:clamp(3.8rem,6.7vw,7rem);letter-spacing:-.075em;color:#fff8f1;margin-bottom:1.55rem;line-height:.94}
 .festival-site .atlas-intro h1 em {color:#ffc6b2;background:linear-gradient(100deg,#c2a0ff,#ffc4ad 80%);background-clip:text;-webkit-text-fill-color:transparent}
 .festival-site .atlas-intro select {background:#221d2e;color:#fff8f3;border-color:#8a799b;border-radius:.55rem}
 .festival-site .atlas-layouts button {color:#eee6f6;background:#211b2b;border-color:#766780;transition:background .2s,transform .2s}
@@ -109,7 +116,7 @@
 .festival-site .library-grid h3 {font-size:clamp(1.45rem,2vw,2.1rem)}
 .festival-site #visit {background:var(--color-brand-paper)}
 @media(hover:hover){.festival-site .library-grid article:hover,.festival-site #venues ul>li:hover {transform:translateY(-5px)}.festival-site .atlas-layouts button:hover {transform:translateY(-2px)}}
-@media(max-width:850px){.festival-site .atlas-intro h1 {font-size:clamp(3.3rem,10vw,5.5rem)}.festival-site .atlas-section::before {background:linear-gradient(180deg,#13121cdd,transparent)}}
+@media(max-width:850px){.festival-site .atlas-intro h1 {font-size:clamp(2.6rem,8vw,4.5rem)}.festival-site .atlas-section::before {background:linear-gradient(180deg,#13121cdd,transparent)}}
 @media(prefers-reduced-motion:reduce){.festival-site *, .festival-site *::before {animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .atlas-intro .atlas-guests {margin:.9rem 0 1.15rem}
 .atlas-intro .atlas-guests input {color:#241b2d;background:#fffaff;border:1px solid #ad94bb;border-radius:.55rem;max-width:23rem}

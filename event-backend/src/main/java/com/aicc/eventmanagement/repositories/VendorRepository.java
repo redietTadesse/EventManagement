@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.Collection;
 import java.util.Optional;
 
+/**
+ * Queries vendor profiles by account, category, activity, rating, and name for selection and management.
+ */
 @Repository
 public interface VendorRepository extends JpaRepository<Vendor, Long> {
 

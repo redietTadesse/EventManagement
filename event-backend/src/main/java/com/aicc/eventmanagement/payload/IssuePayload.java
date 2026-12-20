@@ -7,6 +7,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Nested request and response records for creating, editing, commenting on, and viewing event issues.
+ */
 public final class IssuePayload {
     private IssuePayload() {}
     public record Create(@NotBlank @Size(max = 200) String title,

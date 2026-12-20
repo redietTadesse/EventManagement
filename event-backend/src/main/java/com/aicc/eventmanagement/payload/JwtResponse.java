@@ -1,5 +1,8 @@
 package com.aicc.eventmanagement.payload;
 
+/**
+ * Authentication response containing the bearer access token, role, and optional user profile.
+ */
 public class JwtResponse {
     private String accessToken;
     private String role;

@@ -8,6 +8,9 @@ import lombok.*;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
+/**
+ * A prospective vendor's application, kept for review until approval creates a vendor profile.
+ */
 @Entity
 @Table(name = "vendor_applications")
 @Getter

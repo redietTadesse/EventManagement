@@ -13,6 +13,11 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Turns backend exceptions into a consistent error response for API callers.
+ *
+ * <p>Known conflict codes return HTTP 409; validation errors include messages for each invalid field.
+ */
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
@@ -31,6 +36,7 @@ public class GlobalExceptionHandler {
                 ? HttpStatus.FORBIDDEN
                 : HttpStatus.BAD_REQUEST;
         if (java.util.Set.of("COORDINATOR_CONFLICT", "VENUE_CONFLICT", "VENUE_HELD", "STALE_PROPOSAL",
+                "PROPOSAL_VENUE_UNAVAILABLE", "PROPOSAL_VENDOR_UNAVAILABLE",
                 "ASSIGNMENT_NOT_OPEN", "ASSIGNMENT_ALREADY_CLAIMED").contains(ex.getErrorCode())) {
             status = HttpStatus.CONFLICT;
         }

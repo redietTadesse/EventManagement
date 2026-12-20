@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Detects vendor scheduling conflicts and ranks viable reassignment alternatives. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -36,6 +37,7 @@ public class ConflictResolutionService {
      * Check if a vendor has conflicts on a given date
      * Returns list of conflicting assignments
      */
+    /** Reports manual blocks and accepted assignments covering the given date. */
     public List<Conflict> getVendorConflicts(Long vendorId, LocalDate date) {
 
         // Check booked dates
@@ -83,6 +85,7 @@ public class ConflictResolutionService {
      * Find alternative vendors for a given category and date
      * Excludes the conflicted vendor
      */
+    /** Returns eligible vendors for a category, excluding the vendor being replaced. */
     public List<AlternativeVendor> suggestAlternatives(
             String category,
             LocalDate date,
@@ -116,6 +119,7 @@ public class ConflictResolutionService {
     /**
      * Suggest alternatives for a specific assignment that was declined
      */
+    /** Finds event-specific alternatives after looking up a declined assignment. */
     public List<AlternativeVendor> suggestAlternativesForAssignment(Long assignmentId) {
         VendorAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> new EntityNotFoundException("Assignment", assignmentId));
@@ -132,6 +136,7 @@ public class ConflictResolutionService {
     /**
      * Find best alternative vendor for immediate reassignment
      */
+    /** Returns the top-ranked alternative, or {@code null} when none are eligible. */
     public AlternativeVendor findBestAlternative(String category, LocalDate date, Long excludedVendorId) {
         List<AlternativeVendor> alternatives = suggestAlternatives(category, date, excludedVendorId);
 
@@ -148,6 +153,7 @@ public class ConflictResolutionService {
      * Get comprehensive conflict resolution suggestions
      * Includes: conflicts found, alternatives, and next steps
      */
+    /** Combines detected conflicts, event-aware alternatives, and a suggested next step. */
     public ResolutionSuggestion getResolutionSuggestion(
             Long vendorId,
             String category,

@@ -1,4 +1,3 @@
-import VenueLightField from '../components/VenueLightField';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRightIcon, CalendarDaysIcon, PlusIcon } from '@heroicons/react/24/outline';
@@ -36,7 +35,7 @@ export default function ClientDashboard() {
   const failed = inquiries.error || events.error;
   const firstVisit = !loading && !failed && !plans.length;
   return <Layout title="My event plans"><div className="space-y-6">
-    <header className="desk-mast"><VenueLightField/><div><h1>My event plans</h1><span>{currentUser?.fullName || currentUser?.username}</span></div>
+    <header className="desk-mast"><h1>My event plans</h1>
       <div className="mast-actions"><Link className="btn-outline" to="/client/venues">Explore venues</Link><Link className="btn-primary" to="/client/new-inquiry"><PlusIcon/>Plan an event</Link></div></header>
     {failed && <p role="alert" className="desk-notice">Some of your plans could not be loaded. <button onClick={() => { inquiries.reload(); events.reload(); }}>Try again</button></p>}
     {loading ? <p role="status" className="desk-notice">Loading your plans…</p> : !firstVisit && <section className="plan-library" aria-label="Your plans">
@@ -49,7 +48,7 @@ export default function ClientDashboard() {
     </section>}
     {firstVisit ? <section className="client-arrival" aria-labelledby="client-arrival-title">
       <img src={import.meta.env.BASE_URL + 'aicc-venue.jpg'} alt="Addis International Convention Center at dusk"/>
-      <div><h2 id="client-arrival-title">Start with a space.</h2>
+      <div><h2 id="client-arrival-title">Find a venue</h2>
         <p>Use your dates, guest count and seating setup to find venues before you send an inquiry.</p>
         <EventPlanForm plan={{eventType:'meeting'}} dateRequired className="client-arrival-form" onSearch={query => navigate('/client/venues?' + query)}>
           <button className="btn-primary" type="submit">Check venues <ArrowRightIcon className="h-4 w-4"/></button>

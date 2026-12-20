@@ -3,6 +3,7 @@ import AppearanceChoice from './Appearance';
 import { useEffect, useState } from 'react';
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useParams,
@@ -17,6 +18,8 @@ import { ArrowLeftIcon, ArrowRightIcon, BuildingOffice2Icon, CalendarDaysIcon, C
 import Brand from './Brand';
 
 const portalLabels = { client: 'Client', coordinator: 'Coordinator', vendor: 'Vendor', admin: 'Administrator' };
+const portalRoles = { client: 'CLIENT', coordinator: 'COORDINATOR', vendor: 'VENDOR', admin: 'ADMIN' };
+const portalForRole = role => Object.keys(portalRoles).find(key => portalRoles[key] === role);
 const portalDetails = {
   client: ['Plan an event and manage your booking', CalendarDaysIcon],
   coordinator: ['Handle inquiries, events and vendors', ClipboardDocumentListIcon],
@@ -29,7 +32,7 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { login, registerClient, dispatch } = useApp();
+  const { login, registerClient, dispatch, state } = useApp();
 
   const [mode, setMode] = useState('signin');
 
@@ -45,7 +48,8 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   const requestedPortal = portal?.toLowerCase();
-  const portalKey = Object.hasOwn(portalLabels, requestedPortal ?? '') ? requestedPortal : 'client';
+  const hasExplicitPortal = Object.hasOwn(portalLabels, requestedPortal ?? '');
+  const portalKey = hasExplicitPortal ? requestedPortal : 'client';
   const portalLabel = portalLabels[portalKey];
 
   const signupAllowed = portalKey === 'client';
@@ -56,6 +60,22 @@ export default function Login() {
     setError('');
     setNotice('');
   }, [portalKey]);
+
+  const destinationFor = (user) => {
+    const dashboard = ROLE_DASHBOARDS[user?.role] || '/';
+    const rolePrefix = dashboard.slice(0, dashboard.lastIndexOf('/') + 1);
+    const returnTo = location.state?.returnTo;
+    const canReturn =
+      rolePrefix !== '/' &&
+      typeof returnTo === 'string' &&
+      returnTo.startsWith(rolePrefix) &&
+      !returnTo.startsWith('//');
+    return canReturn ? returnTo : dashboard;
+  };
+
+  // An authenticated user should not see the sign-in forms again.
+  if (state?.currentUser) return <Navigate to={destinationFor(state.currentUser)} replace />;
+
   const handleChange = (e) => {
     setForm((previous) => ({
       ...previous,
@@ -73,30 +93,21 @@ export default function Login() {
     try {
       const data = await login(
         form.username,
-        form.password
+        form.password,
+        hasExplicitPortal ? portalRoles[portalKey] : null
       );
 
-      const dashboard = ROLE_DASHBOARDS[data?.role] || '/';
-
-      // Preserve main branch's return-to-page behavior.
-      const rolePrefix = dashboard.slice(
-        0,
-        dashboard.lastIndexOf('/') + 1
-      );
-
-      const returnTo = location.state?.returnTo;
-
-      const canReturn =
-        rolePrefix !== '/' &&
-        typeof returnTo === 'string' &&
-        returnTo.startsWith(rolePrefix) &&
-        !returnTo.startsWith('//');
-
-      navigate(
-        canReturn ? returnTo : dashboard,
-        { replace: true }
-      );
+      navigate(destinationFor(data), { replace: true });
     } catch (err) {
+      if (err.code === 'ROLE_MISMATCH') {
+        const correctPortal = portalForRole(String(err.role || '').toUpperCase());
+        const portalName = correctPortal ? portalLabels[correctPortal] : 'correct';
+        setError(
+          `This account belongs to the ${portalName} portal. Sign in through the ${portalName} portal instead.`
+        );
+        return;
+      }
+
       let errorMsg =
         'Login failed. Check your credentials.';
 
@@ -137,7 +148,7 @@ export default function Login() {
 
       setError(
         (response && typeof response === 'object'
-          ? response.message
+          ? response.details?.email || response.message
           : response) || 'Registration failed'
       );
     } finally {
@@ -441,6 +452,7 @@ export default function Login() {
                   type="email"
                   name="email"
                   autoComplete="email"
+                  maxLength={100}
                   className={inputClass}
                   value={form.email}
                   onChange={handleChange}

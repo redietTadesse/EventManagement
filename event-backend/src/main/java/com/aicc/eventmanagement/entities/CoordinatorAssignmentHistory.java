@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
 
+/**
+ * An audit entry recording an inquiry coordinator change, the previous and new owners, and who changed it and why.
+ */
 @Entity
 @Table(name = "coordinator_assignment_history")
 @Getter @Setter @NoArgsConstructor

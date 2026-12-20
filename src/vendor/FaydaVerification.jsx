@@ -10,8 +10,11 @@ const applicationAttemptKey = 'aicc.fayda.application.attempt';
 const applicationCompletionKey = 'aicc.fayda.application.completion';
 const applicationMessageKey = 'aicc.fayda.application.message';
 
-export default function FaydaVerification() {
-  const status = useApiResource(path);
+export function useFaydaStatus(shouldLoad = true) {
+  return useApiResource(shouldLoad ? path : null);
+}
+
+export default function FaydaVerification({ status }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
 
@@ -28,15 +31,22 @@ export default function FaydaVerification() {
     }
   }
 
-  if (status.loading) return null;
-  return <section className="surface p-5" aria-label="Vendor identity verification">
-    <h2 className="font-semibold">Fayda sandbox verification</h2>
-    {status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
+  const restricted = status.data.required && !status.data.verifiedAt;
+  return <section className={restricted ? 'rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950' : 'surface p-5'} aria-label="Vendor identity verification">
+    <h2 className="font-semibold">{restricted ? 'Complete your identity verification' : 'Fayda sandbox verification'}</h2>
+    {status.loading ? <p role="status" className="mt-2 text-sm">Checking verification status…</p>
+      : status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
       : status.data.verifiedAt ? <p className="mt-2 text-sm">Sandbox check completed on {new Date(status.data.verifiedAt).toLocaleDateString()}.</p>
-      : status.data.enabled ? <>
-      <p className="mt-2 text-sm">Optional identity check for vendors. Continue to the Fayda sandbox to verify; AICC does not ask you to enter your Fayda number here.</p>
-        <button type="button" disabled={starting} className="btn-outline mt-4" onClick={start}>{starting ? 'Opening Fayda…' : 'Verify with Fayda sandbox'}</button>
-    </> : <p className="mt-2 text-sm">The optional sandbox check is unavailable until Fayda is configured on this server.</p>}
+      : <>
+        <p className="mt-2 text-sm">{restricted
+          ? 'Complete the Fayda sandbox check to receive, claim, and accept new assignments in this environment. You can still manage existing commitments.'
+         : 'Optional identity check for vendors using a Fayda sandbox test identity. AICC does not ask you to enter your Fayda number here.'}</p>
+        {status.data.enabled
+          ? <button type="button" disabled={starting} className="btn-outline mt-4" onClick={start}>{starting ? 'Opening Fayda…' : 'Verify with Fayda sandbox'}</button>
+         : <p className="mt-2 text-sm">{restricted
+           ? 'The required sandbox check is unavailable until Fayda is configured on this server.'
+           : 'The optional sandbox check is unavailable until Fayda is configured on this server.'}</p>}
+      </>}
     {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
   </section>;
 }

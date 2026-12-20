@@ -16,6 +16,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+/**
+ * Handles accept/reject links sent to clients by email. The signed-in user must own the inquiry before a link
+ * can change its proposal.
+ */
 @Controller
 @RequestMapping("/client/proposals")
 @RequiredArgsConstructor
@@ -26,10 +30,7 @@ public class ProposalController {
     private final InquiryRepository inquiryRepository;
     private final UserRepository userRepository;
 
-    /**
-     * Direct "Accept" link from email – requires authentication.
-     * Client clicks → proposal accepted → redirected to dashboard.
-     */
+    /** Accepts a proposal from an email link only after confirming the signed-in user owns the inquiry. */
     @GetMapping("/{id}/accept")
     public String acceptProposalDirect(@PathVariable Long id, @AuthenticationPrincipal UserDetails principal) {
         log.info("📧 Client accepted proposal via email link: {}", id);
@@ -63,10 +64,7 @@ public class ProposalController {
         }
     }
 
-    /**
-     * Direct "Reject" link from email – requires authentication.
-     * Client clicks → proposal rejected → redirected to dashboard.
-     */
+    /** Rejects a proposal from an email link only after confirming the signed-in user owns the inquiry. */
     @GetMapping("/{id}/reject")
     public String rejectProposalDirect(@PathVariable Long id, @AuthenticationPrincipal UserDetails principal) {
         log.info("📧 Client rejected proposal via email link: {}", id);

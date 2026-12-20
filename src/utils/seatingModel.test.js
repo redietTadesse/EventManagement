@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { seatingModel, projectRoom } from './seatingModel.js';
 import { SEATING } from './proposalBuilder.js';
 
-test('all six seating choices produce distinct rooms that rotate and remain visible from above', () => {
+test('the four documented layouts produce distinct rooms that rotate and remain visible from above', () => {
+  assert.deepEqual(SEATING.map(([key]) => key), ['THEATRE', 'CLASSROOM', 'BANQUET', 'CABARET']);
   const layouts = new Set();
   for (const [key] of SEATING) {
     const model = seatingModel(key);
@@ -17,5 +18,5 @@ test('all six seating choices produce distinct rooms that rotate and remain visi
     assert.notEqual(front.faces[0].points, turned.faces[0].points);
     layouts.add(front.faces.map(face => face.points).join('|'));
   }
-  assert.equal(layouts.size,6);
+  assert.equal(layouts.size,4);
 });

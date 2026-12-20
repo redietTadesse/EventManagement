@@ -13,6 +13,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Finds accounts and counts users; locks password changes and records identity checks only for active users with the requested role.
+ */
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
@@ -31,6 +34,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     int recordFaydaSandboxVerification(@Param("id") Long id, @Param("verifiedAt") Instant verifiedAt, @Param("role") Role role);
 
     boolean existsByUsername(String username);
+
+    boolean existsByIdAndRoleAndIsActiveTrueAndFaydaSandboxVerifiedAtIsNotNull(Long id, Role role);
 
     boolean existsByEmail(String email);
 

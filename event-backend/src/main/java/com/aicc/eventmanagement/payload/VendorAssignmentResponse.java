@@ -11,6 +11,9 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * API view of a vendor offer/assignment with event context and response data; decision snapshot is opt-in.
+ */
 @Data
 @Builder
 public class VendorAssignmentResponse {
@@ -38,6 +41,7 @@ public class VendorAssignmentResponse {
     private LocalDateTime expiresAt;
     private LocalDateTime assignedAt;
     private LocalDateTime respondedAt;
+    private boolean reconfirmation;
 
     private String declineReason;
     private String serviceOrder;
@@ -116,6 +120,7 @@ public class VendorAssignmentResponse {
                 .expiresAt(assignment.getExpiresAt())
                 .assignedAt(assignment.getAssignedAt())
                 .respondedAt(assignment.getRespondedAt())
+                .reconfirmation(assignment.isReconfirmation())
 
                 .declineReason(assignment.getDeclineReason())
                 .serviceOrder(assignment.getServiceOrder())

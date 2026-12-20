@@ -21,6 +21,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * Sets which API routes are public, which require sign-in, and which browser requests are allowed.
+ *
+ * <p>Defense mode can close selected public routes while leaving the normal route rules unchanged.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity

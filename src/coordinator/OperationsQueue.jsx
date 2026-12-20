@@ -15,7 +15,7 @@ export default function OperationsQueue({ items, loading, incomplete }) {
   const visible = items.filter(matches).filter(item => `${item.title} ${item.detail}`.toLowerCase().includes(search.toLowerCase()));
   const selected = visible.find(item => item.id === selectedId) || visible[0];
   return <section className="surface overflow-hidden" aria-labelledby="operations-queue-title">
-    <div className="section-heading"><div><p className="eyebrow">Decisions & follow-up</p><h2 id="operations-queue-title">Your work queue</h2><p>Across coordinators · urgent items first. Open a record to check its owner.</p></div><span className="queue-count">{loading && !items.length ? '…' : items.length} items</span></div>
+    <div className="section-heading"><div><h2 id="operations-queue-title">Team follow-up queue</h2><p>Urgent items appear first.</p></div><span className="queue-count">{loading && !items.length ? '…' : items.length} items</span></div>
     <div className="queue-toolbar">
       <div className="flex flex-wrap gap-1" aria-label="Filter work">{filters.map(([key,label]) => <button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setLimit(6);}} className={'queue-filter '+(filter===key?'is-selected':'')}>{label}</button>)}</div>
       <label className="queue-search"><MagnifyingGlassIcon className="h-4 w-4"/><span className="sr-only">Search work</span><input value={search} onChange={event=>{setSearch(event.target.value);setLimit(6);}} placeholder="Find an event or request" type="search"/></label>

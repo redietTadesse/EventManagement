@@ -10,6 +10,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Checks venue reservations and temporary holds. Availability queries count confirmed bookings and holds that have not expired.
+ */
 @Repository
 public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long> {
 

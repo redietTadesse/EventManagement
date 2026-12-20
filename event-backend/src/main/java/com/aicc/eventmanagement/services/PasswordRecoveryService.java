@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 
+/** Issues single-use password-reset links and applies validated password changes. */
 @Service @RequiredArgsConstructor
 public class PasswordRecoveryService {
     private final UserRepository users;
@@ -26,6 +27,7 @@ public class PasswordRecoveryService {
     private final SecureRandom random = new SecureRandom();
     public record Requested(String email) {}
 
+    /** Queues account lookup asynchronously so responses do not reveal account existence. */
     @Transactional
     public void request(String email) {
         // Lookup happens asynchronously, keeping the public response independent
@@ -33,6 +35,7 @@ public class PasswordRecoveryService {
         events.publishEvent(new Requested(email.strip()));
     }
 
+    /** Creates and emails a rate-limited, expiring reset token for an active account. */
     @Transactional
     public void sendLink(String email) {
         var account = users.findByEmailIgnoreCase(email).orElse(null);
@@ -50,9 +53,10 @@ public class PasswordRecoveryService {
         events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Reset your AICC password",
                 "A password reset was requested for your AICC account. This link expires in 30 minutes and can be used once."
                         + " If you did not request this, ignore this email; your password has not changed.",
-                "/reset-password#token=" + token));
+                "/reset-password#token=" + token, true));
     }
 
+    /** Consumes a valid reset token, changes the password, and invalidates old sessions. */
     @Transactional
     public void reset(String token, String password) {
         Long userId = recoveries.findUserIdByTokenHash(hash(token)).orElseThrow(this::invalid);
@@ -67,7 +71,7 @@ public class PasswordRecoveryService {
         users.save(user); recoveries.delete(recovery);
         events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Your AICC password changed",
                 "Your password was reset and previous sign-in sessions were ended. Sign in using your new password."
-                        + " If you did not make this change, contact AICC immediately.", "/login"));
+                        + " If you did not make this change, contact AICC immediately.", "/login", true));
     }
 
     private BusinessException invalid() { return new BusinessException("This reset link is invalid or has expired. Request a new link.", "INVALID_RESET_LINK"); }

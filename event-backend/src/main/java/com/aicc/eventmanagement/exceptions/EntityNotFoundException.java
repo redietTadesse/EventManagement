@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.exceptions;
 
+/** Reports a missing record; the type and ID are optional when the caller has no details. */
 public class EntityNotFoundException extends RuntimeException {
     private final String entityType;
     private final Long entityId;

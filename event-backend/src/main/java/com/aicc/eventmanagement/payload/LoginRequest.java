@@ -1,5 +1,8 @@
 package com.aicc.eventmanagement.payload;
 
+/**
+ * Credentials submitted to authenticate an existing user.
+ */
 public class LoginRequest {
     private String username;
     private String password;

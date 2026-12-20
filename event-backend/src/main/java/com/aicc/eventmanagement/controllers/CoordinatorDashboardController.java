@@ -20,6 +20,10 @@ import java.time.LocalDate;
 import java.util.List;
 import com.aicc.eventmanagement.payload.DashboardUpcomingEvent;
 
+/**
+ * Shows coordinator dashboard statistics, upcoming events, and work needing attention. Coordinators can see
+ * their dashboard; administrators can also view the action-required list.
+ */
 @RestController
 @RequestMapping("/api/v1/coordinator")
 @RequiredArgsConstructor

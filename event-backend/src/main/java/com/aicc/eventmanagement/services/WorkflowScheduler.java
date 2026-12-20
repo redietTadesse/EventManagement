@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Runs periodic event lifecycle maintenance and vendor-offer expiry. */
 @Component
 @RequiredArgsConstructor
 @Slf4j

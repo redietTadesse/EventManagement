@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Inquiry details returned by the API, with readable proposal and preference data and a short event summary.
+ */
 @Data
 @Slf4j
 public class InquiryResponse {

@@ -9,6 +9,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Proposal details parsed from the version saved on an inquiry.
+ */
 @Data
 @Builder
 @NoArgsConstructor

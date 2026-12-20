@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Aggregates operational, event-lifecycle, and coordinator dashboard views. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -48,6 +49,7 @@ public class DashboardService {
     public record Outlook(LocalDate from, LocalDate through, int scheduled, long confirmed,
                           List<DashboardUpcomingEvent> nextEvents, List<VenueLoad> venues) {}
 
+    /** Summarizes the next 30 days of scheduled events and venue load. */
     @Transactional(readOnly = true)
     public Outlook getOutlook() {
         LocalDate from = LocalDate.now(ZoneId.of("Africa/Addis_Ababa"));
@@ -69,6 +71,7 @@ public class DashboardService {
     public record LifecycleSummary(Map<String, Long> inquiries, Map<String, Long> events,
                                    long proposalsWithoutUpdateForThreeDays) {}
 
+    /** Reports current lifecycle counts and proposals awaiting attention. */
     @Transactional(readOnly = true)
     public LifecycleSummary getLifecycle() {
         return new LifecycleSummary(
@@ -86,6 +89,7 @@ public class DashboardService {
         return counts;
     }
 
+    /** Builds organization-wide totals, including user counts. */
     public DashboardStatsResponse getStats() {
         log.info("Building dashboard stats");
 
@@ -94,6 +98,7 @@ public class DashboardService {
         return buildStats(totalUsers, activeUsers);
     }
 
+    /** Builds dashboard totals without exposing administrator-only user counts. */
     public DashboardStatsResponse getCoordinatorStats() {
         log.info("Building dashboard stats (coordinator)");
 
@@ -114,11 +119,13 @@ public class DashboardService {
                 totalUsers, activeUsers, activeVendors, totalEvents, eventsByStatus);
     }
 
+    /** Lists non-terminal events in the requested date range. */
     public List<DashboardUpcomingEvent> getUpcomingEvents(LocalDate startDate, LocalDate endDate) {
         return eventRepository.findDashboardUpcomingEvents(startDate, endDate,
                 List.of(EventStatus.CANCELLED, EventStatus.COMPLETED, EventStatus.CLOSED));
     }
 
+    /** Collects unassigned events, open assignments, and stale proposals for coordinator action. */
     @Transactional(readOnly = true)
     public ActionRequiredResponse getActionRequired() {
         log.info("Building action required data for coordinator dashboard");

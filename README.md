@@ -39,10 +39,11 @@ Local email is disabled by the run instructions above, so notifications are reco
 $env:RESEND_API_KEY = 're_...'
 $env:APP_EMAIL_FROM = 'AICC <notifications@your-verified-domain.example>'
 $env:APP_EMAIL_ENABLED = 'true'
+$env:APP_EMAIL_PUBLIC_TEST_ENABLED = 'true'
 $env:APP_FRONTEND_URL = 'http://localhost:5173'
 ```
 
-The sender domain must be verified with Resend. Keep the API key on the backend; do not put it in a frontend `.env` file. To use SMTP instead, leave `RESEND_API_KEY` unset and configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address.
+The public landing-page email test is for local development; leave `APP_EMAIL_PUBLIC_TEST_ENABLED` unset or false in deployed environments. The sender domain must be verified with Resend. Keep the API key on the backend; do not put it in a frontend `.env` file. To use SMTP instead, leave `RESEND_API_KEY` unset and configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address.
 
 ## Fayda sandbox verification
 
@@ -53,6 +54,10 @@ Fayda verification is optional during vendor application. Applicants can verify 
 - `FAYDA_REDIRECT_URI`: the exact callback URL registered with Fayda, normally `http://localhost:5173/vendor/fayda/callback` for local development.
 
 The service defaults `FAYDA_ISSUER` and `FAYDA_JWKS_URI` to Fayda's sandbox endpoints. Keep the client key on the backend and do not commit it. Applications store only the verification completion time; the Fayda identifier and ID token are not retained.
+
+### Fayda sandbox assignment eligibility
+
+Fayda sandbox verification is optional by default. To require it for new vendor work in a demo environment, configure the Fayda sandbox client (`FAYDA_CLIENT_ID`, `FAYDA_PRIVATE_JWK`, and `FAYDA_REDIRECT_URI`) and set `VENDOR_IDENTITY_VERIFICATION_REQUIRED=true` before starting the API. Use a vendor account with no prior sandbox check to demonstrate the restriction. The Vendor Portal offers the check, the admin vendor directory shows the result, and the coordinator's vendor decision preview explains the exclusion. The recorded check represents a sandbox test identity.
 
 ## Deployed workflow email
 

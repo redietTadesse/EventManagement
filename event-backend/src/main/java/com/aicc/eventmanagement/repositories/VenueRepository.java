@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
+/**
+ * Finds venues by name and locks a venue while availability-sensitive changes are made.
+ */
 public interface VenueRepository extends JpaRepository<Venue, Long> {
 
     boolean existsByNameIgnoreCase(String name);

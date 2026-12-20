@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/** Handles public vendor applications and the administrator approval or rejection flow. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -73,6 +74,7 @@ public class VendorApplicationService {
         return saved;
     }
 
+    /** Lists applications, optionally restricted to one review status. */
     @Transactional(readOnly = true)
     public List<VendorApplication> list(VendorApplicationStatus status) {
         return status == null
@@ -80,6 +82,7 @@ public class VendorApplicationService {
                 : applicationRepository.findByStatusOrderByCreatedAtAsc(status);
     }
 
+    /** Loads one application for review. */
     @Transactional(readOnly = true)
     public VendorApplication get(Long id) {
         return applicationRepository.findById(id)
@@ -87,6 +90,7 @@ public class VendorApplicationService {
     }
 
     /** Admin step after the in-person document check: creates the login and the vendor together. */
+    /** Creates the active vendor login and vendor record atomically after review. */
     @Transactional
     public VendorApplication approve(Long id, String note, String adminUsername) {
         VendorApplication application = lockPending(id);
@@ -147,6 +151,7 @@ public class VendorApplicationService {
         return applicationRepository.save(application);
     }
 
+    /** Records a rejection under the application lock and informs the applicant. */
     @Transactional
     public VendorApplication reject(Long id, String note, String adminUsername) {
         VendorApplication application = lockPending(id);

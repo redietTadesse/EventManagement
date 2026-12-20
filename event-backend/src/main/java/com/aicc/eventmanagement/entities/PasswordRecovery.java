@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
 
+/**
+ * A user's password-recovery request, stored as a token hash with request and expiry times.
+ */
 @Entity @Table(name = "password_recoveries") @Getter @Setter
 public class PasswordRecovery {
     @Id private Long userId;

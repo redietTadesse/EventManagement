@@ -9,7 +9,10 @@ const definitions = [
 export function bookingJourney(inquiries = [], scope = 'mine', userId) {
   const unique=new Map();
   for(const inquiry of inquiries) {
-    if(scope==='mine' && inquiry.coordinator && String(inquiry.coordinator.id)!==String(userId))continue;
+    const assignedToMe = userId != null && String(inquiry.coordinator?.id) === String(userId);
+    if (scope === 'mine' && inquiry.coordinator && !assignedToMe) continue;
+    if (scope === 'assigned' && !assignedToMe) continue;
+    if (scope === 'unassigned' && inquiry.coordinator) continue;
     const currentStatus=inquiry.event?.status || inquiry.status;
     unique.set(String(inquiry.id),{...inquiry,currentStatus,name:inquiry.eventName||inquiry.event?.name||inquiry.eventType||'Event request',
       href:inquiry.event?.id?`/coordinator/events/${inquiry.event.id}${['AWAITING_VENDORS','NEEDS_COORDINATOR','EVENT_CREATED'].includes(currentStatus)?'?tab=vendors':''}`:`/coordinator/inquiries/${inquiry.id}`});
@@ -18,5 +21,5 @@ export function bookingJourney(inquiries = [], scope = 'mine', userId) {
   const stages=definitions.map(stage=>({...stage,rows:rows.filter(row=>stage.statuses.includes(row.currentStatus))}));
   const unknown=rows.filter(row=>!definitions.some(stage=>stage.statuses.includes(row.currentStatus)));
   if(unknown.length)stages.push({id:'unknown',label:'Needs review',dot:'bg-rose-500',waiting:'Status unavailable',action:'Check these records',description:'Their current status is missing or unrecognized. Open the records before deciding the next step.',rows:unknown});
-  return {total:rows.length,stages};
+  return {total:rows.length,rows,stages};
 }

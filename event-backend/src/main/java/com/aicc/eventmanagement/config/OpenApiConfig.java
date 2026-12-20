@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.List;
 
+/** Sets the server URL and details shown in the generated API documentation. */
 @Configuration
 public class OpenApiConfig {
 

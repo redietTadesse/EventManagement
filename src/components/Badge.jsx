@@ -1,4 +1,5 @@
 import React from 'react';
+import { CheckBadgeIcon } from '@heroicons/react/24/outline';
 
 const Badge = ({ children, variant = 'gray', className = '' }) => {
   const variantClasses = {
@@ -19,5 +20,19 @@ const Badge = ({ children, variant = 'gray', className = '' }) => {
     </span>
   );
 };
+
+export function FaydaVerifiedBadge({ verifiedAt, className = '' }) {
+  if (!verifiedAt) return null;
+  const dateLabel = new Date(verifiedAt).toLocaleDateString();
+  return (
+    <span
+      title={`Fayda verified on ${dateLabel}`}
+      className={`inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ${className}`}
+    >
+      <CheckBadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>Fayda verified</span>
+    </span>
+  );
+}
 
 export default Badge;
