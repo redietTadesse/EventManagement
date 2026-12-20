@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout';
 import PageHeader from '../components/PageHeader';
+import ConfirmDialog from '../components/ConfirmDialog';
 import { Link } from 'react-router-dom';
 import api from '../api/axios';
 
@@ -21,6 +22,7 @@ export default function IncidentReviewPanel() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const [confirmReport, setConfirmReport] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -40,7 +42,7 @@ export default function IncidentReviewPanel() {
   useEffect(() => { load(); }, []);
 
   const handleConfirm = async (report) => {
-    if (!window.confirm(`Confirm this report for ${report.vendorName}?${report.incidentType === "NO_SHOW" ? " This records a confirmed missed event." : " This confirms the reported incident."}`)) return;
+    setConfirmReport(null);
     setSubmitting(report.id);
     setFeedback(null);
     try {
@@ -155,7 +157,7 @@ export default function IncidentReviewPanel() {
                   <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
-                      onClick={() => handleConfirm(report)}
+                      onClick={() => setConfirmReport(report)}
                       disabled={busy || isRejecting}
                       className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
@@ -202,6 +204,18 @@ export default function IncidentReviewPanel() {
             );
           })}
         </ul>
+        <ConfirmDialog
+          open={Boolean(confirmReport)}
+          title={`Confirm this report for ${confirmReport?.vendorName || 'this vendor'}?`}
+          confirmLabel="Confirm report"
+          tone="primary"
+          onCancel={() => setConfirmReport(null)}
+          onConfirm={() => handleConfirm(confirmReport)}
+        >
+          {confirmReport?.incidentType === 'NO_SHOW'
+            ? 'This records a confirmed missed event.'
+            : 'This confirms the reported incident.'}
+        </ConfirmDialog>
       </div>
     </Layout>
   );

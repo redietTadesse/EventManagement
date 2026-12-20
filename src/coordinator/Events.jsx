@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import PageHeader from '../components/PageHeader';
-import { MagnifyingGlassIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
+import { MagnifyingGlassIcon, ArrowPathIcon, CalendarDaysIcon, BuildingOffice2Icon, ArrowUpRightIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import StatusBadge from '../components/StatusBadge';
 import ResponsiveTable from '../components/ResponsiveTable';
 import EmptyState from '../components/EmptyState';
@@ -10,6 +10,7 @@ import api from '../api/axios';
 import { eventPage } from '../utils/eventPages';
 import EventPageControls from '../components/EventPageControls';
 import { useApp } from '../context/AppContext';
+import EventReadinessComparison, { MAX_COMPARED_EVENTS } from './EventReadinessComparison';
 
 const EVENT_STATUS_OPTIONS = [
   { value: 'EVENT_CREATED', label: 'Event created' },
@@ -38,6 +39,10 @@ const formatEventDate = (value) => {
 
 export default function Events() {
   const { state } = useApp();
+  const [params, setParams] = useSearchParams();
+  const comparisonKey = params.get('compare') ?? '';
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [previewId, setPreviewId] = useState(null);
   const [search, setSearch] = useState('');
   const [ownership, setOwnership] = useState('all');
   const [pageNumber, setPageNumber] = useState(1);
@@ -94,16 +99,41 @@ export default function Events() {
 
   const invalidDateRange = dateFrom && dateTo && dateFrom > dateTo;
   const page = eventPage(filteredEvents, pageNumber);
+  const preview = !invalidDateRange && !loading && !loadError
+    ? page.rows.find(event => event.id === previewId) || page.rows[0] : null;
+  const comparedIds = [...new Set(comparisonKey.split(',').filter(id => /^\d+$/.test(id)))].slice(0, MAX_COMPARED_EVENTS);
+  const comparedEvents = comparedIds.map(id => events.find(event => String(event.id) === id)).filter(Boolean);
+
+  function toggleSelection(eventId) {
+    const id = String(eventId);
+    setSelectedIds(previous => previous.includes(id) ? previous.filter(value => value !== id)
+      : previous.length < MAX_COMPARED_EVENTS ? [...previous, id] : previous);
+  }
+
+  if (comparisonKey && !loading && !loadError) {
+    return <Layout title="Compare event readiness">
+      <EventReadinessComparison key={comparisonKey} events={comparedEvents} missingCount={comparedIds.length - comparedEvents.length}
+        onBack={() => {
+          setSelectedIds(comparedEvents.map(event => String(event.id)));
+          setParams({}, { replace: true });
+        }} />
+    </Layout>;
+  }
 
   return (
     <Layout title="Events">
-      <div className="space-y-6">
-        <PageHeader eyebrow="From booking to event day" title="Events" subtitle="Follow venue bookings, vendor responses and preparation for each event." action={<button type="button" onClick={loadEvents} disabled={loading} className="btn-outline"><ArrowPathIcon className="h-4 w-4" />Refresh</button>} />
-        <label className="record-filters"><span className="record-search"><MagnifyingGlassIcon aria-hidden="true" /><span className="sr-only">Find an event, client or venue</span><input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find an event, client or venue…" /></span></label>
-
-        {/* Filters */}
-        <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200/60 p-4">
+      <div className="event-register">
+        <PageHeader title="Events" action={<button type="button" onClick={loadEvents} disabled={loading} className="btn-outline"><ArrowPathIcon className="h-4 w-4" />Refresh</button>} />
+        <div className="event-filters">
           <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium text-slate-600">
+              Search events
+              <span className="relative">
+                <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2" />
+                <input type="search" className="w-full pl-8" value={search}
+                  onChange={e => setSearch(e.target.value)} placeholder="Event, client, venue or ID" />
+              </span>
+            </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
               Handling coordinator
               <select value={ownership} onChange={(event) => setOwnership(event.target.value)}
@@ -131,17 +161,13 @@ export default function Events() {
                 className="px-3 py-2 border border-slate-200 rounded-lg text-sm font-normal text-slate-800"
               />
             </label>
-            <select
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              aria-label="Filter by status"
-              className="self-end px-3 py-2 border border-slate-200 rounded-lg text-sm"
-            >
-              <option value="">All stages</option>
-              {EVENT_STATUS_OPTIONS.map(({ value, label }) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
+            <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+              Status
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="">All stages</option>
+                {EVENT_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
             <button
               type="button"
               onClick={() => { setDateFrom(''); setDateTo(''); setStatusFilter(''); setOwnership('all'); setSearch(''); }}
@@ -155,7 +181,21 @@ export default function Events() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200/60 overflow-hidden p-4 md:p-0">
+        <div className={`event-register-grid ${preview ? 'has-preview' : ''}`}>
+        <section className="event-list" aria-label="Event records">
+          {!loading && !loadError && events.length > 0 && (
+            <div className="event-list-toolbar">
+              <div>
+                <h2>{filteredEvents.length} {filteredEvents.length === 1 ? 'event' : 'events'}</h2>
+                <p aria-live="polite">{selectedIds.length ? `${selectedIds.length} of ${MAX_COMPARED_EVENTS} selected` : `Select 2–${MAX_COMPARED_EVENTS} to compare`}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedIds.length > 0 && <button type="button" className="event-clear-selection" onClick={() => setSelectedIds([])}>Clear selection</button>}
+                <button type="button" className={selectedIds.length >= 2 ? 'btn-primary' : 'btn-outline'} disabled={selectedIds.length < 2}
+                  onClick={() => setParams({ compare: selectedIds.join(',') })}>Compare readiness</button>
+              </div>
+            </div>
+          )}
           {loading ? (
             <div role="status" className="py-12 text-center text-sm text-slate-500">Loading events…</div>
           ) : loadError ? (
@@ -188,34 +228,65 @@ export default function Events() {
           ) : (
             <ResponsiveTable
               columns={[
-                { key: 'name', label: 'Event', render: (event) => (
-                  <Link to={`/coordinator/events/${event.id}`} className="inquiry-record-name">{event.name || 'Untitled event'}</Link>
+                { key: 'compare', label: 'Compare', className: 'event-compare-column', render: event => {
+                  const checked = selectedIds.includes(String(event.id));
+                  return <input type="checkbox" aria-label={`Select ${event.name || 'event #' + event.id} to compare`}
+                    checked={checked} disabled={!checked && selectedIds.length >= MAX_COMPARED_EVENTS}
+                    onChange={() => toggleSelection(event.id)} />;
+                }},
+                { key: 'name', label: 'Event', render: event => (
+                  <div className="event-table-identity">
+                    <button type="button" aria-pressed={preview?.id === event.id} aria-controls="event-preview"
+                      className="event-preview-trigger" onClick={() => setPreviewId(event.id)}>{event.name || 'Untitled event'}</button>
+                    <Link to={`/coordinator/events/${event.id}`} className="event-name-link">{event.name || 'Untitled event'}</Link>
+                    <span>{event.clientName || 'Client unavailable'}</span>
+                  </div>
                 )},
-                { key: 'client', label: 'Client', render: (event) => event.clientName || 'Client unavailable' },
-                { key: 'coordinator', label: 'Handled by', render: (event) => event.coordinator?.name || 'Unassigned' },
-                { key: 'date', label: 'Date range', render: (event) => (
-                  <span>
-                    {formatEventDate(event.eventDate)}
-                    {event.endDate && asDateOnly(event.endDate) !== asDateOnly(event.eventDate)
-                      ? ` – ${formatEventDate(event.endDate)}`
-                      : ''}
-                  </span>
+                { key: 'date', label: 'Date & venue', render: event => (
+                  <div className="event-table-detail">
+                    <strong>{formatEventDate(event.eventDate)}</strong>
+                    {event.endDate && asDateOnly(event.endDate) !== asDateOnly(event.eventDate) &&
+                      <span>Through {formatEventDate(event.endDate)}</span>}
+                    <span>{event.venue || 'Venue unassigned'}</span>
+                  </div>
                 )},
-                { key: 'venue', label: 'Venue', render: (event) => event.venue || 'Not assigned' },
                 { key: 'status', label: 'Status', render: (event) => (
                   <StatusBadge status={event.status} />
                 )},
-                { key: 'action', label: 'Action', render: (event) => (
-                  <Link to={`/coordinator/events/${event.id}`} className="text-indigo-600 hover:text-indigo-700 text-sm font-medium">
-                    View
+                { key: 'action', label: 'Open', className: 'event-open-column', render: event => (
+                  <Link to={`/coordinator/events/${event.id}`} aria-label={`Open ${event.name || 'event #' + event.id}`} className="event-row-open">
+                    <ArrowUpRightIcon aria-hidden="true" />
                   </Link>
                 )},
               ]}
+              className="event-record-table"
               data={invalidDateRange ? [] : page.rows}
             />
           )}
+          {!loading && !loadError && !invalidDateRange && (
+            <div className="event-list-pagination"><EventPageControls page={page} onChange={setPageNumber} /></div>
+          )}
+        </section>
+        {preview && <aside id="event-preview" className="event-preview" aria-label="Selected event" aria-live="polite">
+          <div className="event-preview-heading">
+            <StatusBadge status={preview.status} />
+            <h2>{preview.name || 'Untitled event'}</h2>
+            <p>{preview.clientName || 'Client unavailable'} · Event #{preview.id}</p>
+          </div>
+          <dl className="event-preview-facts">
+            <div><dt><CalendarDaysIcon aria-hidden="true" />Event dates</dt><dd>{formatEventDate(preview.eventDate)}
+              {preview.endDate && asDateOnly(preview.endDate) !== asDateOnly(preview.eventDate) ? ` – ${formatEventDate(preview.endDate)}` : ''}</dd></div>
+            <div><dt><BuildingOffice2Icon aria-hidden="true" />Venue</dt><dd>{preview.venue || 'Unassigned'}</dd></div>
+            <div><dt><UserCircleIcon aria-hidden="true" />Coordinator</dt><dd>{preview.coordinator?.name || 'Unassigned'}</dd></div>
+          </dl>
+          <div className="event-preview-actions">
+            <Link className="btn-primary" to={`/coordinator/events/${preview.id}`}>Open event <ArrowUpRightIcon aria-hidden="true" /></Link>
+            <Link to={`/coordinator/events/${preview.id}?tab=vendors`}>Vendors</Link>
+            <Link to={`/coordinator/events/${preview.id}?tab=tasks`}>Tasks</Link>
+            <Link to={`/coordinator/events/${preview.id}?tab=history`}>History</Link>
+          </div>
+        </aside>}
         </div>
-        {!loading && !loadError && !invalidDateRange && <EventPageControls page={page} onChange={setPageNumber} />}
       </div>
     </Layout>
   );

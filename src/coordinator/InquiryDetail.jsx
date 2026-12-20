@@ -16,12 +16,12 @@ import { formatEventRange, serviceLabel } from './eventDetailModel';
 import { PreferenceSummary } from '../components/InquiryPreferences';
 import { holdDeadline, inquiryNextAction, proposalTerms } from './bookingWorkspaceModel';
 
-const sections = [['request', 'Client requirements'], ['proposal', 'Proposal & versions'], ['agreement', 'Contract & payment'], ['history', 'Activity']];
+const sections = [['request', 'Client requirements'], ['proposal', 'Proposal & versions'], ['agreement', 'Contract & payment'], ['history', 'History']];
 
 export default function InquiryDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedSection = searchParams.get('section');
   const { state, fetchInquiryById, downloadInquiryQuote, previewConversion } = useApp();
   const [inquiry, setInquiry] = useState(null);
@@ -36,8 +36,10 @@ export default function InquiryDetail() {
   const [busy, setBusy] = useState('');
   const [preview, setPreview] = useState(null);
   const tabs = useRef({});
+  const defaultAppliedFor = useRef(null);
   const ownership = useRef(null);
   const [now, setNow] = useState(Date.now());
+  const validRequestedSection = sections.some(([value]) => value === requestedSection) ? requestedSection : null;
 
   const loadInquiry = useCallback(async () => {
     setLoading(true);
@@ -46,11 +48,17 @@ export default function InquiryDetail() {
     finally { setLoading(false); }
   }, [id, fetchInquiryById]);
   useEffect(() => { setInquiry(null); setEditingProposal(false); setEditingRequest(false); loadInquiry(); }, [loadInquiry]);
+  useEffect(() => { defaultAppliedFor.current = null; }, [id]);
   useEffect(() => {
-    const initial = sections.some(([value]) => value === requestedSection) ? requestedSection :
-      inquiry?.status === 'PROPOSAL_ACCEPTED' ? 'agreement' : inquiry?.proposal ? 'proposal' : 'request';
-    setSection(initial);
-  }, [id, inquiry?.status, requestedSection]);
+    if (validRequestedSection) {
+      defaultAppliedFor.current = id;
+      setSection(validRequestedSection);
+      return;
+    }
+    if (!inquiry || String(inquiry.id) !== String(id) || defaultAppliedFor.current === id) return;
+    defaultAppliedFor.current = id;
+    setSection(inquiry.status === 'PROPOSAL_ACCEPTED' ? 'agreement' : inquiry.proposal ? 'proposal' : 'request');
+  }, [id, inquiry, validRequestedSection]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(timer); }, []);
 
   async function downloadQuote() {
@@ -69,7 +77,15 @@ export default function InquiryDetail() {
     catch (err) { setError(err.response?.data?.message || 'Could not check venue and vendor options.'); }
     finally { setBusy(''); }
   }
-  function selectSection(value) { setSection(value); tabs.current[value]?.focus(); }
+  function selectSection(value) {
+    setSection(value);
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('section', value);
+      return next;
+    }, { replace: true });
+    tabs.current[value]?.focus();
+  }
   function goTo(target) {
     if (target === 'ownership') { ownership.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ownership.current?.focus(); }
     else if (target === 'refresh') loadInquiry();
@@ -121,7 +137,7 @@ export default function InquiryDetail() {
         {!readOnly && (accepted || hasEvent) ? <BookingAgreement key={`${id}-${contractRevision}`} inquiryId={inquiry.id} onStatusChange={setContract} onBooked={event => navigate(`/coordinator/events/${event.id}`)} /> : <div className="case-panel"><h2>Contract and payment</h2><p className="mt-3 text-sm text-slate-600">{readOnly ? 'The handling coordinator and client can access this contract.' : 'The client must accept the proposal before contract signing and payment review can begin.'}</p></div>}
       </section>
       <section role="tabpanel" id="booking-panel-history" aria-labelledby="booking-tab-history" hidden={section !== 'history'} className="space-y-5">
-        {section === 'history' && <AuditTimeline referenceType="INQUIRY" referenceId={inquiry.id} refreshKey={inquiry.updatedAt || inquiry.status} title="Decisions and activity" expandedByDefault />}
+        {section === 'history' && <AuditTimeline referenceType="INQUIRY" referenceId={inquiry.id} refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry status history" showStaffDetails />}
       </section>
     </div><aside className="case-sidebar">
       <div ref={ownership} tabIndex={-1} className="scroll-mt-6 rounded-xl outline-offset-4"><CoordinatorOwnership key={id} inquiryId={id} closed={closed} onChanged={coordinator => setInquiry(previous => ({ ...previous, coordinator }))} /></div>
