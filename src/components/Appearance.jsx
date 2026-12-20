@@ -12,7 +12,7 @@ export function AppearanceController() {
     let printing = false;
     const apply = () => {
       if (active && !printing && appearance === 'dark') {
-        palette?.enable({ darkSchemeBackgroundColor:'#151c26', darkSchemeTextColor:'#edf1f6' }, {
+        palette?.enable({ darkSchemeBackgroundColor:'#1b1623', darkSchemeTextColor:'#f1eaf6' }, {
           ignoreInlineStyle:['.studio-stage svg *', '.sheet-layout svg *'],
           ignoreImageAnalysis:['.public-hero-photo img'],
         });
