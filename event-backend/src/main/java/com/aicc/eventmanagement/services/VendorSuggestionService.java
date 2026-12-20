@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/** Presents ranked vendor recommendations and coordinator-facing vendor details. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -27,9 +28,17 @@ public class VendorSuggestionService {
      * Get ranked suggestions for a vendor category on a given date.
      * Returns vendors sorted by suitability score (highest first).
      */
+    /** Returns vendors ranked for a category and date, with score explanations. */
     public List<VendorSuggestion> getSuggestions(String category, LocalDate date, Long excludeVendorId, Long clientId) {
+        return getSuggestions(category, date, null, excludeVendorId, null);
+    }
+
+    public List<VendorSuggestion> getSuggestions(String category, LocalDate date, LocalDate endDate,
+                                                 Long excludeVendorId, String eventType) {
         Set<Long> excluded = excludeVendorId == null ? Set.of() : Set.of(excludeVendorId);
-        List<VendorRankingService.Ranked> ranked = rankingService.rank(category, date, excluded);
+        List<VendorRankingService.Ranked> ranked = endDate == null && eventType == null
+                ? rankingService.rank(category, date, excluded)
+                : rankingService.rank(category, date, endDate, excluded, eventType);
         if (ranked.isEmpty()) {
             log.info("No available vendors for category {} on date {}", category, date);
             return List.of();
@@ -97,6 +106,7 @@ public class VendorSuggestionService {
     /**
      * Get the single best match suggestion for a category and date.
      */
+    /** Returns the top suggestion when at least one eligible vendor exists. */
     public Optional<VendorSuggestion> getBestMatch(String category, LocalDate date, Long excludeVendorId, Long clientId) {
         List<VendorSuggestion> suggestions = getSuggestions(category, date, excludeVendorId, clientId);
         if (suggestions.isEmpty()) {
@@ -109,6 +119,7 @@ public class VendorSuggestionService {
     /**
      * Get detailed vendor profile with full details for the coordinator.
      */
+    /** Combines vendor profile, assignment history, availability, and booking dates. */
     public VendorDetail getVendorDetail(Long vendorId, LocalDate eventDate) {
         Vendor vendor = vendorRepository.findById(vendorId)
                 .orElseThrow(() -> new RuntimeException("Vendor not found with id: " + vendorId));

@@ -1,19 +1,46 @@
 import useApiResource from '../hooks/useApiResource';
+import { SEATING } from '../utils/proposalBuilder';
 
-export function VenueAvailabilityReasons({ venues, dateLabel }) {
+// Match the existing API blockers so this also works with the deployed backend.
+const inactiveReason = 'Venue is inactive and cannot be booked.';
+const capacityReason = setup => `Capacity for ${setup} setup needs confirmation.`;
+
+export function hasNoRecordedSetupCapacity(venues, setup) {
+  if (!SEATING.some(([key]) => key === setup) || !venues?.length) return false;
+  const active = venues.filter(venue => !venue.reasons.includes(inactiveReason));
+  return active.length > 0 && active.every(venue =>
+    !venue.available && venue.reasons.includes(capacityReason(setup)));
+}
+
+export function VenueAvailabilityReasons({ venues, dateLabel, tableSetup, seatingInputId }) {
   const available = venues.filter(venue => venue.available);
   const unavailable = venues.filter(venue => !venue.available);
   const hasMatches = available.length > 0;
-  const title = venues.length === 0 ? 'No venues are configured'
+  const missingCapacity = hasNoRecordedSetupCapacity(venues, tableSetup);
+  const setupLabel = SEATING.find(([key]) => key === tableSetup)?.[1];
+  const title = missingCapacity ? `No ${setupLabel} capacities on file`
+    : venues.length === 0 ? 'No venues are configured'
     : hasMatches ? `${available.length} suitable ${available.length === 1 ? 'venue' : 'venues'} available`
     : 'No suitable venue for this selection';
+  const exclusions = unavailable.map(venue => ({
+    ...venue,
+    reasons: missingCapacity
+      ? venue.reasons.filter(reason => reason !== capacityReason(tableSetup))
+      : venue.reasons.map(reason => reason === capacityReason(tableSetup)
+        ? `No ${setupLabel} seat limit is recorded for this venue.` : reason),
+  })).filter(venue => venue.reasons.length > 0 || !missingCapacity);
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white text-sm">
       <div className={`border-b border-slate-200 px-4 py-3 ${hasMatches ? 'bg-emerald-50' : 'bg-slate-50'}`}>
         {dateLabel && <p className="text-xs font-medium text-slate-600">{dateLabel}</p>}
         <p role="status" className={`font-semibold ${hasMatches ? 'text-emerald-900' : 'text-slate-900'}`}>{title}</p>
-        {venues.length > 0 && <p className="mt-1 text-xs text-slate-600">
+        {missingCapacity ? <>
+          <p className="mt-1 text-slate-700">None of the active venues has a recorded seat limit for this layout.
+            Choose another setup to check the same dates, or keep this setup in your inquiry and ask your coordinator to review it.</p>
+          {seatingInputId && <button type="button" className="mt-2 font-semibold text-indigo-800 underline"
+            onClick={() => document.getElementById(seatingInputId)?.focus()}>Change seating setup</button>}
+        </> : venues.length > 0 && <p className="mt-1 text-xs text-slate-600">
           {available.length} available · {unavailable.length} excluded · {venues.length} checked
         </p>}
       </div>
@@ -24,11 +51,12 @@ export function VenueAvailabilityReasons({ venues, dateLabel }) {
             className="rounded-lg bg-emerald-50 px-2.5 py-1 font-medium text-emerald-900">{venue.name}</li>)}
         </ul>
       </div>}
-      {unavailable.length > 0 && (
-        <details open={!hasMatches} className={`px-4 py-3 ${hasMatches ? 'border-t border-slate-200' : ''}`}>
-          <summary className="cursor-pointer font-medium text-slate-800">Why {unavailable.length} {unavailable.length === 1 ? 'venue was' : 'venues were'} excluded</summary>
+      {exclusions.length > 0 && (
+        <details open={!hasMatches && !missingCapacity} className={`px-4 py-3 ${hasMatches ? 'border-t border-slate-200' : ''}`}>
+          <summary className="cursor-pointer font-medium text-slate-800">{missingCapacity ? 'Other venue exclusions'
+            : `Why ${exclusions.length} ${exclusions.length === 1 ? 'venue was' : 'venues were'} excluded`}</summary>
           <ul className="mt-2 divide-y divide-slate-100">
-            {unavailable.map(venue => (
+            {exclusions.map(venue => (
               <li key={venue.venueId} className="py-2">
                 <p className="font-medium text-slate-800">{venue.name}</p>
                 <ul className="mt-1 space-y-1 text-xs leading-relaxed text-slate-600">
@@ -43,9 +71,10 @@ export function VenueAvailabilityReasons({ venues, dateLabel }) {
   );
 }
 
-export function VenueDayExplanation({ date, attendees, eventType, onClose }) {
+export function VenueDayExplanation({ date, attendees, eventType, tableSetup, seatingInputId, onClose }) {
   const params = new URLSearchParams({ date });
   if (attendees) params.set('attendees', attendees);
+  if (tableSetup) params.set('tableSetup', tableSetup);
   if (eventType) params.set('eventType', eventType);
   const { data, loading, error, reload } = useApiResource(`/venues/availability/reasons?${params}`);
 
@@ -57,7 +86,7 @@ export function VenueDayExplanation({ date, attendees, eventType, onClose }) {
       </div>
       {loading && <p role="status" className="text-sm text-slate-600">Checking venues…</p>}
       {error && <p role="alert" className="text-sm text-rose-800">{error} <button type="button" onClick={reload} className="underline">Retry</button></p>}
-      {!loading && !error && <VenueAvailabilityReasons venues={data}
+      {!loading && !error && <VenueAvailabilityReasons venues={data} tableSetup={tableSetup} seatingInputId={seatingInputId}
         dateLabel={attendees ? `${date} · ${attendees} attendees` : date} />}
     </section>
   );

@@ -1,12 +1,14 @@
+import AvailabilityWaitingList from '../components/AvailabilityWaitingList';
 import InquiryBusinessDetails from '../components/InquiryBusinessDetails';
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import ProposalReview from '../components/ProposalReview';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import AuditTimeline from '../components/AuditTimeline';
 import StatusBadge from '../components/StatusBadge';
 import BookingAgreement from '../components/BookingAgreement';
 import EventTimeline from '../components/EventTimeline';
-import useApiResource from '../hooks/useApiResource';
+import { EditPreferences, PreferenceSummary } from '../components/InquiryPreferences';
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
 
@@ -24,72 +26,16 @@ const requestProgress = {
   CANCELLED: ['Event cancelled', 'This event has been cancelled.'],
 };
 
-function VendorPreferences({ inquiry, onSaved }) {
-  const path = `/inquiries/${inquiry.id}`;
-  const { data, loading, error, reload } = useApiResource(`${path}/recommended-vendors`);
-  const [selected, setSelected] = useState(inquiry.preferredVendorIds ?? []);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [saveError, setSaveError] = useState('');
-  const categories = (data.categories ?? []).filter(({ options }) => options.length);
 
-  const save = async (event) => {
-    event.preventDefault();
-    setSaving(true);
-    setNotice('');
-    setSaveError('');
-    try {
-      const response = await api.post(`${path}/vendor-preference`, { vendorIds: selected });
-      onSaved(response.data);
-      setNotice('Vendor preferences saved.');
-    } catch (err) {
-      setSaveError(err.response?.data?.message || 'Could not save vendor preferences.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <details className="rounded-xl border border-slate-200 bg-white p-4">
-      <summary className="cursor-pointer font-semibold">Vendor preferences</summary>
-      <p className="my-2 text-sm text-slate-600">Select vendors you would prefer for your event.</p>
-      {loading && <p>Loading vendor options…</p>}
-      {error && <p role="alert">{error} <button onClick={reload} className="underline">Retry</button></p>}
-      {!loading && !error && categories.length === 0 && <p>No vendor options are currently available.</p>}
-      {categories.length > 0 && (
-        <form onSubmit={save} className="space-y-3">
-          {categories.map(({ category, options }) => (
-            <fieldset key={category} disabled={saving}>
-              <legend className="font-medium capitalize">{category.replace(/_/g, ' ')}</legend>
-              {options.map(({ vendorId, companyName }) => (
-                <label key={vendorId} className="flex items-center gap-2 py-1 text-sm">
-                  <input type="checkbox" checked={selected.includes(vendorId)} onChange={(event) => {
-                    const checked = event.target.checked;
-                    setNotice('');
-                    setSelected((ids) => checked ? [...ids, vendorId] : ids.filter((id) => id !== vendorId));
-                  }} />
-                  {companyName}
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <button type="submit" disabled={saving || selected.length === 0} className="rounded-lg bg-indigo-600 px-4 py-2 text-white disabled:opacity-50">
-            {saving ? 'Saving…' : 'Save preferences'}
-          </button>
-          {notice && <p role="status">{notice}</p>}
-          {saveError && <p role="alert" className="text-rose-700">{saveError}</p>}
-        </form>
-      )}
-    </details>
-  );
-}
 
 export default function ClientInquiryDetail() {
   const { id } = useParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const { fetchInquiryById, acceptProposal, rejectProposal } = useApp();
   const [inquiry, setInquiry] = useState(null);
-  const [timeline, setTimeline] = useState(null);
+  const [timelineResult, setTimelineResult] = useState(null);
+  const [timelineRevision, setTimelineRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -97,25 +43,38 @@ export default function ClientInquiryDetail() {
   const [changeReason, setChangeReason] = useState('');
   const [responseNotice, setResponseNotice] = useState('');
 
-  const loadInquiry = useCallback(async () => {
-    try {
-      const data = await fetchInquiryById(id);
-      setInquiry(data);
-
-      const timelineRes = await api.get(`/inquiries/${id}/timeline`);
-      setTimeline(timelineRes.data);
-
-      setError('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load inquiry details');
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setInquiry(null);
+    setError('');
+    fetchInquiryById(id)
+      .then(data => { if (active) setInquiry(data); })
+      .catch(err => { if (active) setError(err.response?.data?.message || 'Failed to load inquiry details'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [fetchInquiryById, id]);
 
   useEffect(() => {
-    loadInquiry();
-  }, [loadInquiry]);
+    const controller = new AbortController();
+    api.get(`/inquiries/${id}/timeline`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setTimelineResult({ id, revision: timelineRevision, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTimelineResult({ id, revision: timelineRevision, error: true });
+      });
+    return () => controller.abort();
+  }, [id, timelineRevision]);
+  const currentTimeline = timelineResult?.id === id && timelineResult?.revision === timelineRevision
+    ? timelineResult : null;
+  const timeline = currentTimeline?.data;
+  useEffect(() => {
+    if (loading || String(inquiry?.id) !== id || !['#client-agreement', '#client-proposal'].includes(hash)) return;
+    const section = document.getElementById(hash.slice(1));
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: 'start' });
+  }, [hash, id, loading, inquiry?.id]);
 
   const decideProposal = async (decision) => {
     setSaving(true);
@@ -128,8 +87,7 @@ export default function ClientInquiryDetail() {
           ? await rejectProposal(id, changeReason)
           : await rejectProposal(id);
       setInquiry(updated);
-      api.get(`/inquiries/${id}/timeline`).then(response => setTimeline(response.data))
-        .catch(() => setError('Your response was saved, but progress could not be refreshed. Refresh this page to try again.'));
+      setTimelineRevision(value => value + 1);
       if (decision === 'changes') {
         setChangeMode(false);
         setChangeReason('');
@@ -170,42 +128,21 @@ export default function ClientInquiryDetail() {
     ? ['Proposal details unavailable', 'Ask the coordinator to review this proposal before you respond.']
     : requestProgress[status] || ['Request status', 'Check the details below for the latest information.'];
 
-  // Parse the enriched shortlist - handle both new array format and old map format
-  let shortlist = [];
-  if (parsedProposal?.vendorShortlist) {
-    if (Array.isArray(parsedProposal.vendorShortlist)) {
-      // New enriched format: Array of category objects
-      shortlist = parsedProposal.vendorShortlist;
-    } else if (typeof parsedProposal.vendorShortlist === 'object') {
-      // Old format: Map of category -> array of vendor names
-      // Convert to new format for display
-      shortlist = Object.entries(parsedProposal.vendorShortlist).map(([category, vendors]) => ({
-        category,
-        vendors: (Array.isArray(vendors) ? vendors : []).map((v, i) => ({
-          id: i, // placeholder ID
-          companyName: v,
-          rating: null,
-          description: 'No description available'
-        }))
-      }));
-    }
-  }
-
   return (
     <Layout title="Inquiry Details">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link to="/client/inquiries" className="text-sm text-indigo-600 hover:text-indigo-700">← My inquiries</Link>
-            <h1 className="mt-2 text-2xl font-bold text-gray-800">{inquiry.eventType}</h1>
+            <h1 className="mt-2 text-2xl font-semibold text-gray-800">{inquiry.eventName || 'Your event request'}</h1>
           </div>
           <StatusBadge status={status} />
         </div>
 
-        <section aria-labelledby="request-progress" className="overflow-hidden rounded-2xl border border-[#38605b] bg-[#142f32] text-white">
+        <section aria-labelledby="request-progress" className="overflow-hidden rounded-2xl border border-brand-border bg-brand-ink text-white">
           <div className="flex flex-wrap items-start justify-between gap-5 p-5 sm:p-7">
             <div className="max-w-lg">
-              <p className="text-xs font-semibold uppercase tracking-widest text-[#efd392]">Your booking</p>
+              <p className="text-xs font-semibold uppercase tracking-widest text-brand-peach">Your booking</p>
               <h2 id="request-progress" className="mt-2 font-serif text-3xl">{progressTitle}</h2>
               <p className="mt-2 text-sm leading-relaxed text-emerald-50">{progressDescription}</p>
             </div>
@@ -223,6 +160,10 @@ export default function ClientInquiryDetail() {
           </div>
           {timeline && <EventTimeline timeline={timeline} status={status}
             proposalAccepted={inquiry.status === 'PROPOSAL_ACCEPTED' || inquiry.status === 'EVENT_CREATED' || Boolean(event?.id)} />}
+          {currentTimeline?.error && <p role="status" className="px-5 pb-4 text-sm text-emerald-50">
+            Booking progress could not be loaded.{' '}
+            <button type="button" className="underline" onClick={() => setTimelineRevision(value => value + 1)}>Retry</button>
+          </p>}
         </section>
 
         {responseNotice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{responseNotice}</p>}
@@ -230,92 +171,27 @@ export default function ClientInquiryDetail() {
         {hasAgreement && <div id="client-agreement" tabIndex={-1} className="scroll-mt-24">
           <BookingAgreement key={`booking-${inquiry.id}`} inquiryId={inquiry.id} />
         </div>}
-        {['INQUIRY_SUBMITTED', 'PROPOSAL_SENT'].includes(status) && (
-          <VendorPreferences key={`preferences-${inquiry.id}`} inquiry={inquiry} onSaved={setInquiry} />
-        )}
-
-        <section className="space-y-4 rounded-xl bg-white p-6 shadow">
-          <h2 className="font-semibold text-gray-800">Inquiry details</h2>
-          <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
-            <div><p className="text-gray-500">Event date</p><p className="font-medium">{inquiry.eventDate || '—'}</p></div>
-            <div><p className="text-gray-500">Attendees</p><p className="font-medium">{inquiry.expectedAttendees ?? '—'}</p></div>
-            <div><p className="text-gray-500">Handled by</p><p className="font-medium">{inquiry.coordinator?.name || 'Coordinator assignment pending'}</p></div>
-            <div><p className="text-gray-500">Requested services</p><p className="font-medium">{inquiry.requestedCategories?.join(', ') || '—'}</p></div>
-          </div>
-          <InquiryBusinessDetails inquiry={inquiry} client />
-          {inquiry.tableSetup && <p className="text-sm"><strong>Table and seating setup:</strong> {inquiry.tableSetup.replaceAll('_', ' ').toLowerCase()}</p>}
-          {inquiry.requirements && <div className="text-sm"><p className="text-gray-500">Requirements</p><p className="mt-1 text-gray-800">{inquiry.requirements}</p></div>}
-        </section>
-
         {parsedProposal ? (
-          <section id="client-proposal" tabIndex={-1} className="surface scroll-mt-24 space-y-5 p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-gray-800">Your proposal</h2>
-                {parsedProposal.sentDate && <p className="mt-1 text-sm text-gray-500">Sent {new Date(parsedProposal.sentDate).toLocaleDateString()}</p>}
-              </div>
-              {parsedProposal.pricingTier && <span className="rounded-md bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700">{parsedProposal.pricingTier}</span>}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div><p className="text-gray-500">Venue</p><p className="font-medium text-gray-900">{parsedProposal.venue || '—'}</p></div>
-              <div><p className="text-gray-500">Price</p><p className="font-medium text-gray-900">{parsedProposal.price != null ? `ETB ${Number(parsedProposal.price).toLocaleString()}` : '—'}</p></div>
-            </div>
-            {parsedProposal.terms && <div className="text-sm"><p className="text-gray-500">Terms</p><p className="mt-1 whitespace-pre-wrap text-gray-800">{parsedProposal.terms}</p></div>}
-            {parsedProposal.categories?.length > 0 && <div className="text-sm"><p className="text-gray-500">Included services</p><p className="mt-1 text-gray-800">{parsedProposal.categories.join(', ')}</p></div>}
-
-            {/* Vendor Shortlist — enriched with details */}
-            {shortlist.length > 0 && (
-              <div className="mt-4 border-t border-gray-100 pt-4">
-                <p className="text-sm font-medium text-gray-800 mb-3">Suggested Vendors</p>
-                <div className="space-y-3">
-                  {shortlist.map((cat) => (
-                    <div key={cat.category} className="bg-slate-50 rounded-lg p-3">
-                      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
-                        {cat.category.replace('_', ' ')}
-                      </p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                        {cat.vendors.map(v => (
-                          <div key={v.id} className="bg-white rounded-lg p-3 border border-gray-100 flex items-center justify-between">
-                            <div>
-                              <p className="text-sm font-semibold text-gray-900">{v.companyName}</p>
-                              <p className="text-xs text-gray-500 line-clamp-1">{v.description || 'No description'}</p>
-                            </div>
-                            <div className="text-right flex-shrink-0 ml-3">
-                              <p className="text-sm font-bold text-amber-600">
-                                {v.rating ? `★ ${v.rating.toFixed(1)}` : '★ N/A'}
-                              </p>
-                              <p className="text-[10px] text-gray-500 uppercase">Rating</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-gray-500 mt-3">
-                  These vendors are suggestions. Vendor offers are sent after the coordinator creates the event.
-                </p>
-              </div>
-            )}
+          <section id="client-proposal" tabIndex={-1} className="scroll-mt-24">
+            <ProposalReview key={`${inquiry.id}-${inquiry.proposalVersion}`} inquiry={inquiry} client>
             {canRespond ? (
-              <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 mt-4">
+              <div className="flex flex-col gap-3">
                 {!changeMode ? (
                   <>
-                    <div className="flex gap-3">
+                    <div className="flex flex-col gap-3 sm:flex-row">
                       <button
                         onClick={() => decideProposal('accept')}
                         disabled={saving}
-                        className="flex-1 bg-emerald-600 text-white px-4 py-3 rounded-xl font-semibold hover:bg-emerald-700 disabled:opacity-50 transition"
+                        className="btn-primary flex-1"
                       >
-                        {saving ? 'Saving...' : 'Accept Proposal'}
+                        {saving ? 'Saving…' : 'Accept this proposal'}
                       </button>
                       <button
                         onClick={() => setChangeMode(true)}
                         disabled={saving}
-                        className="flex-1 bg-white border border-gray-300 text-gray-700 px-4 py-3 rounded-xl font-semibold hover:bg-gray-50 disabled:opacity-50 transition"
+                        className="btn-outline flex-1"
                       >
-                        Request Change
+                        Request changes
                       </button>
                     </div>
                     <button
@@ -323,7 +199,7 @@ export default function ClientInquiryDetail() {
                       disabled={saving}
                       className="text-sm text-gray-500 hover:text-gray-700 underline"
                     >
-                      Reject entire proposal
+                      Decline this proposal
                     </button>
                   </>
                 ) : (
@@ -361,8 +237,28 @@ export default function ClientInquiryDetail() {
                 )}
               </div>
             ) : null}
+            </ProposalReview>
           </section>
         ) : null}
+        {['INQUIRY_SUBMITTED', 'PROPOSAL_SENT'].includes(status) && (
+          <EditPreferences key={`preferences-${inquiry.id}`} inquiry={inquiry} onSaved={setInquiry} />
+        )}
+        <details open={!parsedProposal} className="surface p-5 sm:p-6">
+          <summary className="cursor-pointer text-sm font-semibold text-gray-800">Request details <span className="ml-2 font-normal text-slate-500">Dates, requirements and your coordinator</span></summary>
+          <div className="mt-5 space-y-4">
+            <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
+              <div><p className="text-gray-500">Event date</p><p className="font-medium">{inquiry.eventDate || '—'}</p></div>
+              <div><p className="text-gray-500">Attendees</p><p className="font-medium">{inquiry.expectedAttendees ?? '—'}</p></div>
+              <div><p className="text-gray-500">Handled by</p><p className="font-medium">{inquiry.coordinator?.name || 'Coordinator assignment pending'}</p></div>
+              <div><p className="text-gray-500">Requested services</p><p className="font-medium">{inquiry.requestedCategories?.join(', ') || '—'}</p></div>
+            </div>
+            {!parsedProposal && <PreferenceSummary inquiry={inquiry} />}
+            <InquiryBusinessDetails inquiry={inquiry} client />
+            {inquiry.tableSetup && <p className="text-sm"><strong>Table and seating setup:</strong> {inquiry.tableSetup.replaceAll('_', ' ').toLowerCase()}</p>}
+            {inquiry.requirements && <div className="text-sm"><p className="text-gray-500">Requirements</p><p className="mt-1 whitespace-pre-wrap text-gray-800">{inquiry.requirements}</p></div>}
+          </div>
+        </details>
+        {!inquiry.event && !['EVENT_CREATED', 'PROPOSAL_REJECTED', 'COMPLETED', 'CANCELLED', 'CLOSED'].includes(inquiry.status) && <AvailabilityWaitingList key={`waiting-${inquiry.id}`} inquiry={inquiry} />}
         <AuditTimeline key={`history-${inquiry.id}`} referenceType="INQUIRY" referenceId={inquiry.id}
           refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry history" expandedByDefault={false} />
       </div>

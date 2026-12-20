@@ -1,10 +1,13 @@
 package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Vendor;
+import com.aicc.eventmanagement.enums.Role;
+import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import com.aicc.eventmanagement.repositories.VendorBookedDateRepository;
 import com.aicc.eventmanagement.util.CategoryUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,16 +22,39 @@ public class VendorEligibilityService {
 
     private final VendorBookedDateRepository bookedDateRepository;
     private final VendorAssignmentRepository assignmentRepository;
+    private final UserRepository userRepository;
 
+    @Value("${app.vendor.identity-verification-required:false}")
+    private boolean identityVerificationRequired;
+
+    public boolean isIdentityVerificationRequired() {
+        return identityVerificationRequired;
+    }
+
+    /** Evaluates a single-day offer using category, account, insurance, and availability rules. */
     public EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate,
-                                      Long eventId, String eventType, Set<Long> excludedVendorIds) {
+                                     Long eventId, String eventType, Set<Long> excludedVendorIds) {
+        return evaluate(vendor, category, eventDate, null, eventId, eventType, excludedVendorIds);
+    }
+
+    /** Evaluates eligibility across every day in a multi-day event window. */
+    public EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate, LocalDate endDate,
+                                     Long eventId, String eventType, Set<Long> excludedVendorIds) {
+        return evaluate(vendor, category, eventDate, endDate, eventId, eventType, excludedVendorIds, false);
+    }
+
+    EligibilityResult evaluate(Vendor vendor, String category, LocalDate eventDate, LocalDate endDate,
+                               Long eventId, String eventType, Set<Long> excludedVendorIds,
+                               boolean reconfirmation) {
         if (vendor == null) return ineligible("VENDOR_NOT_FOUND", "Vendor does not exist");
         if (eventDate == null) return ineligible("INVALID_EVENT_DATE", "Event date is required");
-        if (!vendor.isActive()) return ineligible("VENDOR_INACTIVE", "Vendor account is terminated or disabled");
-
+        LocalDate lastDay = endDate == null ? eventDate : endDate;
+        if (lastDay.isBefore(eventDate)) return ineligible("INVALID_EVENT_DATE", "End date is before the event start");
+        boolean singleDay = eventDate.equals(lastDay);
         if (vendor.isFlaggedForDeactivation()) {
             return ineligible("VENDOR_TERMINATED", "Vendor is terminated");
         }
+        if (!vendor.isActive()) return ineligible("VENDOR_INACTIVE", "Vendor is inactive");
 
         String required = CategoryUtils.canonicalize(category);
         String offered = CategoryUtils.canonicalize(vendor.getServiceCategory());
@@ -43,18 +69,31 @@ public class VendorEligibilityService {
         if (excludedVendorIds != null && excludedVendorIds.contains(vendor.getId())) {
             return ineligible("VENDOR_ALREADY_TRIED", "Vendor already declined or received this service for the event");
         }
+        if (identityVerificationRequired && !reconfirmation
+                && (vendor.getUserId() == null || !userRepository.existsByIdAndRoleAndIsActiveTrueAndFaydaSandboxVerifiedAtIsNotNull(
+                        vendor.getUserId(), Role.VENDOR))) {
+            return ineligible("VENDOR_IDENTITY_UNVERIFIED", "Fayda sandbox verification is required for new assignments.");
+        }
 
         if (vendor.getInsuranceExpiryDate() != null
-                && !vendor.getInsuranceExpiryDate().isAfter(eventDate)) {
-            return ineligible("VENDOR_INSURANCE_INVALID", "Insurance expires before the event date");
+                && !vendor.getInsuranceExpiryDate().isAfter(lastDay)) {
+            return ineligible("VENDOR_INSURANCE_INVALID", "Insurance does not cover the full event");
         }
-        if (bookedDateRepository.existsByVendorIdAndBookedDate(vendor.getId(), eventDate)) {
-            return ineligible("VENDOR_UNAVAILABLE", "Vendor has a booked date on the event date");
+        boolean booked = singleDay
+                ? bookedDateRepository.existsByVendorIdAndBookedDate(vendor.getId(), eventDate)
+                : bookedDateRepository.existsByVendorIdAndBookedDateBetween(vendor.getId(), eventDate, lastDay);
+        if (booked) {
+            return ineligible("VENDOR_UNAVAILABLE", "Vendor has a booked date during the event");
         }
 
-        boolean hasConflict = eventId == null
-                ? assignmentRepository.hasConflictingAssignmentOnDate(vendor.getId(), eventDate)
-                : assignmentRepository.hasConflictingAssignmentOnDateExcludingEvent(vendor.getId(), eventDate, eventId);
+        boolean hasConflict;
+        if (!singleDay) {
+            hasConflict = assignmentRepository.hasConflictingAssignmentInWindow(vendor.getId(), eventDate, lastDay, eventId);
+        } else if (eventId == null) {
+            hasConflict = assignmentRepository.hasConflictingAssignmentOnDate(vendor.getId(), eventDate);
+        } else {
+            hasConflict = assignmentRepository.hasConflictingAssignmentOnDateExcludingEvent(vendor.getId(), eventDate, eventId);
+        }
         if (hasConflict) {
             return ineligible("VENDOR_UNAVAILABLE", "Vendor has a conflicting pending or accepted assignment");
         }

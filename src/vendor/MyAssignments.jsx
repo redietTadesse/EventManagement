@@ -2,11 +2,30 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/StatusBadge';
+import PageHeader from '../components/PageHeader';
+import EmptyState from '../components/EmptyState';
+import { statusLabel } from '../utils/status';
+import { proposalLabel } from '../utils/proposalReview';
 import Skeleton from '../components/Skeleton';
 import { TableSkeleton } from '../components/Skeleton';
 import { useApp } from '../context/AppContext';
 
 const FILTERS = ['ALL', 'PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'COMPLETED', 'CANCELLED'];
+const deadlineFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function responseDeadline(assignment) {
+  if (assignment.status !== 'PENDING' || !assignment.expiresAt) return null;
+  const date = new Date(assignment.expiresAt);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function AssignmentStatus({ assignment }) {
+  const deadline = responseDeadline(assignment);
+  return <div className="grid justify-items-start gap-1">
+    <StatusBadge status={assignment.status} />
+    {deadline && <span className="text-xs text-slate-600">Reply by <time dateTime={assignment.expiresAt}>{deadlineFormatter.format(deadline)}</time></span>}
+  </div>;
+}
 
 export default function MyAssignments() {
   const { fetchMyAssignments } = useApp();
@@ -15,9 +34,12 @@ export default function MyAssignments() {
   const [error, setError] = useState('');
   const [params, setParams] = useSearchParams();
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [sortBy, setSortBy] = useState('deadline');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const status = params.get('status') || 'ALL';
+  const requestedStatus = params.get('status') || 'ALL';
+  const status = FILTERS.includes(requestedStatus) ? requestedStatus : 'ALL';
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -42,9 +64,23 @@ export default function MyAssignments() {
     ? assignments
     : assignments.filter(a => a.status === status);
 
-  const categoryFiltered = categoryFilter
-    ? filtered.filter(a => a.serviceCategory === categoryFilter)
-    : filtered;
+  const query = search.trim().toLowerCase();
+  const visible = filtered.filter(a => (!categoryFilter || a.serviceCategory === categoryFilter)
+    && [a.eventName, a.eventVenue, a.id].some(value => String(value ?? '').toLowerCase().includes(query)));
+  visible.sort((a, b) => {
+    if (sortBy === 'deadline') {
+      const first = responseDeadline(a)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const second = responseDeadline(b)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      if (first !== second) return first - second;
+    }
+    return (a.eventDate || '9999').localeCompare(b.eventDate || '9999');
+  });
+
+  function clearFilters() {
+    setParams({});
+    setCategoryFilter('');
+    setSearch('');
+  }
 
   if (loading) {
     return (
@@ -81,10 +117,16 @@ export default function MyAssignments() {
   return (
     <Layout title="My Assignments">
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
+        <PageHeader title="My assignments" action={<button type="button" className="btn-outline" onClick={() => setReloadKey(key => key + 1)}>Refresh</button>} />
+        <div className="flex flex-wrap items-center gap-2">
+          <label><span className="sr-only">Find an event, venue or assignment ID</span>
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find an event, venue or ID" />
+          </label>
           {FILTERS.map(f => (
             <button
               key={f}
+              type="button"
+              aria-pressed={status === f}
               onClick={() => setParams(f === 'ALL' ? {} : { status: f })}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
                 status === f
@@ -92,64 +134,67 @@ export default function MyAssignments() {
                   : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
               }`}
             >
-              {f === 'ALL' ? 'All' : f}
+              {f === 'ALL' ? 'All offers' : statusLabel(f)}<span className="ml-2 opacity-75">{f === 'ALL' ? assignments.length : assignments.filter(a => a.status === f).length}</span>
             </button>
           ))}
         </div>
 
         <div className="flex flex-wrap gap-2">
           <select
+            aria-label="Filter by service"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="px-3 py-1.5 rounded-lg text-sm font-medium bg-white border border-gray-200"
           >
-            <option value="">All Categories</option>
+            <option value="">All services</option>
             {categories.map(cat => (
-              <option key={cat} value={cat}>{cat.replace(/_/g, ' ').toUpperCase()}</option>
+              <option key={cat} value={cat}>{proposalLabel(cat)}</option>
             ))}
           </select>
-          {categoryFilter && (
+          <select aria-label="Sort assignments" value={sortBy} onChange={event => setSortBy(event.target.value)}>
+            <option value="deadline">Reply deadline first</option>
+            <option value="date">Event date first</option>
+          </select>
+          {(categoryFilter || status !== 'ALL' || search) && (
             <button
-              onClick={() => setCategoryFilter('')}
+              type="button" onClick={clearFilters}
               className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-700"
             >
-              Clear
+              Clear filters
             </button>
           )}
         </div>
 
-        {categoryFiltered.length === 0 ? (
-          <div className="bg-white rounded-xl shadow p-8 text-center text-gray-500">
-            No assignments in this view.
-          </div>
+        {visible.length === 0 ? (
+          <section className="surface"><EmptyState title={assignments.length ? 'No assignments match this view' : 'No assignments yet'} actionText={assignments.length ? 'Clear filters' : 'Explore open requests'} actionLink={assignments.length ? undefined : '/vendor/open'} actionOnClick={clearFilters} /></section>
         ) : (
           <>
             <div className="hidden overflow-hidden rounded-xl bg-white shadow md:block">
-              <table className="w-full text-sm">
+              <table className="record-table w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Event</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Service</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Venue</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Action</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Event</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Date</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Service</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Venue</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Status</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {categoryFiltered.map(a => (
+                {visible.map(a => (
                   <tr key={a.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-gray-800">{a.eventName}</td>
                     <td className="px-4 py-3 text-gray-600">{a.eventDate || '—'}</td>
-                    <td className="px-4 py-3 text-gray-600">{a.serviceCategory?.replace(/_/g, ' ').toUpperCase()}</td>
+                    <td className="px-4 py-3 text-gray-600">{proposalLabel(a.serviceCategory)}</td>
                     <td className="px-4 py-3 text-gray-600">{a.eventVenue || '—'}</td>
-                    <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
+                    <td className="px-4 py-3"><AssignmentStatus assignment={a} /></td>
                     <td className="px-4 py-3">
                       <Link
                         to={`/vendor/assignments/${a.id}`}
                         className="text-indigo-600 hover:text-indigo-700 font-medium"
                       >
-                        View
+                        {a.status === 'PENDING' ? 'Review offer' : 'Open assignment'}
                       </Link>
                     </td>
                   </tr>
@@ -158,14 +203,14 @@ export default function MyAssignments() {
               </table>
             </div>
             <ul className="space-y-3 md:hidden">
-              {categoryFiltered.map(a => (
+              {visible.map(a => (
                 <li key={a.id} className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-gray-800">{a.eventName || 'Untitled event'}</p>
                       <p className="mt-1 text-sm text-gray-600">{a.eventDate || 'Date not set'}</p>
                     </div>
-                    <StatusBadge status={a.status} />
+                    <AssignmentStatus assignment={a} />
                   </div>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <div>
@@ -181,7 +226,7 @@ export default function MyAssignments() {
                     to={`/vendor/assignments/${a.id}`}
                     className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-indigo-50 px-4 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
                   >
-                    View assignment
+                    {a.status === 'PENDING' ? 'Review offer' : 'Open assignment'}
                   </Link>
                 </li>
               ))}

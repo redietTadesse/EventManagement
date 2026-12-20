@@ -7,10 +7,13 @@ import VendorDecisionHistory from '../components/VendorTrailDrawer';
 import ManualAssignModal from '../components/ManualAssignModal';
 import EventReadinessWidget from '../components/EventReadinessWidget';
 import EventOperationsPanel from '../components/EventOperationsPanel';
+import ServiceCommitmentBoard from '../components/ServiceCommitmentBoard';
 import ChangeDateModal from '../components/ChangeDateModal';
 import EventIssues from '../components/EventIssues';
 import CoordinatorOwnership from '../components/CoordinatorOwnership';
 import CoordinatorReportModal from './CoordinatorReportModal';
+import EventSetupSheet from './EventSetupSheet';
+import ConfirmDialog from '../components/ConfirmDialog';
 
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
@@ -45,6 +48,7 @@ export default function EventDetail() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [lifecycleSaving, setLifecycleSaving] = useState('');
   const [lifecycleFeedback, setLifecycleFeedback] = useState(null);
+  const [lifecycleConfirm, setLifecycleConfirm] = useState('');
   const [dateFeedback, setDateFeedback] = useState('');
   const [assignmentSaving, setAssignmentSaving] = useState(false);
   const [vendorFeedback, setVendorFeedback] = useState({});
@@ -248,6 +252,10 @@ useEffect(() => {
           requiredCategories: categoryResult.status === 'fulfilled' ? categoryResult.value.data : eventRecord.requiredCategories || [],
           clientName: eventRecord.clientName || inquiry.clientName || currentAssignments[0]?.eventClientName,
           expectedAttendees: inquiry.expectedAttendees || currentAssignments[0]?.expectedAttendees,
+          coordinator: eventRecord.coordinator || inquiry.coordinator,
+          tableSetup: inquiry.tableSetup,
+          requestedGuestsPerTable: inquiry.requestedGuestsPerTable,
+          requestedTableLayout: inquiry.requestedTableLayout,
         };
         setEvent(nextEvent);
         void loadVenueOptions(nextEvent);
@@ -382,6 +390,10 @@ useEffect(() => {
       requiredCategories: categoryResult.status === 'fulfilled' ? categoryResult.value.data : event?.requiredCategories || eventRecord.requiredCategories || [],
       clientName: eventRecord.clientName || inquiry.clientName || currentAssignments[0]?.eventClientName || event?.clientName,
       expectedAttendees: inquiry.expectedAttendees || currentAssignments[0]?.expectedAttendees || event?.expectedAttendees,
+      coordinator: eventRecord.coordinator || inquiry.coordinator || event?.coordinator,
+      tableSetup: inquiry.tableSetup || event?.tableSetup,
+      requestedGuestsPerTable: inquiry.requestedGuestsPerTable ?? event?.requestedGuestsPerTable,
+      requestedTableLayout: inquiry.requestedTableLayout ?? event?.requestedTableLayout,
     };
     setEvent(nextEvent);
     setError('');
@@ -430,8 +442,8 @@ useEffect(() => {
   };
 
   const handleLifecycleAction = async (status) => {
+    setLifecycleConfirm('');
     const cancelling = status === 'CANCELLED';
-    if (!window.confirm(cancelling ? 'Cancel this event? Active vendor assignments and venue bookings will be cancelled.' : 'Record this event as completed?')) return;
     setLifecycleSaving(status);
     setLifecycleFeedback(null);
     try {
@@ -589,6 +601,7 @@ useEffect(() => {
   const bookingDates = reservation.bookedDates;
   const operationsSummary = {
     venue: {
+      known: venueKnown, completed: reservation.complete ? 1 : 0, total: 1,
       value: !event.venueId ? 'Venue unassigned' : !venueKnown ? 'Reservation unverified'
         : reservation.complete ? 'Event dates booked' : 'Reservation incomplete',
       detail: venueKnown && bookingDates.length
@@ -596,10 +609,12 @@ useEffect(() => {
         : event.venue,
     },
     vendors: {
+      known: vendorsKnown, completed: confirmedServices, total: services.length,
       value: !vendorsKnown ? 'Offers unverified' : services.length ? `${confirmedServices} of ${services.length} services confirmed` : 'No external services required',
       detail: vendorsKnown && services.length ? `${pendingServices} awaiting response · ${blockedServices} need review` : '',
     },
     tasks: {
+      known: tasksKnown, completed: completedTasks, total: checklist.length,
       value: checklistLoading ? 'Checking tasks…' : !tasksKnown ? 'Task progress unavailable'
         : checklist.length ? `${completedTasks} of ${checklist.length} tasks complete` : 'No tasks recorded',
       detail: tasksKnown && checklist.length > completedTasks ? `${checklist.length - completedTasks} remaining` : '',
@@ -611,30 +626,32 @@ useEffect(() => {
   ];
 
   return (
-    <Layout title="Event Detail">
+    <Layout title="Event workspace">
       <div className="space-y-6">
-        <header className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
-          <button type="button" onClick={() => navigate('/coordinator/events')} className="mb-3 text-sm text-indigo-700 hover:underline">← Events</button>
+        <header className="booking-case-header event-case-header">
+          <button type="button" onClick={() => navigate('/coordinator/events')} className="mb-3 block text-sm text-emerald-100 hover:underline">← Events</button>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{event.name}</h1>
+                <p className="case-eyebrow">Event workspace · Event #{event.id}</p><h1>{event.name}</h1>
               </div>
-              <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-sm">
-                <div><dt className="text-xs text-slate-500">Event dates</dt><dd className="mt-1 font-medium text-slate-800">{formatEventRange(event.date, event.endDate)}</dd></div>
-                <div><dt className="text-xs text-slate-500">Venue</dt><dd className="mt-1 font-medium text-slate-800">{event.venue || 'Not assigned'}</dd></div>
-                <div><dt className="text-xs text-slate-500">Client</dt><dd className="mt-1 font-medium text-slate-800">{event.clientName || 'Client unavailable'}</dd></div>
+              <p className="case-subtitle">Handled by {event.coordinator?.name || 'a coordinator to be assigned'}{event.expectedAttendees ? ` · ${event.expectedAttendees} guests` : ''}{event.tableSetup ? ` · ${serviceLabel(event.tableSetup)} seating` : ''}</p><dl className="case-facts">
+                <div><dt className="text-xs">Event dates</dt><dd className="mt-1 font-medium text-slate-800">{formatEventRange(event.date, event.endDate)}</dd></div>
+                <div><dt className="text-xs">Venue</dt><dd className="mt-1 font-medium text-slate-800">{event.venue || 'Not assigned'}</dd></div>
+                <div><dt className="text-xs">Client</dt><dd className="mt-1 font-medium text-slate-800">{event.clientName || 'Client unavailable'}</dd></div>
               </dl>
             </div>
             <div className="max-w-md space-y-2">
               <div className="flex flex-wrap gap-2">
+                <EventSetupSheet key={event.id} event={event} reservation={reservation} venueKnown={venueKnown}
+                  services={services} vendorsKnown={vendorsKnown} tasks={checklist} tasksKnown={tasksKnown} />
                 <button type="button" disabled={refreshingOperations || Boolean(lifecycleSaving)} onClick={handleRefreshOperations} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 disabled:opacity-50">{refreshingOperations ? 'Refreshing…' : 'Refresh event data'}</button>
                 {actions.reschedule && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => { setDateFeedback(''); setShowDateModal(true); }} className="rounded-lg border border-indigo-300 px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">Change date</button>}
                 {event.status === 'COMPLETED' && (
                   <button type="button" onClick={() => setShowReportModal(true)} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50">Report Incident</button>
                 )}
-                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => handleLifecycleAction('COMPLETED')} className="rounded-lg border border-emerald-300 px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
-                {actions.cancel && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => handleLifecycleAction('CANCELLED')} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">{lifecycleSaving === 'CANCELLED' ? 'Cancelling…' : 'Cancel event'}</button>}
+                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('COMPLETED')} className="rounded-lg border border-emerald-300 px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
+                {actions.cancel && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('CANCELLED')} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">{lifecycleSaving === 'CANCELLED' ? 'Cancelling…' : 'Cancel event'}</button>}
               </div>
               {lifecycleFeedback && <p role={lifecycleFeedback.type === 'error' ? 'alert' : 'status'} className={`text-sm ${lifecycleFeedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{lifecycleFeedback.message}</p>}
               {dateFeedback && <p role="status" className="text-sm text-emerald-700">{dateFeedback}</p>}
@@ -647,7 +664,7 @@ useEffect(() => {
           Read only. {event.coordinator.name} is the lead coordinator. An administrator can reassign this event.
         </p>}
         <EventOperationsPanel status={event.status} summary={operationsSummary}
-          handoff={handoff && { ...handoff, onHistory: () => selectTab('history', handoff.category) }}
+          onTrack={track => selectTab(track === 'venue' ? 'overview' : track === 'tasks' ? 'tasks' : 'vendors')}
           decision={{
             ...nextAction,
             title: nextAction.kind === 'waiting' && handoff?.current.status === 'PENDING'
@@ -677,7 +694,9 @@ useEffect(() => {
             <CoordinatorOwnership key={event.inquiryId} inquiryId={event.inquiryId}
               closed={['COMPLETED', 'CANCELLED', 'CLOSED'].includes(event.status)}
               onChanged={(coordinator) => setEvent((previous) => ({ ...previous, coordinator }))} />
-            <EventReadinessWidget eventId={id} refreshKey={readinessRefresh} />
+            <ServiceCommitmentBoard rows={services} known={vendorsKnown} status={event.status}
+              onReview={category => selectTab('vendors', category)} onHistory={category => selectTab('history', category)} onRefresh={handleRefreshOperations} />
+            <details className="surface p-4"><summary className="cursor-pointer text-sm font-semibold text-emerald-800">View the calculated readiness score</summary><div className="mt-4"><EventReadinessWidget eventId={id} refreshKey={readinessRefresh} /></div></details>
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="font-semibold text-slate-900">Venue reservation</h2><p className="mt-1 text-sm text-slate-600">{event.venue || 'No venue assigned'} · {formatEventRange(event.date, event.endDate)}</p></div>
@@ -944,7 +963,7 @@ useEffect(() => {
 
           {activeTab === 'issues' && <EventIssues key={id} eventId={id} staff={!readOnly} readOnly={readOnly} assignments={assignments} tasks={checklist} canReport={!readOnly && !['CANCELLED', 'CLOSED', 'COMPLETED'].includes(event.status)} />}
           {activeTab === 'history' && <>
-            <AuditTimeline referenceType="EVENT" referenceId={id} refreshKey={historyRefresh} title="Event history" />
+            <AuditTimeline referenceType="EVENT" referenceId={id} refreshKey={historyRefresh} title="Event status history" showStaffDetails />
             <VendorDecisionHistory eventId={id} refreshKey={historyRefresh} expandedCategory={historyCategory} />
           </>}
         </section>
@@ -953,13 +972,16 @@ useEffect(() => {
       <ManualAssignModal
         isOpen={!readOnly && forceAssignModal}
         onClose={() => { if (!assignmentSaving) { setForceAssignModal(false); setSelectedAssignment(null); } }}
-        onAssign={(vendorId, reason) => handleForceAssign(selectedAssignment?.id, selectedAssignment?.vendorId, selectedAssignment?.serviceCategory, reason)}
+        onAssign={(vendorId, reason) => handleForceAssign(selectedAssignment?.id, vendorId, selectedAssignment?.serviceCategory, reason)}
         availableVendors={selectedAssignment ? alternativesByCategory[selectedAssignment.serviceCategory] || [] : []}
         loading={Boolean(selectedAssignment && decisionLoadingByCategory[selectedAssignment.serviceCategory])}
         submitting={assignmentSaving}
         error={selectedAssignment && vendorFeedback[selectedAssignment.serviceCategory]?.type === 'error' ? vendorFeedback[selectedAssignment.serviceCategory].message : ''}
         loadError={selectedAssignment ? decisionErrorByCategory[selectedAssignment.serviceCategory] || '' : ''}
         serviceCategory={selectedAssignment?.serviceCategory}
+        eventName={event?.name}
+        eventDate={event?.date}
+        excludedVendors={selectedAssignment ? excludedVendorsByCategory[selectedAssignment.serviceCategory] || [] : []}
       />
       {!readOnly && showDateModal && <ChangeDateModal onClose={() => setShowDateModal(false)} eventId={id} currentDate={event.date} onDateChanged={async (newDate, record) => {
         setEvent(previous => ({ ...previous, status: record?.status || previous.status, date: record?.eventDate || newDate, endDate: record?.endDate || previous.endDate }));
@@ -977,6 +999,18 @@ useEffect(() => {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(lifecycleConfirm)}
+        title={lifecycleConfirm === 'CANCELLED' ? 'Cancel this event?' : 'Record this event as completed?'}
+        confirmLabel={lifecycleConfirm === 'CANCELLED' ? 'Cancel event' : 'Complete event'}
+        onCancel={() => setLifecycleConfirm('')}
+        onConfirm={() => handleLifecycleAction(lifecycleConfirm)}
+      >
+        {lifecycleConfirm === 'CANCELLED'
+          ? 'Active vendor assignments and venue bookings will be cancelled.'
+          : 'Accepted vendor assignments will be marked completed.'}
+      </ConfirmDialog>
     </Layout>
   );
 }

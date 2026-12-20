@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** Manages event preparation tasks, dependencies, and event-type task templates. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -80,6 +81,7 @@ public class ChecklistService {
             new ChecklistTemplate("venue", "Book venue", -14),
             new ChecklistTemplate("services", "Arrange services", -7));
 
+    /** Creates a task for an event and resolves prerequisite IDs within that same event. */
     @Transactional
     public Checklist createChecklist(CreateChecklistRequest request) {
         Event event = eventRepository.findById(request.getEventId())
@@ -109,6 +111,7 @@ public class ChecklistService {
         return checklistRepository.findByEventIdWithDependencies(eventId);
     }
 
+    /** Marks a task complete only after all of its prerequisites are complete. */
     @Transactional
     public Checklist markAsComplete(Long id) {
         Checklist checklist = getChecklistById(id);
@@ -117,6 +120,7 @@ public class ChecklistService {
         return checklistRepository.save(checklist);
     }
 
+    /** Prevents reopening a prerequisite while any dependent task remains complete. */
     @Transactional
     public Checklist markAsIncomplete(Long id) {
         Checklist checklist = getChecklistById(id);
@@ -125,6 +129,7 @@ public class ChecklistService {
         return checklistRepository.save(checklist);
     }
 
+    /** Applies requested task edits while preserving dependency and completion invariants. */
     @Transactional
     public Checklist updateChecklist(Long id, UpdateChecklistRequest request) {
         Checklist checklist = getChecklistById(id);
@@ -166,6 +171,7 @@ public class ChecklistService {
         return checklistRepository.save(checklist);
     }
 
+    /** Removes a task only when no other task depends on it. */
     @Transactional
     public void deleteChecklist(Long id) {
         Checklist checklist = getChecklistById(id);

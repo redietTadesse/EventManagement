@@ -6,6 +6,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/**
+ * Vendor response to an assignment offer, including an optional decline reason.
+ */
 @Data
 @Builder
 @NoArgsConstructor

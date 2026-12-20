@@ -6,27 +6,46 @@ import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.HtmlUtils;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+/** Sends workflow email notifications and maintains the development email log. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class EmailService {
+    private static final String WORKFLOW_HTML = workflowTemplate("html");
+    private static final String WORKFLOW_TEXT = workflowTemplate("txt");
+
 
     private final JavaMailSender mailSender;
+    private final RestClient emailApi = createEmailApi();
 
     @Value("${app.email.from:noreply@aicc.et}")
     private String fromEmail;
+
+    @Value("${app.email.resend-api-key:}")
+    private String resendApiKey;
 
     @Value("${app.email.enabled:true}")
     private boolean emailEnabled;
@@ -45,10 +64,79 @@ public class EmailService {
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
+    private static RestClient createEmailApi() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(5000);
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    /** Sends an email request published by NotificationService. */
     public void sendWorkflowNotification(NotificationService.EmailRequested notice) {
-        String link = frontendUrl.replaceAll("/+$", "") + notice.path();
+        String url = notice.path() == null ? "" : frontendUrl.replaceAll("/+$", "") + notice.path();
+        String textLink = url.isEmpty() ? "" : "\n\nOpen in AICC: " + url;
+        String htmlLink = url.isEmpty() ? "" : "<p><a href=\"" + HtmlUtils.htmlEscape(url) + "\">Open in AICC</a></p>";
         sendEmail(notice.recipient(), notice.title() + " – AICC",
-                notice.message() + "\n\nOpen in AICC: " + link);
+                WORKFLOW_TEXT.formatted(notice.title(), notice.message(), textLink),
+                WORKFLOW_HTML.formatted(HtmlUtils.htmlEscape(notice.title()), HtmlUtils.htmlEscape(notice.message()), htmlLink),
+                !notice.accountSecurity());
+    }
+
+    public void sendTestEmail(String recipient) {
+        sendEmail(recipient, "AICC email delivery test",
+                "This is a test email requested from the AICC Event Portal.");
+    }
+
+    private static String workflowTemplate(String extension) {
+        try (var stream = new ClassPathResource("email/workflow." + extension).getInputStream()) {
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not load the AICC workflow email template", e);
+        }
+    }
+
+    private boolean sendThroughEmailApi(String to, String subject, String textBody, String htmlBody) {
+        if (resendApiKey == null || resendApiKey.isBlank()) return false;
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("from", fromEmail);
+        payload.put("to", List.of(to));
+        payload.put("subject", subject);
+        if (textBody != null) payload.put("text", textBody);
+        if (htmlBody != null) payload.put("html", htmlBody);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                emailApi.post().uri("https://api.resend.com/emails")
+                        .headers(headers -> headers.setBearerAuth(resendApiKey.strip()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(payload)
+                        .retrieve().toBodilessEntity();
+                recordDelivery("ACCEPTED_BY_MAIL_SERVER", to, subject);
+                return true;
+            } catch (RestClientResponseException e) {
+                int status = e.getStatusCode().value();
+                if (status == 429 && pauseBeforeRetry(attempt)) continue;
+                recordDelivery(status == 401 || status == 403 ? "FAILED_AUTHENTICATION" : "FAILED_DELIVERY", to, subject);
+                log.error("Resend rejected '{}' with HTTP {}{}", subject, status,
+                        (status == 401 || status == 403) ? " (check RESEND_API_KEY and APP_EMAIL_FROM domain)" : "");
+                return true;
+            } catch (RestClientException e) {
+                recordDelivery("FAILED_DELIVERY", to, subject);
+                log.error("Resend request failed for '{}': {}", subject, e.getClass().getSimpleName());
+                return true;
+            }
+        }
+    }
+
+    private boolean pauseBeforeRetry(int attempt) {
+        if (attempt >= 3) return false;
+        try {
+            Thread.sleep(1000L * attempt);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /**
@@ -62,6 +150,7 @@ public class EmailService {
     /**
      * 1. New Inquiry → Coordinator gets notified
      */
+    /** Notifies coordinators that a client submitted an inquiry. */
     public void sendNewInquiryNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "📋 New Event Inquiry: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
 
@@ -97,6 +186,7 @@ public class EmailService {
     /**
      * 2. Proposal Sent → Client gets notified (HTML with direct action links)
      */
+    /** Sends the proposal decision link to the client. */
     public void sendProposalNotification(Inquiry inquiry, String clientEmail) {
         String subject = "📝 Your Event Proposal is Ready – AICC";
 
@@ -185,6 +275,7 @@ public class EmailService {
     /**
      * 3. Proposal Accepted → Coordinator gets notified
      */
+    /** Notifies the coordinator when the client accepts a proposal. */
     public void sendProposalAcceptedNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "✅ Proposal Accepted: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
 
@@ -215,6 +306,7 @@ public class EmailService {
         sendEmail(coordinatorEmail, subject, body);
     }
 
+    /** Forwards a client's proposal change request to the coordinator. */
     public void sendProposalChangeRequestedNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "✏️ Proposal change requested: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
         String body = String.format("""
@@ -241,6 +333,7 @@ public class EmailService {
     /**
      * 4. Event Created → Vendors get assignment notifications
      */
+    /** Notifies a vendor that an event assignment is awaiting its response. */
     public void sendVendorAssignmentNotification(VendorAssignment assignment) {
         Vendor vendor = assignment.getVendor();
         Event event = assignment.getEvent();
@@ -289,6 +382,7 @@ public class EmailService {
     /**
      * 5 & 6. Assignment Accepted/Declined → Coordinator gets notified
      */
+    /** Reports a vendor's acceptance or decline to the event coordinator. */
     public void sendVendorResponseNotification(VendorAssignment assignment) {
         Event event = assignment.getEvent();
         String coordinatorEmail = "coordinator@aicc.et";
@@ -331,6 +425,7 @@ public class EmailService {
     /**
      * 7. Pending Assignment Reminder → Vendor gets reminder
      */
+    /** Reminds a vendor while its assignment offer remains pending. */
     public void sendPendingAssignmentReminder(VendorAssignment assignment) {
         Vendor vendor = assignment.getVendor();
 
@@ -366,6 +461,7 @@ public class EmailService {
     /**
      * 8. Event Confirmed → Client & Vendors get notified
      */
+    /** Notifies event participants when vendor sourcing confirms the event. */
     public void sendEventConfirmedNotification(Event event) {
         Inquiry inquiry = event.getInquiry();
 
@@ -407,6 +503,7 @@ public class EmailService {
     /**
      * 9. Event Completed → Client gets feedback request
      */
+    /** Sends completion notices after the event lifecycle closes. */
     public void sendEventCompletedNotification(Event event) {
         Inquiry inquiry = event.getInquiry();
 
@@ -449,13 +546,17 @@ public class EmailService {
      * If recipientOverride is set, sends to that address instead (for testing).
      */
     private void sendEmail(String to, String subject, String body) {
+        sendEmail(to, subject, body, null, true);
+    }
+
+    private void sendEmail(String to, String subject, String body, String htmlBody, boolean allowRecipientOverride) {
         if (to == null || to.isEmpty()) {
             log.warn("No email address provided. Skipping email: {}", subject);
             return;
         }
 
         // For testing: override recipient if configured
-        String actualRecipient = (recipientOverride != null && !recipientOverride.isEmpty())
+        String actualRecipient = (allowRecipientOverride && recipientOverride != null && !recipientOverride.isEmpty())
                 ? recipientOverride : to;
 
         // Log the email regardless
@@ -468,6 +569,8 @@ public class EmailService {
             log.info("Email disabled. Would have sent: {}", subject);
             return;
         }
+
+        if (sendThroughEmailApi(actualRecipient, subject, body, htmlBody)) return;
 
         try {
             SimpleMailMessage message = new SimpleMailMessage();
@@ -503,7 +606,7 @@ public class EmailService {
                 ? recipientOverride : to;
 
         String logEntry = String.format("TO: %s | SUBJECT: %s | TYPE: HTML", actualRecipient, subject);
-        emailLog.add(logEntry);
+        recordDelivery("ATTEMPTING", actualRecipient, subject);
         log.info("📧 {}", logEntry);
 
         if (!emailEnabled) {
@@ -511,6 +614,8 @@ public class EmailService {
             log.info("Email disabled. Would have sent HTML: {}", subject);
             return;
         }
+
+        if (sendThroughEmailApi(actualRecipient, subject, null, htmlBody)) return;
 
         try {
             MimeMessage message = mailSender.createMimeMessage();

@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Lets administrators list coordinators and create coordinator accounts.
+ */
 @RestController
 @RequestMapping("/api/v1/admin/coordinators")
 @PreAuthorize("hasRole('ADMIN')")

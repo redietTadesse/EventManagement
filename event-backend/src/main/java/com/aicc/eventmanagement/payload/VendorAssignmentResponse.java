@@ -11,6 +11,9 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * API view of a vendor offer/assignment with event context and response data; decision snapshot is opt-in.
+ */
 @Data
 @Builder
 public class VendorAssignmentResponse {
@@ -20,6 +23,12 @@ public class VendorAssignmentResponse {
     private CoordinatorAssignmentPayload.Person coordinator;
     private String eventName;
     private LocalDate eventDate;
+    private LocalDate eventEndDate;
+    private String tableSetup;
+    private String eventVenue;
+    private String eventClientName;
+    private Integer expectedAttendees;
+    private com.aicc.eventmanagement.enums.EventStatus eventStatus;
 
     private Long vendorId;
     private String vendorName;
@@ -32,6 +41,7 @@ public class VendorAssignmentResponse {
     private LocalDateTime expiresAt;
     private LocalDateTime assignedAt;
     private LocalDateTime respondedAt;
+    private boolean reconfirmation;
 
     private String declineReason;
     private String serviceOrder;
@@ -66,6 +76,12 @@ public class VendorAssignmentResponse {
                                 ? event.getId()
                                 : null
                 )
+                .eventEndDate(inquiry != null ? inquiry.getEndDate() : null)
+                .tableSetup(inquiry != null ? inquiry.getTableSetup() : null)
+                .eventVenue(event != null ? event.getVenue() : null)
+                .eventStatus(event != null ? event.getStatus() : null)
+                .eventClientName(inquiry != null ? inquiry.getClientName() : null)
+                .expectedAttendees(inquiry != null ? inquiry.getExpectedAttendees() : null)
 
                 .coordinator(
                         inquiry != null
@@ -104,6 +120,7 @@ public class VendorAssignmentResponse {
                 .expiresAt(assignment.getExpiresAt())
                 .assignedAt(assignment.getAssignedAt())
                 .respondedAt(assignment.getRespondedAt())
+                .reconfirmation(assignment.isReconfirmation())
 
                 .declineReason(assignment.getDeclineReason())
                 .serviceOrder(assignment.getServiceOrder())

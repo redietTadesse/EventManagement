@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The event created from one inquiry, with its event-owned checklist and issue collections.
+ */
 @Entity
 @Table(name = "events")
 @Getter

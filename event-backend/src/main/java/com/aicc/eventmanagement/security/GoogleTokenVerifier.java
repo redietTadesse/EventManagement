@@ -12,9 +12,15 @@ import java.io.ByteArrayInputStream;
 import java.time.*;
 import java.util.*;
 
+/**
+ * Checks Google sign-in tokens before using their identity in the application.
+ *
+ * <p>The audience and request nonce must match, and Google's signing certificates are cached
+ * so they do not need to be fetched for every sign-in.
+ */
 @Component
 public class GoogleTokenVerifier {
-    @Value("${GOOGLE_CLIENT_ID:${app.google.client-id:}}") private String clientId;
+    @Value("${GOOGLE_CLIENT_ID:988778685239-2vjoflgqmirhrtgs4obk6u7mc57j50qc.apps.googleusercontent.com}") private String clientId;
     private Map<String,PublicKey> keys=Map.of();
     private Instant cacheUntil=Instant.EPOCH;
     private Instant fetchedAt=Instant.EPOCH;

@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+/** Coordinates event creation, lifecycle transitions, scheduling, and readiness views. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -50,7 +51,9 @@ public class EventService {
     private final ApplicationEventPublisher eventPublisher;
     private final VenueService venueService;
     private final ChecklistService checklistService;
+    private final NotificationService notifications;
 
+    /** Starts a direct event in the workflow and sources vendors within the same transaction. */
     @Transactional
     public Event createEvent(Event event) {
         log.info("Creating event: {}", event.getName());
@@ -60,10 +63,8 @@ public class EventService {
                     "BOOKING_AGREEMENT_REQUIRED");
         }
 
-        // Set initial status if not set
-        if (event.getStatus() == null) {
-            event.setStatus(EventStatus.EVENT_CREATED);
-        }
+        // A direct create cannot inject a later workflow state.
+        workflowEngine.startEvent(event);
 
         Event saved = eventRepository.save(event);
 
@@ -94,6 +95,7 @@ public class EventService {
         return EventResponse.from(getEventByInquiryId(inquiryId));
     }
 
+    /** Returns events visible for the user's role, optionally limited to upcoming work. */
     @Transactional(readOnly = true)
     public List<EventResponse> getEventResponsesForUser(String username, boolean upcomingOnly) {
         User user = userRepository.findByUsername(username)
@@ -150,6 +152,7 @@ public class EventService {
                 .orElseThrow(() -> new EntityNotFoundException("Event for inquiry", inquiryId));
     }
 
+    /** Updates event details and atomically replaces venue bookings when the venue changes. */
     @Transactional
     public Event updateEvent(Long id, UpdateEventRequest request) {
         log.info("Updating event {}", id);
@@ -205,6 +208,7 @@ public class EventService {
         return saved;
     }
 
+    /** Applies a workflow transition and cascades completion or cancellation to reservations. */
     @Transactional
     public Event updateEventStatus(Long id, EventStatus status, Role userRole) {
         log.info("Updating event {} status to {} by {}", id, status, userRole);
@@ -215,9 +219,7 @@ public class EventService {
             return event;
         }
 
-        workflowEngine.validateTransition(oldStatus, status, userRole);
-
-        event.setStatus(status);
+        workflowEngine.transition(event, status, userRole);
         Event saved = eventRepository.save(event);
 
         // Cascade assignment status changes when event completes or cancels
@@ -250,6 +252,7 @@ public class EventService {
         return eventRepository.findAllActiveEvents(List.of(EventStatus.COMPLETED, EventStatus.CANCELLED, EventStatus.CLOSED));
     }
 
+    /** Calculates venue, vendor, and checklist contributions to event readiness. */
     @Transactional(readOnly = true)
     public EventReadinessResponse getEventReadiness(Long eventId) {
         Event event = getEventById(eventId);
@@ -297,6 +300,7 @@ public class EventService {
                 .build();
     }
 
+    /** Previews vendor and venue conflicts before changing an event's dates. */
     @Transactional(readOnly = true)
     public Map<String, Object> analyzeDateChangeImpact(Long eventId, java.time.LocalDate newDate) {
         Event event = getEventById(eventId);
@@ -338,6 +342,7 @@ public class EventService {
         return response;
     }
 
+    /** Reschedules bookings and generated tasks, then returns affected vendors to confirmation. */
     @Transactional
     public Event changeEventDate(Long eventId, java.time.LocalDate newDate) {
         Event event = getEventById(eventId);
@@ -358,6 +363,7 @@ public class EventService {
         }
 
         java.time.LocalDate shiftedEndDate = shiftedEndDate(event, newDate);
+        java.time.LocalDate oldDate = inquiry.getEventDate();
         inquiry.setEventDate(newDate);
         if (inquiry.getEndDate() != null) inquiry.setEndDate(shiftedEndDate);
         inquiryRepository.save(inquiry);
@@ -369,12 +375,23 @@ public class EventService {
         }
         int reconfirmations = vendorService.requestVendorReconfirmationForEventDateChange(eventId);
         if (reconfirmations > 0 && event.getStatus() == EventStatus.CONFIRMED) {
-            workflowEngine.validateTransition(EventStatus.CONFIRMED, EventStatus.AWAITING_VENDORS, Role.COORDINATOR);
-            event.setStatus(EventStatus.AWAITING_VENDORS);
+            workflowEngine.transition(event, EventStatus.AWAITING_VENDORS, Role.COORDINATOR);
             eventPublisher.publishEvent(new WorkflowTransitionEvent(this, EventStatus.CONFIRMED,
                     EventStatus.AWAITING_VENDORS, "EVENT-" + eventId, Role.COORDINATOR));
         }
-        return eventRepository.save(event);
+        Event saved = eventRepository.save(event);
+        String dateMessage = event.getName() + " moved from " + oldDate + " to " + newDate
+                + (shiftedEndDate == null ? "" : " through " + shiftedEndDate)
+                + ". Open the event to review its dates and preparation work."
+                + (reconfirmations > 0 ? " Affected vendors must accept the new dates." : "");
+        notifications.notifyUser(inquiry.getClientId(), com.aicc.eventmanagement.entities.AppNotification.Destination.CLIENT_EVENT,
+                eventId, "Your event dates changed", dateMessage);
+        if (inquiry.getCoordinator() != null) {
+            notifications.notifyUser(inquiry.getCoordinator().getId(),
+                    com.aicc.eventmanagement.entities.AppNotification.Destination.COORDINATOR_EVENT,
+                    eventId, "Event dates changed", dateMessage);
+        }
+        return saved;
     }
 
     @Transactional

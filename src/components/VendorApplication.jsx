@@ -1,13 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserIcon, BuildingOfficeIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import api from '../api/axios';
+
+const faydaAttemptKey = 'aicc.fayda.application.attempt';
+const faydaDraftKey = 'aicc.fayda.application.draft';
+const faydaCompletionKey = 'aicc.fayda.application.completion';
+const faydaMessageKey = 'aicc.fayda.application.message';
+
+function readSessionJson(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || 'null');
+  } catch {
+    sessionStorage.removeItem(key);
+    return null;
+  }
+}
+
+const normalizeEmail = (email) => (email || '').trim().toLowerCase();
 
 export default function VendorApplication() {
   const [submitted, setSubmitted] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [serviceCategories, setServiceCategories] = useState([]);
+  const [faydaStarting, setFaydaStarting] = useState(false);
+  const [faydaCompletion, setFaydaCompletion] = useState(() => readSessionJson(faydaCompletionKey));
+  const [faydaMessage, setFaydaMessage] = useState(() => sessionStorage.getItem(faydaMessageKey) || '');
+  const emailInputRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -17,20 +37,58 @@ export default function VendorApplication() {
     return () => { active = false; };
   }, []);
 
-  const [formData, setFormData] = useState({
-    companyName: '',
-    contactPerson: '',
-    email: '',
-    phone: '',
-    password: '',
-    serviceCategory: '',
-    description: '',
-    website: '',
-    establishedYear: '',
+  const [formData, setFormData] = useState(() => {
+    const draft = readSessionJson(faydaDraftKey);
+    const completion = readSessionJson(faydaCompletionKey);
+    return {
+      companyName: '',
+      contactPerson: '',
+      email: draft?.email || completion?.email || '',
+      phone: '',
+      serviceCategory: '',
+      description: '',
+      website: '',
+      establishedYear: '',
+      ...draft,
+      password: '',
+    };
   });
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData(current => ({ ...current, [name]: value }));
+    if (name === 'email' && faydaCompletion && normalizeEmail(value) !== faydaCompletion.email) {
+      sessionStorage.removeItem(faydaCompletionKey);
+      setFaydaCompletion(null);
+      const message = 'Email changed. Complete Fayda verification again if you want to include it.';
+      sessionStorage.setItem(faydaMessageKey, message);
+      setFaydaMessage(message);
+    }
+  };
+
+  const startFayda = async () => {
+    if (!emailInputRef.current?.reportValidity()) return;
+
+    setFaydaStarting(true);
+    setFaydaMessage('');
+    sessionStorage.removeItem(faydaMessageKey);
+    try {
+      const { data } = await api.post('/vendor-applications/fayda/start', { email: formData.email.trim() });
+      sessionStorage.setItem(faydaDraftKey, JSON.stringify({ ...formData, password: '' }));
+      sessionStorage.setItem(faydaAttemptKey, JSON.stringify({
+        state: data.state,
+        ticket: data.ticket,
+        email: normalizeEmail(formData.email),
+      }));
+      sessionStorage.removeItem(faydaCompletionKey);
+      window.location.assign(data.authorizationUrl);
+    } catch (err) {
+      const message = err.response?.data?.message || 'Could not open the Fayda sandbox. Please try again.';
+      sessionStorage.setItem(faydaMessageKey, message);
+      setFaydaMessage(message);
+    } finally {
+      setFaydaStarting(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -44,10 +102,28 @@ export default function VendorApplication() {
         establishedYear: formData.establishedYear ? Number(formData.establishedYear) : null,
         website: formData.website || null,
       };
+      if (faydaCompletion && normalizeEmail(formData.email) === faydaCompletion.email) {
+        payload.fayda = {
+          code: faydaCompletion.code,
+          state: faydaCompletion.state,
+          ticket: faydaCompletion.ticket,
+        };
+      }
       const res = await api.post('/vendor-applications', payload);
+      sessionStorage.removeItem(faydaAttemptKey);
+      sessionStorage.removeItem(faydaDraftKey);
+      sessionStorage.removeItem(faydaCompletionKey);
+      sessionStorage.removeItem(faydaMessageKey);
       setSubmitted(res.data);
     } catch (err) {
       const data = err.response?.data;
+      if (faydaCompletion) {
+        sessionStorage.removeItem(faydaCompletionKey);
+        setFaydaCompletion(null);
+        const message = 'Fayda verification could not be confirmed. You can try it again or submit without it.';
+        sessionStorage.setItem(faydaMessageKey, message);
+        setFaydaMessage(message);
+      }
       setError(
         (data && (data.message || data.error)) ||
           'Failed to submit application. Please try again.'
@@ -148,6 +224,7 @@ export default function VendorApplication() {
                       type="email"
                       name="email"
                       required
+                      ref={emailInputRef}
                       value={formData.email}
                       onChange={handleChange}
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
@@ -171,6 +248,40 @@ export default function VendorApplication() {
                   />
                   </div>
                 </div>
+
+                <section className="rounded-lg border border-slate-200 bg-slate-50 p-4" aria-label="Optional Fayda verification">
+                  <h4 className="font-medium text-slate-800">Optional Fayda identity check</h4>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Verify through the Fayda sandbox before submitting. Admins can see whether the check was completed.
+                    AICC does not ask you to enter your Fayda number here.
+                  </p>
+                  {faydaCompletion && normalizeEmail(formData.email) === faydaCompletion.email ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <p role="status" className="text-sm text-emerald-700">Fayda returned successfully. Submit to finish verification.</p>
+                      <button
+                        type="button"
+                        className="text-sm text-slate-600 underline"
+                        onClick={() => {
+                          sessionStorage.removeItem(faydaCompletionKey);
+                          setFaydaCompletion(null);
+                          setFaydaMessage('');
+                        }}
+                      >
+                        Continue without Fayda
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={faydaStarting || loading}
+                      className="btn-outline mt-3"
+                      onClick={startFayda}
+                    >
+                      {faydaStarting ? 'Opening Fayda…' : 'Verify with Fayda (optional)'}
+                    </button>
+                  )}
+                  {faydaMessage && <p role="status" className="mt-2 text-sm text-slate-700">{faydaMessage}</p>}
+                </section>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">

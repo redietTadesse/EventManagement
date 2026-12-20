@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/** Records post-event vendor incidents and applies reviewed no-show penalties. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -31,6 +32,7 @@ public class IncidentService {
     private final VendorRepository vendorRepository;
     private final VendorAssignmentRepository assignmentRepository;
 
+    /** Submits a client report for coordinator review without applying a strike yet. */
     @Transactional
     public void submitReport(Long eventId, Long vendorId, IncidentType type, String notes) {
         Event event = eventRepository.findById(eventId)
@@ -133,6 +135,7 @@ public class IncidentService {
         return PostEventReportResponse.from(saved);
     }
 
+    /** Confirms a pending report and applies the no-show threshold when relevant. */
     @Transactional
     public PostEventReportResponse confirmReport(Long reportId, Long coordinatorId) {
         PostEventReport report = reportRepository.findById(reportId)
@@ -152,6 +155,7 @@ public class IncidentService {
         return PostEventReportResponse.from(saved);
     }
 
+    /** Rejects a pending report and records who reviewed it and why. */
     @Transactional
     public PostEventReportResponse rejectReport(Long reportId, Long coordinatorId, String reason) {
         PostEventReport report = reportRepository.findById(reportId)
@@ -172,6 +176,7 @@ public class IncidentService {
         return PostEventReportResponse.from(saved);
     }
 
+    /** Lists reports awaiting coordinator review, oldest first. */
     @Transactional(readOnly = true)
     public List<PostEventReportResponse> getPendingReports() {
         return reportRepository.findByStatusOrderByCreatedAtAsc(IncidentReportStatus.PENDING)
@@ -180,6 +185,7 @@ public class IncidentService {
                 .toList();
     }
 
+    /** Returns the number of reports currently awaiting review. */
     @Transactional(readOnly = true)
     public long countPendingReports() {
         return reportRepository.findByStatusOrderByCreatedAtAsc(IncidentReportStatus.PENDING).size();

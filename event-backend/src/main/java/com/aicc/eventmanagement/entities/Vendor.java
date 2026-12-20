@@ -14,6 +14,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * A service-provider profile linked to an account, with availability and performance data. Insurance expiry is stored with the description and separated when the vendor is loaded.
+ */
 @Entity
 @Table(name = "vendors")
 @Getter
@@ -39,6 +42,11 @@ public class Vendor {
     @Size(max = 100, message = "Service category must not exceed 100 characters")
     @Column(name = "service_category", nullable = false)
     private String serviceCategory;
+
+    @JsonIgnore
+    @Size(max = 64)
+    @Column(name = "tin", length = 64)
+    private String tin;
 
     @Column(columnDefinition = "TEXT")
     private String description;

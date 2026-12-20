@@ -12,6 +12,9 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * A client event-planning request, its coordinator and proposal, and the event created from it if accepted.
+ */
 @Entity
 @Table(name = "inquiries")
 @Getter
@@ -69,8 +72,17 @@ public class Inquiry {
     @Column(columnDefinition = "TEXT")
     private String requirements;
 
+    @Column(columnDefinition = "TEXT")
+    private String preferredVendorNames;
+    private Long preferredVenueId;
+    @Column(length = 255)
+    private String preferredVenueName;
+
     @Column(name = "table_setup", length = 30)
     private String tableSetup;
+    private Integer requestedGuestsPerTable;
+    @Column(length = 30)
+    private String requestedTableLayout;
     @Column(name = "event_name", length = 200)
     private String eventName;
     @Column(name = "unmet_needs", columnDefinition = "TEXT")

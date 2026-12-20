@@ -13,6 +13,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
 import java.util.List;
 
+/**
+ * Handles event issue reports and updates for vendors, coordinators, and administrators. Creating or
+ * changing an issue also checks that the caller can update the related event or issue.
+ */
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -25,6 +29,7 @@ public class EventIssueController {
     public List<View> list(@PathVariable Long eventId, @AuthenticationPrincipal UserDetails user) {
         return service.list(eventId, user.getUsername());
     }
+    /** Checks that the caller can update the event before creating an issue. */
     @Transactional
     @PostMapping("/events/{eventId}/issues")
     @ResponseStatus(HttpStatus.CREATED)
@@ -51,6 +56,7 @@ public class EventIssueController {
         recordAccessService.requireIssueWriteOwnership(id, user.getUsername());
         return service.edit(id, request, user.getUsername());
     }
+    /** Checks that the caller can update the issue before adding a progress note. */
     @Transactional
     @PostMapping("/issues/{id}/updates")
     public View note(@PathVariable Long id, @Valid @RequestBody Note request,

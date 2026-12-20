@@ -3,6 +3,10 @@ package com.aicc.eventmanagement.services;
 import com.aicc.eventmanagement.enums.EventStatus;
 import com.aicc.eventmanagement.enums.Role;
 import com.aicc.eventmanagement.enums.VendorAssignmentStatus;
+import com.aicc.eventmanagement.entities.Event;
+import com.aicc.eventmanagement.entities.Inquiry;
+import com.aicc.eventmanagement.entities.VendorAssignment;
+import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
+/** Checks which status changes are allowed for inquiries, events, and vendor assignments. */
 @Service
 public class WorkflowEngine {
 
@@ -21,6 +26,7 @@ public class WorkflowEngine {
     private final Map<VendorAssignmentStatus, Set<VendorAssignmentStatus>> assignmentTransitionTable = new HashMap<>();
     private final Map<String, Set<Role>> assignmentTransitionRoleMap = new HashMap<>();
 
+    /** Lists allowed status changes and checks that every change has an authorized role. */
     @PostConstruct
     public void init() {
 
@@ -202,6 +208,61 @@ public class WorkflowEngine {
 
     // ===== EVENT METHODS =====
 
+    /** Services keep transaction boundaries and side effects; the engine owns lifecycle state writes. */
+    /** Validates and applies an inquiry state change. */
+    public void transition(Inquiry inquiry, EventStatus to, Role role) {
+        validateTransition(inquiry.getStatus(), to, role);
+        inquiry.setStatus(to);
+    }
+
+    /** Validates and applies an event state change. */
+    public void transition(Event event, EventStatus to, Role role) {
+        validateTransition(event.getStatus(), to, role);
+        event.setStatus(to);
+    }
+
+    /** Validates and applies an assignment state change. */
+    public void transition(VendorAssignment assignment, VendorAssignmentStatus to, Role role) {
+        validateAssignmentTransition(assignment.getStatus(), to, role);
+        assignment.setStatus(to);
+    }
+
+    /** Initializes a new inquiry at the first state in its lifecycle. */
+    public Inquiry startInquiry(Inquiry inquiry) {
+        requireNew(inquiry.getId(), inquiry.getStatus());
+        inquiry.setStatus(EventStatus.INQUIRY_SUBMITTED);
+        return inquiry;
+    }
+
+    /** Initializes a direct event only when it has no ID or conflicting state. */
+    public Event startEvent(Event event) {
+        if (event.getId() != null || (event.getStatus() != null && event.getStatus() != EventStatus.EVENT_CREATED)) {
+            throw new IllegalStateException("A new event must start at EVENT_CREATED without an ID.");
+        }
+        event.setStatus(EventStatus.EVENT_CREATED);
+        return event;
+    }
+
+    /** Initializes a new vendor offer at PENDING. */
+    public VendorAssignment startAssignment(VendorAssignment assignment) {
+        requireNew(assignment.getId(), assignment.getStatus());
+        assignment.setStatus(VendorAssignmentStatus.PENDING);
+        return assignment;
+    }
+
+    private void requireNew(Long id, Object status) {
+        if (id != null || status != null) {
+            throw new IllegalStateException("New workflow records must start without an ID or status.");
+        }
+    }
+
+    /** The conditional database write preserves one winner when two vendors claim together. */
+    public int claimOpenAssignment(VendorAssignmentRepository repository, Long id, Long vendorId,
+                                   java.time.LocalDateTime deadline, Role role) {
+        validateAssignmentTransition(VendorAssignmentStatus.OPEN, VendorAssignmentStatus.PENDING, role);
+        return repository.claimOpenAssignment(id, vendorId, deadline);
+    }
+
     public boolean isValidTransition(EventStatus from, EventStatus to) {
         return transitionTable.getOrDefault(from, Set.of()).contains(to);
     }
@@ -214,6 +275,7 @@ public class WorkflowEngine {
         return transitionTable.getOrDefault(state, Set.of()).contains(EventStatus.CANCELLED);
     }
 
+    /** Rejects event lifecycle edges that are invalid or unauthorized for the acting role. */
     public void validateTransition(EventStatus from, EventStatus to, Role userRole) {
         if (!isValidTransition(from, to)) {
             throw new IllegalStateException(
@@ -238,6 +300,7 @@ public class WorkflowEngine {
         return assignmentTransitionTable.getOrDefault(from, Set.of()).contains(to);
     }
 
+    /** Rejects assignment lifecycle edges that are invalid or unauthorized for the acting role. */
     public void validateAssignmentTransition(VendorAssignmentStatus from, VendorAssignmentStatus to, Role userRole) {
         if (!isValidAssignmentTransition(from, to)) {
             throw new IllegalStateException(

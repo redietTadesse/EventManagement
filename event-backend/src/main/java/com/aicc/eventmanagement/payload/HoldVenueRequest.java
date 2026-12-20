@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 
+/**
+ * Validated request to reserve consecutive venue dates beginning on the supplied start date.
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

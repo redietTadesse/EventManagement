@@ -3,6 +3,7 @@ package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Vendor;
 import com.aicc.eventmanagement.enums.SelectionReason;
+import com.aicc.eventmanagement.enums.IncidentReportStatus;
 import com.aicc.eventmanagement.repositories.PostEventReportRepository;
 import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import com.aicc.eventmanagement.repositories.VendorRepository;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Filters out unavailable vendors and ranks the rest by reviews, workload, and fair rotation. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -49,7 +51,8 @@ public class VendorRankingService {
             double score,
             double ratingTerm,
             double loadTerm,
-            double rotationTerm) {
+            double rotationTerm,
+            double rating) {
 
         public double qualityScore() {
             return ratingTerm / W_RATING;
@@ -61,10 +64,6 @@ public class VendorRankingService {
 
         public double rotationScore() {
             return rotationTerm / W_ROTATION;
-        }
-
-        public double rating() {
-            return qualityScore() * RATING_SCALE;
         }
     }
 
@@ -108,12 +107,18 @@ public class VendorRankingService {
             Set<Long> alreadyTried,
             String eventType) {
 
-        return evaluate(category, date, alreadyTried, null, eventType).ranked();
+        return rank(category, date, null, alreadyTried, eventType);
+    }
+
+    /** Ranks eligible candidates while excluding vendors already tried for the category. */
+    public List<Ranked> rank(String category, LocalDate date, LocalDate endDate, Set<Long> alreadyTried, String eventType) {
+        return evaluate(category, date, endDate, alreadyTried, null, eventType).ranked();
     }
 
     private RankResult evaluate(
             String category,
             LocalDate date,
+            LocalDate endDate,
             Set<Long> alreadyTried,
             Long eventId,
             String eventType) {
@@ -142,14 +147,9 @@ public class VendorRankingService {
             }
 
             VendorEligibilityService.EligibilityResult result =
-                    eligibilityService.evaluate(
-                            vendor,
-                            category,
-                            date,
-                            eventId,
-                            eventType,
-                            excluded
-                    );
+                    endDate == null
+                            ? eligibilityService.evaluate(vendor, category, date, eventId, eventType, excluded)
+                            : eligibilityService.evaluate(vendor, category, date, endDate, eventId, eventType, excluded);
 
             if (result.eligible()) {
                 candidates.add(vendor);
@@ -187,20 +187,20 @@ public class VendorRankingService {
 
         List<Ranked> ranked = new ArrayList<>();
 
+        LocalDateTime incidentCutoff = LocalDateTime.now().minusMonths(6);
         for (Vendor vendor : candidates) {
 
             long load = loads.getOrDefault(vendor.getId(), 0L);
 
-            double ratingTerm = ratingTerm(
-                    ratings.getOrDefault(vendor.getId(), 0.0)
-            );
+            double rating = ratings.getOrDefault(vendor.getId(), 0.0);
+            double ratingTerm = ratingTerm(rating);
 
             // Deduct points for recent incidents (past 6 months).
             long recentIncidents =
                     reportRepository.findByVendorIdAndCreatedAtAfter(
                             vendor.getId(),
-                            LocalDateTime.now().minusMonths(6)
-                    ).size();
+                            incidentCutoff
+                    ).stream().filter(report -> report.getStatus() == IncidentReportStatus.CONFIRMED).count();
 
             double incidentPenalty = Math.min(
                     recentIncidents * 0.05,
@@ -218,9 +218,7 @@ public class VendorRankingService {
                     assignmentHistory.getOrDefault(vendor.getId(), 0L)
             );
 
-            double score = (
-                    ratingTerm + loadTerm + rotationTerm
-            ) / W_TOTAL;
+            double score = Math.round((ratingTerm + loadTerm + rotationTerm) / W_TOTAL * 1000.0) / 1000.0;
 
             ranked.add(
                     new Ranked(
@@ -228,7 +226,8 @@ public class VendorRankingService {
                             score,
                             ratingTerm,
                             loadTerm,
-                            rotationTerm
+                            rotationTerm,
+                            rating
                     )
             );
         }
@@ -257,6 +256,7 @@ public class VendorRankingService {
         return candidate;
     }
 
+    /** Ranks event candidates without retrying vendors already contacted for that service. */
     public List<Ranked> rankForEvent(
             Long eventId,
             String category,
@@ -270,14 +270,19 @@ public class VendorRankingService {
             String eventType,
             String category,
             LocalDate date) {
+        return rankForEvent(eventId, eventType, category, date, null);
+    }
 
+    public List<Ranked> rankForEvent(
+            Long eventId, String eventType, String category, LocalDate date, LocalDate endDate) {
         Set<Long> tried = Set.copyOf(
-                assignmentRepository.findTriedVendorIds(eventId, category)
+                assignmentRepository.findTriedVendorIds(eventId, CategoryUtils.canonicalize(category))
         );
 
         return evaluate(
                 category,
                 date,
+                endDate,
                 tried,
                 eventId,
                 eventType
@@ -285,29 +290,28 @@ public class VendorRankingService {
     }
 
     /** Read-only preview using the same eligibility rules and score calculation as assignment. */
+    /** Shows eligible and excluded candidates without changing any assignments. */
     public DecisionPreview previewForEvent(
             Long eventId,
             String eventType,
             String category,
-            LocalDate date) {
-
+            LocalDate date, LocalDate endDate) {
         Set<Long> tried = Set.copyOf(
-                assignmentRepository.findTriedVendorIds(eventId, category)
+                assignmentRepository.findTriedVendorIds(eventId, CategoryUtils.canonicalize(category))
         );
-
         return toDecisionPreview(
-                evaluate(category, date, tried, eventId, eventType)
+                evaluate(category, date, endDate, tried, eventId, eventType)
         );
     }
 
     /** Read-only eligibility and ranking preview before an event record exists. */
+    /** Previews the same scoring rules before an event record exists. */
     public DecisionPreview preview(
             String category,
             LocalDate date,
-            String eventType) {
-
+            LocalDate endDate, String eventType) {
         return toDecisionPreview(
-                evaluate(category, date, Set.of(), null, eventType)
+                evaluate(category, date, endDate, Set.of(), null, eventType)
         );
     }
 
@@ -338,6 +342,7 @@ public class VendorRankingService {
         return select(
                 category,
                 date,
+                null,
                 alreadyTried,
                 null,
                 null
@@ -347,6 +352,7 @@ public class VendorRankingService {
     private Optional<Selection> select(
             String category,
             LocalDate date,
+            LocalDate endDate,
             Set<Long> alreadyTried,
             Long eventId,
             String eventType) {
@@ -354,6 +360,7 @@ public class VendorRankingService {
         RankResult result = evaluate(
                 category,
                 date,
+                endDate,
                 alreadyTried,
                 eventId,
                 eventType
@@ -481,6 +488,7 @@ public class VendorRankingService {
         }
     }
 
+    /** Selects a vendor and saves why it was chosen for the event. */
     public Optional<Selection> selectForEvent(
             Long eventId,
             String category,
@@ -499,14 +507,18 @@ public class VendorRankingService {
             String eventType,
             String category,
             LocalDate date) {
+        return selectForEvent(eventId, eventType, category, date, null);
+    }
 
+    public Optional<Selection> selectForEvent(
+            Long eventId, String eventType, String category, LocalDate date, LocalDate endDate) {
         Set<Long> tried = Set.copyOf(
-                assignmentRepository.findTriedVendorIds(eventId, category)
+                assignmentRepository.findTriedVendorIds(eventId, CategoryUtils.canonicalize(category))
         );
-
         return select(
                 category,
                 date,
+                endDate,
                 tried,
                 eventId,
                 eventType
@@ -535,9 +547,7 @@ public class VendorRankingService {
         double rotationEdge =
                 winner.rotationTerm() - runnerUp.rotationTerm();
 
-        if (ratingEdge == 0.0
-                && loadEdge == 0.0
-                && rotationEdge == 0.0) {
+        if (winner.score() == runnerUp.score()) {
 
             return SelectionReason.TIE_BREAK;
         }

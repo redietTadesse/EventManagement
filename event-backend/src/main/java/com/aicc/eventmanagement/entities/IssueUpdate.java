@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
 
+/**
+ * A dated note added to an event issue, with the user who wrote it.
+ */
 @Entity
 @Table(name = "issue_updates")
 @Getter @Setter @NoArgsConstructor

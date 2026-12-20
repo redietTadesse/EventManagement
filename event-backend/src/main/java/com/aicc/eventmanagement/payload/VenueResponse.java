@@ -7,6 +7,9 @@ import lombok.Getter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Client-facing venue profile with pricing, capacity, and buffer settings.
+ */
 @Getter
 @Builder
 public class VenueResponse {

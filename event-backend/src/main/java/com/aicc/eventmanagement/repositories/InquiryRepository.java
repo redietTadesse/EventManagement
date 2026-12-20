@@ -11,6 +11,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Finds inquiries for management and follow-up; counts of unconverted inquiries leave out those that already have an event.
+ */
 @Repository
 public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 

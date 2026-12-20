@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Exposes the ordered per-category vendor offer history for an event to coordinators and administrators.
+ */
 @RestController
 @RequestMapping("/api/v1/events")
 @RequiredArgsConstructor

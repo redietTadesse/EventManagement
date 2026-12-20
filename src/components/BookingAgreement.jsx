@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import AgreementRecord from './AgreementRecord';
 import api from '../api/axios';
 import { CheckIcon } from '@heroicons/react/24/solid';
+
+const receiptSources = [
+  'Commercial Bank of Ethiopia (CBE)', 'Awash Bank', 'Dashen Bank',
+  'Bank of Abyssinia', 'Hibret Bank', 'telebirr', 'M-PESA', 'Chapa', 'Other',
+];
 
 const stateLabels = {
   AWAITING_SIGNATURES: 'Waiting for both signatures',
@@ -31,17 +38,64 @@ function nextBookingStep(contract, canSign) {
   }
 }
 
-export default function BookingAgreement({ inquiryId, onBooked }) {
+function ContractSignatureForm({ savedName, busy, onSign }) {
+  const [name, setName] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [rememberName, setRememberName] = useState(false);
+  const validName = name.trim().length >= 2 && name.trim().length <= 120;
+
+  function changeName(value) {
+    setName(value);
+    setConsent(false);
+  }
+
+  return <form className="space-y-3" onSubmit={event => {
+    event.preventDefault();
+    if (consent && validName && !busy) {
+      onSign({ name: name.trim(), consent, rememberName: rememberName && name.trim() !== savedName });
+    }
+  }}>
+    {savedName && <button type="button" className="btn-outline" disabled={busy} onClick={() => changeName(savedName)}>
+      Use saved signing name
+    </button>}
+    <label className="block">Full name to sign
+      <input className="block rounded border p-2" required minLength={2} maxLength={120}
+        autoComplete="name" value={name} disabled={busy} onChange={event => changeName(event.target.value)} />
+    </label>
+    {name.trim() !== savedName && <label className="flex gap-2">
+      <input type="checkbox" checked={rememberName} disabled={busy} onChange={event => setRememberName(event.target.checked)} />
+      Save this signing name to my account for future agreements.
+    </label>}
+    <label className="flex gap-2">
+      <input type="checkbox" required checked={consent} disabled={busy} onChange={event => setConsent(event.target.checked)} />
+      I agree to these terms and intend this typed name to be my signature.
+    </label>
+    <button className="btn-primary" disabled={busy || !consent || !validName}>Sign contract</button>
+  </form>;
+}
+
+export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }) {
   const path = `/inquiries/${inquiryId}/booking-agreement`;
   const [contract, setContract] = useState(null);
   const [refresh, setRefresh] = useState(0);
-  const [name, setName] = useState('');
-  const [consent, setConsent] = useState(false);
+  const [printCopy, setPrintCopy] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [receiptSource, setReceiptSource] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => { onStatusChange?.(contract); }, [contract, onStatusChange]);
+  useEffect(() => {
+    const finished = () => setPrintCopy(null);
+    window.addEventListener('afterprint', finished);
+    return () => window.removeEventListener('afterprint', finished);
+  }, []);
+
+  function printAgreement() {
+    flushSync(() => setPrintCopy(contract));
+    window.print();
+  }
 
   function messageFromError(err, fallback) {
     const data = err.response?.data;
@@ -52,7 +106,7 @@ export default function BookingAgreement({ inquiryId, onBooked }) {
   useEffect(() => {
     const controller = new AbortController();
     api.get(path, { signal: controller.signal })
-      .then(({ data }) => setContract(data))
+      .then(({ data }) => { if (!controller.signal.aborted) setContract(data); })
       .catch(err => {
         if (!controller.signal.aborted) setError(err.response?.status === 403
           ? 'The client and assigned coordinator can access this contract.'
@@ -67,7 +121,11 @@ export default function BookingAgreement({ inquiryId, onBooked }) {
     try { await action(); }
     catch (err) {
       const response = err.response?.data;
-      if (['VENUE_CONFLICT', 'VENUE_UNAVAILABLE'].includes(response?.code)) {
+      if (response?.code === 'VENUE_HELD') {
+        setReviewed(false);
+        setError('Another signed contract currently protects these dates. Your request is saved. Ask your coordinator about another venue or date.');
+        setRefresh(value => value + 1);
+      } else if (['VENUE_CONFLICT', 'VENUE_UNAVAILABLE'].includes(response?.code)) {
         setReviewed(false);
         setError('The venue could not be booked. The receipt is still on file. Review availability and contact the client before trying again.');
         setRefresh(value => value + 1);
@@ -112,9 +170,10 @@ export default function BookingAgreement({ inquiryId, onBooked }) {
     <section className="surface space-y-5 p-5 sm:p-7" aria-label="Booking contract">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="eyebrow mb-1">Booking agreement</p><h2 className="text-xl font-semibold">Contract and payment</h2></div>
-        <button type="button" className="rounded border px-3 py-1" disabled={busy} onClick={() => {
+        <div className="flex flex-wrap gap-2">{terms && <button type="button" className="btn-outline" onClick={printAgreement}>Print agreement</button>}
+        <button type="button" className="btn-outline" disabled={busy} onClick={() => {
           setError(''); setReviewed(false); setRefresh(value => value + 1);
-        }}>Refresh status</button>
+        }}>Refresh status</button></div>
       </div>
       {error && <p role="alert" className="text-rose-700">{error}</p>}
       {!terms && !error && <p role="status">Loading contract…</p>}
@@ -135,21 +194,8 @@ export default function BookingAgreement({ inquiryId, onBooked }) {
           <strong>{new Date(contract.paymentDueAt).toLocaleString()}</strong>.
           {' '}{contract.paymentHoldActive ? 'The hold covers setup, event days, and takedown.' : 'There is no active payment hold. Venue availability must be checked.'} Upload payment and allow time for receipt review before this deadline. After it ends, availability must be checked again.
         </p>}
-        <dl className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-2 [&_dt]:mb-1 [&_dt]:text-xs [&_dt]:font-medium [&_dt]:text-slate-500 [&_dd]:font-medium">
-          <div><dt>Proposal</dt><dd>{terms.proposalNumber}</dd></div>
-          {terms.eventName&&<div><dt>Event</dt><dd>{terms.eventName}</dd></div>}
-          {terms.tableSetup&&<div><dt>Seating setup</dt><dd>{terms.tableSetup.replaceAll('_',' ')}</dd></div>}
-          <div><dt>Client</dt><dd>{terms.client}</dd></div>
-          <div><dt>Event dates</dt><dd>{terms.eventDate} through {terms.endDate}</dd></div>
-          <div><dt>Venue</dt><dd>{terms.venue}</dd></div>
-          <div><dt>{booked ? 'Original booking window' : 'Proposed venue reservation window'}</dt><dd>{terms.bookedFrom} through {terms.bookedThrough}</dd></div>
-          <div><dt>Expected attendance</dt><dd>{terms.attendees}</dd></div>
-          <div><dt>Agreed total</dt><dd className="font-semibold">ETB {terms.totalEtb.toLocaleString()}</dd></div>
-          <div><dt>Services</dt><dd>{terms.services.join(', ')}</dd></div>
-          {terms.proposalTerms && <div className="sm:col-span-2"><dt>Terms</dt><dd className="whitespace-pre-wrap">{terms.proposalTerms}</dd></div>}
-        </dl>
-        <p>Client signature: {contract.clientSignature || 'Pending'}{contract.clientSignedAt && ` (${new Date(contract.clientSignedAt).toLocaleString()})`}</p>
-        <p>AICC coordinator signature: {contract.coordinatorSignature || 'Pending'}{contract.coordinatorSignedAt && ` (${new Date(contract.coordinatorSignedAt).toLocaleString()})`}</p>
+        <AgreementRecord contract={contract}/>
+        {printCopy && createPortal(<div className="aicc-contract-copy"><AgreementRecord contract={printCopy}/></div>, document.body)}
         {contract.state !== 'BOOKED' && <p className="text-sm text-slate-600">
           An accepted proposal is tentative. Both signatures create a seven-day hold. The booking becomes final after the assigned coordinator verifies payment.
         </p>}
@@ -160,28 +206,36 @@ export default function BookingAgreement({ inquiryId, onBooked }) {
             : 'Contact the client to agree on a different venue or date and resolve any payment they already made.'}
           {contract.canManage && <Link className="mt-2 block font-semibold underline" to="/coordinator/calendar">Check the venue calendar</Link>}
         </p>}
-        {canSign && <form className="space-y-3" onSubmit={e => {
-          e.preventDefault();
-          perform(() => update('/signature', { name, revision: contract.revision, consent }));
-        }}>
-          <label className="block">Full name to sign <input className="block rounded border p-2" required minLength={2} maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label>
-          <label className="flex gap-2"><input type="checkbox" required checked={consent} onChange={e => setConsent(e.target.checked)} /> I agree to these terms and intend this typed name to be my signature.</label>
-          <button className="btn-primary" disabled={busy || !consent}>Sign contract</button>
-        </form>}
+        {canSign && contract.revision && <ContractSignatureForm
+          key={`${inquiryId}/${contract.revision}/${contract.client}`} savedName={contract.savedSigningName} busy={busy}
+          onSign={signature => perform(() => update('/signature', { ...signature, revision: contract.revision }))} />}
         {contract.rejectionReason && <p className="text-rose-700">Receipt returned: {contract.rejectionReason}</p>}
+        {contract.receiptUploadedAt && <p className="text-sm text-slate-600">Receipt source: <strong>{contract.receiptSource || 'Not specified'}</strong></p>}
         {contract.receiptUploadedAt && <button type="button" className="rounded border px-4 py-2" disabled={busy} onClick={() => perform(download)}>Download receipt</button>}
         {canUpload && <form className="space-y-3" onSubmit={e => {
           e.preventDefault();
           if (!receipt) return;
+          if (!receiptSources.includes(receiptSource)) { setError('Select the bank or payment platform that issued the receipt.'); return; }
           if (receipt.size > 5 * 1024 * 1024) { setError('The receipt must be 5 MB or smaller.'); return; }
           const form = new FormData();
           form.append('receipt', receipt);
-          perform(() => update('/receipt', form, { headers: { 'Content-Type': 'multipart/form-data' } }));
+          form.append('receiptSource', receiptSource);
+          perform(async () => {
+            await update('/receipt', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+            setReceipt(null);
+            setReceiptSource('');
+          });
         }}>
+          <label className="block text-sm">Bank or payment platform
+            <select className="mt-1 block w-full rounded border p-2 sm:max-w-sm" required disabled={busy} value={receiptSource} onChange={e => setReceiptSource(e.target.value)}>
+              <option value="">Select receipt source</option>
+              {receiptSources.map(source => <option key={source} value={source}>{source}</option>)}
+            </select>
+          </label>
           <label className="block">Upload proof of payment (PDF, PNG or JPEG, up to 5 MB)
             <input className="block" type="file" accept=".pdf,.png,.jpeg,.jpg" required onChange={e => setReceipt(e.target.files[0])} />
           </label>
-          <button className="btn-primary" disabled={busy || !receipt}>Submit receipt</button>
+          <button className="btn-primary" disabled={busy || !receipt || !receiptSource}>Submit receipt</button>
         </form>}
         {awaitingReview && <div className="space-y-3">
           <button type="button" className="btn-primary" disabled={busy || !reviewed || Boolean(contract.availabilityWarning)} onClick={() => perform(async () => {

@@ -5,8 +5,9 @@ import com.aicc.eventmanagement.entities.VendorAssignment;
 import org.springframework.context.ApplicationEvent;
 
 /**
- * Event published when a VendorAssignment is created or updated.
- * Used by EmailNotificationListener to send notifications.
+ * Lets notification handlers respond when a vendor offer or assignment changes.
+ *
+ * <p>The response time helps distinguish a new offer from the vendor's reply to it.
  */
 @Getter
 public class VendorAssignmentEvent extends ApplicationEvent {

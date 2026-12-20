@@ -1,11 +1,12 @@
 import { EVENT_TYPES, MAX_ATTENDEES, tomorrowDateKey } from '../utils/eventPlan';
+import { SEATING } from '../utils/proposalBuilder';
 
 const labelStyle = 'grid gap-1.5 text-sm font-semibold';
 
-export default function EventPlanForm({ plan, dateRequired = false, className, onSearch, children }) {
+export default function EventPlanForm({ plan, dateRequired = false, className, onSearch, onPlanChange, formRef, seatingInputId, children }) {
   const earliestDate = tomorrowDateKey();
 
-  return <form className={className}
+  return <form ref={formRef} className={className}
     onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -18,7 +19,10 @@ export default function EventPlanForm({ plan, dateRequired = false, className, o
       values.set('attendees', String(event.currentTarget.elements.namedItem('attendees').valueAsNumber));
       onSearch(new URLSearchParams([...values].filter(([, value]) => value)));
     }}
-    onChange={event => event.currentTarget.elements.namedItem('endDate').setCustomValidity('')}>
+    onChange={event => {
+      event.currentTarget.elements.namedItem('endDate').setCustomValidity('');
+      onPlanChange?.(Object.fromEntries(new FormData(event.currentTarget)));
+    }}>
     <label className={labelStyle}>
       Event type
       <select name="eventType" defaultValue={plan.eventType} className="w-full font-normal">
@@ -41,9 +45,9 @@ export default function EventPlanForm({ plan, dateRequired = false, className, o
         className="w-full min-w-0 font-normal" />
     </label>
     <label className={labelStyle}>Seating setup
-      <select name="tableSetup" defaultValue={plan.tableSetup||'UNDECIDED'} className="w-full font-normal">
+      <select id={seatingInputId} name="tableSetup" defaultValue={plan.tableSetup||'UNDECIDED'} className="w-full font-normal">
         <option value="UNDECIDED">Help me choose</option>
-        {['THEATRE','CLASSROOM','BANQUET','CABARET','BOARDROOM','U_SHAPE'].map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}
+        {SEATING.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
     </label>
     {children}

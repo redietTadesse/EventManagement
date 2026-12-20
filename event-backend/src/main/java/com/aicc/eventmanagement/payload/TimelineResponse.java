@@ -3,6 +3,9 @@ package com.aicc.eventmanagement.payload;
 import lombok.Builder;
 import lombok.Data;
 
+/**
+ * Milestone flags and venue label summarizing progress from inquiry submission to event confirmation.
+ */
 @Data
 @Builder
 public class TimelineResponse {

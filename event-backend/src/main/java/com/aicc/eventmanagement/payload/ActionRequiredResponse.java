@@ -7,6 +7,9 @@ import com.aicc.eventmanagement.entities.VendorAssignment;
 
 import java.util.List;
 
+/**
+ * Dashboard summary of events, vendor assignments, and proposals that currently need follow-up.
+ */
 @Builder
 public record ActionRequiredResponse(
         List<EventResponse> needsCoordinatorEvents,

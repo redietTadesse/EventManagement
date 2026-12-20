@@ -1,22 +1,33 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
-import ResponsiveTable from '../components/ResponsiveTable';
 import api from '../api/axios';
+import { FaydaVerifiedBadge } from '../components/Badge';
+import ConfirmDialog from '../components/ConfirmDialog';
+import { useToast } from '../context/ToastContext';
 import { normalizeVendor } from '../utils/vendors';
 
+const emptyFilters = { category: '', search: '', minRating: '', active: '', verification: '' };
+
+function VendorIdentitySummary({ vendor }) {
+    const verifiedAt = vendor.faydaSandboxVerifiedAt;
+    const eligibility = !vendor.isActive ? 'Inactive' : vendor.identityRestricted ? 'Restricted' : 'Can be considered';
+    return <dl className="mt-3 grid gap-1 text-sm text-slate-600">
+        <div className="flex flex-wrap justify-between gap-x-2"><dt>Application</dt><dd>{vendor.applicationStatus ? vendor.applicationStatus.toLowerCase().replace(/^./, letter => letter.toUpperCase()) : 'No linked application'}</dd></div>
+        <div className="flex flex-wrap justify-between gap-x-2"><dt>Fayda sandbox</dt><dd>{verifiedAt ? `Completed ${new Date(verifiedAt).toLocaleDateString()}` : 'Unverified'}</dd></div>
+        <div className="flex flex-wrap justify-between gap-x-2"><dt>New assignments</dt><dd>{eligibility}</dd></div>
+    </dl>;
+}
+
 export default function VendorManagement() {
+    const { showToast } = useToast();
     const [vendors, setVendors] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [toast, setToast] = useState('');
     const [recalculating, setRecalculating] = useState(false);
-    const [filters, setFilters] = useState({
-        category: '',
-        search: '',
-        minRating: '',
-        active: ''
-    });
+    const [confirmRecalculate, setConfirmRecalculate] = useState(false);
+    const [filters, setFilters] = useState(emptyFilters);
 
     useEffect(() => {
         fetchVendors();
@@ -26,8 +37,8 @@ export default function VendorManagement() {
         setLoading(true);
         setError('');
         try {
-            const res = await api.get('/vendors');
-            setVendors(res.data.map(normalizeVendor));
+            const { data } = await api.get('/vendors/management');
+            setVendors(data.map(({ vendor, ...management }) => ({ ...normalizeVendor(vendor), ...management })));
         } catch (err) {
             setError('Failed to load vendors');
             console.error(err);
@@ -42,6 +53,8 @@ export default function VendorManagement() {
         if (filters.minRating && (v.rating || 0) < parseFloat(filters.minRating)) return false;
         if (filters.active === 'true' && !v.isActive) return false;
         if (filters.active === 'false' && v.isActive) return false;
+        if (filters.verification === 'verified' && !v.faydaSandboxVerifiedAt) return false;
+        if (filters.verification === 'unverified' && v.faydaSandboxVerifiedAt) return false;
         return true;
     });
 
@@ -52,12 +65,12 @@ export default function VendorManagement() {
             await api.patch(`/vendors/${vendorId}/toggle-active`);
             fetchVendors();
         } catch (err) {
-            alert('Failed to toggle vendor status');
+            showToast(err.response?.data?.message || 'Failed to toggle vendor status', 'error');
         }
     };
 
     const handleRecalculateRatings = async () => {
-        if (!window.confirm('Recalculate ratings for all vendors?')) return;
+        setConfirmRecalculate(false);
         setRecalculating(true);
         setToast('');
         setError('');
@@ -90,7 +103,7 @@ export default function VendorManagement() {
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Maintenance</p>
                         <button
                             type="button"
-                            onClick={handleRecalculateRatings}
+                            onClick={() => setConfirmRecalculate(true)}
                             disabled={recalculating}
                             className="text-sm font-medium text-indigo-700 hover:text-indigo-800 disabled:opacity-50"
                         >
@@ -146,8 +159,18 @@ export default function VendorManagement() {
                     <option value="true">Active</option>
                     <option value="false">Inactive</option>
                 </select>
+                <select
+                    aria-label="Fayda sandbox verification"
+                    value={filters.verification}
+                    onChange={(e) => setFilters({ ...filters, verification: e.target.value })}
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                >
+                    <option value="">Any Fayda sandbox status</option>
+                    <option value="verified">Completed</option>
+                    <option value="unverified">Unverified</option>
+                </select>
                 <button
-                    onClick={() => setFilters({category: '', search: '', minRating: '', active: ''})}
+                    onClick={() => setFilters(emptyFilters)}
                     className="px-3 py-2 text-sm text-slate-500 hover:text-slate-700"
                 >
                     Clear
@@ -183,9 +206,12 @@ export default function VendorManagement() {
                                             <p className="text-xs text-slate-500 capitalize">{vendor.serviceCategory?.replace('_', ' ')}</p>
                                         </div>
                                     </div>
-                                    <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                                        {vendor.isActive ? 'Active' : 'Inactive'}
-                                    </span>
+                                    <div className="flex flex-col items-end gap-1.5">
+                                        <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                            {vendor.isActive ? 'Active' : 'Inactive'}
+                                        </span>
+                                        <FaydaVerifiedBadge verifiedAt={vendor.faydaSandboxVerifiedAt} />
+                                    </div>
                                 </div>
                                 <div className="flex items-center gap-2 mb-3">
                                     <div className="flex text-amber-400 text-xs">
@@ -195,7 +221,8 @@ export default function VendorManagement() {
                                     </div>
                                     <span className="text-xs text-slate-500">{vendor.rating || 'N/A'}</span>
                                 </div>
-                                <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+                                <VendorIdentitySummary vendor={vendor} />
+                                <div className="mt-3 flex items-center justify-between pt-3 border-t border-slate-200">
                                     <Link to={`/admin/vendors/${vendor.id}`} className="text-xs text-indigo-600 hover:text-indigo-700 font-medium">
                                         View Details
                                     </Link>
@@ -218,12 +245,22 @@ export default function VendorManagement() {
                     </div>
                 </>
             )}
+            <ConfirmDialog
+                open={confirmRecalculate}
+                title="Recalculate ratings for all vendors?"
+                confirmLabel="Recalculate ratings"
+                onCancel={() => setConfirmRecalculate(false)}
+                onConfirm={handleRecalculateRatings}
+            >
+                This refreshes every vendor’s rating from recorded assignment outcomes.
+            </ConfirmDialog>
         </Layout>
     );
 }
 // ===== VendorCard Component =====
 
 function VendorCard({ vendor, onToggle }) {
+    const { showToast } = useToast();
     const [toggling, setToggling] = useState(false);
 
     const handleToggle = async () => {
@@ -232,7 +269,7 @@ function VendorCard({ vendor, onToggle }) {
             await api.patch(`/vendors/${vendor.id}/toggle-active`);
             onToggle();
         } catch (err) {
-            alert('Failed to toggle vendor status');
+            showToast(err.response?.data?.message || 'Failed to toggle vendor status', 'error');
         } finally {
             setToggling(false);
         }
@@ -258,9 +295,12 @@ function VendorCard({ vendor, onToggle }) {
                         </div>
                     </div>
                 </div>
-                <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                    {vendor.isActive ? 'Active' : 'Inactive'}
-                </span>
+                <div className="flex flex-col items-end gap-1.5">
+                    <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                        {vendor.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                    <FaydaVerifiedBadge verifiedAt={vendor.faydaSandboxVerifiedAt} />
+                </div>
             </div>
 
             <div className="mt-3 text-sm text-slate-500 grid grid-cols-2 gap-1">
@@ -268,6 +308,7 @@ function VendorCard({ vendor, onToggle }) {
                 <span>✉️ {vendor.email || 'N/A'}</span>
             </div>
 
+            <VendorIdentitySummary vendor={vendor} />
             <div className="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between">
                 <Link to={`/admin/vendors/${vendor.id}`} className="text-sm text-indigo-600 hover:text-indigo-700">
                     View Details →

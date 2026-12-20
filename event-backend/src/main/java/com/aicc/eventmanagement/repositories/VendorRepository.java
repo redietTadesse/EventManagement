@@ -10,6 +10,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Queries vendor profiles by account, category, activity, rating, and name for selection and management.
+ */
 @Repository
 public interface VendorRepository extends JpaRepository<Vendor, Long> {
 
@@ -22,6 +25,8 @@ public interface VendorRepository extends JpaRepository<Vendor, Long> {
     List<Vendor> findByIsActive(boolean isActive);
 
     List<Vendor> findByFlaggedForDeactivation(boolean flaggedForDeactivation);
+
+    long countByIsActive(boolean isActive);
 
     @Query("SELECT v FROM Vendor v WHERE v.serviceCategory = :category AND v.isActive = true")
     List<Vendor> findActiveByCategory(@Param("category") String category);

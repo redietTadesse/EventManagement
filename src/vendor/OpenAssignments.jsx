@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { useApp } from '../context/AppContext';
+import FaydaVerification, { useFaydaStatus } from './FaydaVerification';
 
 export default function OpenAssignments() {
   const { fetchOpenAssignments, claimAssignment } = useApp();
   const navigate = useNavigate();
+  const faydaStatus = useFaydaStatus();
+  const restricted = faydaStatus.data.required && !faydaStatus.data.verifiedAt;
   const [open, setOpen] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,7 +38,9 @@ export default function OpenAssignments() {
       navigate(`/vendor/assignments/${claimed.id}`);
     } catch (err) {
       const raw = err.response?.data;
-      setError((raw && (raw.message || raw.code)) || 'Could not claim assignment');
+      setError(err.response?.status === 409
+        ? 'This assignment has already been taken. The available work has been refreshed below.'
+        : (raw?.message || 'Could not claim assignment. Please try again.'));
       setClaiming(null);
       // Refresh in case it was claimed by another vendor
       load(true);
@@ -62,7 +67,7 @@ export default function OpenAssignments() {
 
         {error && <div role="alert" className="bg-red-100 text-red-700 p-3 rounded-lg">{error} <button onClick={() => load()} className="underline">Retry</button></div>}
 
-        {error && open.length === 0 ? null : open.length === 0 ? (
+        {restricted ? <FaydaVerification status={faydaStatus}/> : error && open.length === 0 ? null : open.length === 0 ? (
           <div className="bg-white rounded-xl shadow p-8 text-center text-gray-500">
             No open assignments in your category right now.
           </div>

@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.LocalDateTime;
 
+/**
+ * A user-facing notification with a destination and optional reference used to build its in-app link.
+ */
 @Entity
 @Table(name = "notifications")
 @Getter
@@ -13,13 +16,16 @@ public class AppNotification {
     public enum Destination {
         CLIENT_INQUIRY("/client/inquiries/"), COORDINATOR_INQUIRY("/coordinator/inquiries/"),
         VENDOR_ASSIGNMENT("/vendor/assignments/"), CLIENT_EVENT("/client/events/"),
-        COORDINATOR_EVENT("/coordinator/events/");
+        COORDINATOR_EVENT("/coordinator/events/"), ADMIN_OVERVIEW("/admin/dashboard"),
+        ADMIN_VENDOR_APPLICATIONS("/admin/vendor-applications");
 
         private final String prefix;
 
         Destination(String prefix) { this.prefix = prefix; }
 
-        public String path(Long id) { return prefix + id; }
+        public String path(Long id) {
+            return this == ADMIN_OVERVIEW || this == ADMIN_VENDOR_APPLICATIONS ? prefix : prefix + id;
+        }
     }
 
     @Id

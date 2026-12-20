@@ -2,13 +2,17 @@ package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.Event;
 import com.aicc.eventmanagement.entities.Inquiry;
+import com.aicc.eventmanagement.entities.Vendor;
 import com.aicc.eventmanagement.enums.EventStatus;
 import com.aicc.eventmanagement.enums.Role;
 import com.aicc.eventmanagement.payload.ConvertToEventRequest;
 import com.aicc.eventmanagement.payload.CreateInquiryRequest;
+import com.aicc.eventmanagement.payload.SendProposalRequest;
+import com.aicc.eventmanagement.payload.UpdateProposalRequest;
 import com.aicc.eventmanagement.repositories.EventRepository;
 import com.aicc.eventmanagement.repositories.InquiryRepository;
 import com.aicc.eventmanagement.repositories.UserRepository;
+import com.aicc.eventmanagement.repositories.VendorRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,7 +24,9 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
@@ -44,8 +51,8 @@ class InquiryServiceTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
-    @Mock
-    private WorkflowEngine workflowEngine;   // NEW: mock the engine
+    @org.mockito.Spy
+    private WorkflowEngine workflowEngine = new WorkflowEngine();
 
         @Mock
         private EmailService emailService;
@@ -62,6 +69,9 @@ class InquiryServiceTest {
     @Mock
     private VendorRatingService ratingService;
 
+    @Mock private VendorRepository vendorRepository;
+    @Mock private VendorEligibilityService vendorEligibilityService;
+
     @Mock
     private ChecklistService checklistService;
 
@@ -73,6 +83,7 @@ class InquiryServiceTest {
 
     @BeforeEach
     void setUp() {
+        workflowEngine.init();
         validRequest = new CreateInquiryRequest();
         validRequest.setClientId(1L);
         validRequest.setClientName("John Doe");
@@ -80,6 +91,34 @@ class InquiryServiceTest {
         validRequest.setEventDate(LocalDate.now().plusDays(30));
         validRequest.setExpectedAttendees(200);
         validRequest.setRequirements("Projector, catering");
+    }
+
+    @Test
+    void sendAndRevisionRejectVendorsThatConflictOnTheLastDay() {
+        LocalDate start = validRequest.getEventDate();
+        LocalDate end = start.plusDays(2);
+        var inquiry = Inquiry.builder().id(8L).eventType("conference").eventDate(start).endDate(end)
+                .expectedAttendees(100).tableSetup("CLASSROOM").status(EventStatus.INQUIRY_SUBMITTED).build();
+        var vendor = Vendor.builder().id(11L).companyName("Forum Sound").serviceCategory("av").build();
+        when(inquiryRepository.findById(8L)).thenReturn(Optional.of(inquiry));
+        when(inquiryRepository.findForCoordinatorUpdate(8L)).thenReturn(Optional.of(inquiry));
+        when(vendorRepository.findById(11L)).thenReturn(Optional.of(vendor));
+        when(vendorEligibilityService.evaluate(vendor, "av", start, end, null, "conference", Set.of()))
+                .thenReturn(new VendorEligibilityService.EligibilityResult(false, "VENDOR_UNAVAILABLE",
+                        "Vendor has a booked date during the event"));
+        var shortlist = Map.of("av", List.of(11L));
+        var send = SendProposalRequest.builder().venueId(2L).categories(List.of("av")).vendorShortlist(shortlist).build();
+        var revise = UpdateProposalRequest.builder().venueId(2L).categories(List.of("av")).vendorShortlist(shortlist).build();
+
+        assertThatThrownBy(() -> inquiryService.sendProposal(8L, send, Role.COORDINATOR))
+                .hasMessageContaining("Forum Sound").hasMessageContaining("booked date");
+        inquiry.setStatus(EventStatus.PROPOSAL_SENT);
+        assertThatThrownBy(() -> inquiryService.updateProposal(8L, revise, Role.COORDINATOR))
+                .hasMessageContaining("Forum Sound");
+
+        verify(venueService).requireAvailableForProposal(2L, start, end, 100, "conference", "CLASSROOM", null);
+        verify(venueService).requireAvailableForProposal(2L, start, end, 100, "conference", "CLASSROOM", 8L);
+        verify(inquiryRepository, never()).save(any());
     }
 
     @Test

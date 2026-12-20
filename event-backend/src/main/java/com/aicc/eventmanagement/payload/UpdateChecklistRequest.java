@@ -10,6 +10,9 @@ import java.time.LocalDate;
 import java.util.List;
 import com.aicc.eventmanagement.enums.Role;
 
+/**
+ * Partial checklist-item update; clearDueDate distinguishes explicitly removing a date from leaving it unchanged.
+ */
 @Data
 @Builder
 @NoArgsConstructor

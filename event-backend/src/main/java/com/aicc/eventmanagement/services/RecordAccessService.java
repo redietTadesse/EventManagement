@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
+/** Checks whether users may view records or make changes to coordinator-owned work. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -37,18 +38,21 @@ public class RecordAccessService {
 
     // Keep the inquiry lock until the caller's write commits so a handover
     // cannot change ownership between this check and the protected update.
+    /** Checks coordinator ownership while retaining the inquiry lock through the caller's write. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireInquiryWriteOwnership(Long id, String username) {
         User user = requireUser(username);
         if (user.getRole() == Role.COORDINATOR) requireLead(id, user);
     }
 
+    /** Checks coordinator ownership of the event's inquiry within the caller's transaction. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireEventWriteOwnership(Long id, String username) {
         User user = requireUser(username);
         if (user.getRole() == Role.COORDINATOR) requireEventLead(id, user);
     }
 
+    /** Applies lead-coordinator ownership rules to assignment updates. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireAssignmentWriteOwnership(Long id, String username) {
         User user = requireUser(username);
@@ -58,6 +62,7 @@ public class RecordAccessService {
         requireEventLead(assignment.getEvent().getId(), user);
     }
 
+    /** Applies lead-coordinator ownership rules to checklist updates. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireChecklistWriteOwnership(Long id, String username) {
         User user = requireUser(username);
@@ -67,6 +72,7 @@ public class RecordAccessService {
         requireEventLead(checklist.getEvent().getId(), user);
     }
 
+    /** Applies lead-coordinator ownership rules to issue updates. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireIssueWriteOwnership(Long id, String username) {
         User user = requireUser(username);
@@ -91,6 +97,7 @@ public class RecordAccessService {
         }
     }
 
+    /** Allows staff access or access by the inquiry's own client. */
     public void requireInquiryAccess(Long inquiryId, String username) {
         User user = requireUser(username);
         if (isStaff(user.getRole())) return;
@@ -121,6 +128,7 @@ public class RecordAccessService {
         if (target.getRole() != Role.CLIENT) deny();
     }
 
+    /** Allows staff, the event's client, or a vendor assigned to the event. */
     public void requireEventAccess(Long eventId, String username) {
         User user = requireUser(username);
         if (isStaff(user.getRole())) return;

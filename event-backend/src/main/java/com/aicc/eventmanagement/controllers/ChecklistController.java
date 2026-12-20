@@ -27,6 +27,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Manages event checklists. Coordinators and admins change tasks, vendors can complete permitted tasks, and
+ * clients and vendors can only read checklists for events they can access.
+ */
 @RestController
 @RequestMapping("/api/v1/checklists")
 @RequiredArgsConstructor
@@ -71,6 +75,7 @@ public class ChecklistController {
         return ResponseEntity.ok(responses);
     }
 
+    /** Adds only missing template tasks, preserving any checklist items and progress already recorded. */
     @Transactional
     @PostMapping("/event/{eventId}/generate")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")

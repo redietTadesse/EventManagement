@@ -21,6 +21,12 @@ export const authApi = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+// Session expiry is handled inside the app so the current URL can be restored after sign-in.
+let unauthorizedHandler = null;
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 // Bearer token on every request that has one.
 api.interceptors.request.use(
   (config) => {
@@ -37,10 +43,9 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
+      const hadSession = Boolean(localStorage.getItem('token') || error.config?.headers?.Authorization);
       localStorage.removeItem('token');
-      if (window.location.pathname !== '/') {
-        window.location.href = '/';
-      }
+      if (hadSession && typeof unauthorizedHandler === 'function') unauthorizedHandler();
     }
     return Promise.reject(error);
   }

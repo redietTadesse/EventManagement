@@ -5,8 +5,12 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
+/**
+ * A prospective vendor's application, kept for review until approval creates a vendor profile.
+ */
 @Entity
 @Table(name = "vendor_applications")
 @Getter
@@ -42,6 +46,9 @@ public class VendorApplication {
 
     @Column(name = "established_year")
     private Integer establishedYear;
+
+    @Column(name = "fayda_sandbox_verified_at")
+    private Instant faydaSandboxVerifiedAt;
 
     @Column(nullable = false, length = 60)
     private String username;

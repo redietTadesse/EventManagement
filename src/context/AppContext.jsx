@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, useCallback } from 'react';
-import api, { authApi } from '../api/axios';
+import api, { authApi, setUnauthorizedHandler } from '../api/axios';
 import { useToast } from './ToastContext';
 import { normalizeVendor } from '../utils/vendors';
 
@@ -42,6 +42,13 @@ export const AppProvider = ({ children }) => {
   }));
   const { showToast } = useToast();
 
+  // An expired or rejected session returns the user to their portal sign-in.
+  // ProtectedRoute keeps the current URL as returnTo when the user is signed out.
+  useEffect(() => {
+    setUnauthorizedHandler(() => dispatch({ type: 'LOGOUT' }));
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   // Restore session from stored token on mount
   useEffect(() => {
     const token = localStorage.getItem('token');
@@ -55,14 +62,13 @@ export const AppProvider = ({ children }) => {
 
   // ===== AUTH =====
 
-  const login = async (username, password) => {
+  const login = async (username, password, expectedRole = null) => {
     dispatch({ type: 'SET_LOADING', payload: true });
     dispatch({ type: 'CLEAR_ERROR' });
     try {
       const res = await authApi.post('/auth/login', { username, password });
 
-      // Backend returns JwtResponse { accessToken, tokenType, role }
-      const { accessToken, role } = res.data || {};
+      const { accessToken, role, user: profile } = res.data || {};
       const tokenValue = typeof accessToken === 'string' ? accessToken.trim() : '';
 
       if (!tokenValue || ['undefined', 'null'].includes(tokenValue)) {
@@ -71,12 +77,25 @@ export const AppProvider = ({ children }) => {
 
       localStorage.setItem('token', tokenValue);
 
-      const me = await api.get('/users/me');
-      const user = { ...me.data, role: role || me.data?.role };
+      const currentProfile = profile ?? (await api.get('/users/me')).data;
+      const user = { ...currentProfile, role: role || currentProfile?.role };
+      const resolvedRole = String(user.role || '').toUpperCase();
+
+      if (expectedRole && resolvedRole !== String(expectedRole).toUpperCase()) {
+        localStorage.removeItem('token');
+        const mismatch = new Error('This account belongs to a different portal.');
+        mismatch.code = 'ROLE_MISMATCH';
+        mismatch.role = resolvedRole;
+        throw mismatch;
+      }
 
       dispatch({ type: 'LOGIN', payload: user });
       return user;
     } catch (err) {
+      if (err.code === 'ROLE_MISMATCH') {
+        dispatch({ type: 'CLEAR_ERROR' });
+        throw err;
+      }
       const raw = err.response?.data;
       const msg =
         raw && typeof raw === 'object'
@@ -107,23 +126,12 @@ export const AppProvider = ({ children }) => {
 
   // ===== USERS / VENDORS =====
 
-  const fetchUsers = useCallback(async () => {
-    const res = await api.get('/users');
-    dispatch({ type: 'SET_USERS', payload: res.data });
-    return res.data;
-  }, []);
-
   const fetchVendors = useCallback(async () => {
     const res = await api.get('/vendors');
     const vendors = res.data.map(normalizeVendor);
     dispatch({ type: 'SET_VENDORS', payload: vendors });
     return vendors;
   }, []);
-
-  const toggleUserStatus = useCallback(async (userId) => {
-    await api.patch(`/users/${userId}/toggle-active`);
-    await fetchUsers();
-  }, [fetchUsers]);
 
   const createVendor = useCallback(async (vendorData) => {
     const res = await api.post('/vendors', vendorData);
@@ -415,12 +423,13 @@ export const AppProvider = ({ children }) => {
       return res.data;
     } catch (err) {
       console.error('Failed to load exceptions:', err);
-      const [needsCoordinatorEvents, openAssignments, pendingProposals] = await Promise.all([
-        api.get('/events/status/NEEDS_COORDINATOR').then(res => res.data).catch(() => []),
-        api.get('/assignments/open').then(res => res.data).catch(() => []),
-        api.get('/inquiries/status/PROPOSAL_SENT').then(res => res.data).catch(() => []),
+      const [needsCoordinatorEvents, openAssignments, pendingProposalsRaw] = await Promise.all([
+        api.get('/events/status/NEEDS_COORDINATOR').then(res => res.data),
+        api.get('/assignments/open').then(res => res.data),
+        api.get('/inquiries/status/PROPOSAL_SENT').then(res => res.data),
       ]);
 
+      const pendingProposals = Array.isArray(pendingProposalsRaw) ? pendingProposalsRaw : [];
       const threeDaysAgo = new Date();
       threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
       const staleProposals = pendingProposals.filter(inq => {
@@ -429,8 +438,8 @@ export const AppProvider = ({ children }) => {
       });
 
       return {
-        needsCoordinatorEvents,
-        openAssignments,
+        needsCoordinatorEvents: Array.isArray(needsCoordinatorEvents) ? needsCoordinatorEvents : [],
+        openAssignments: Array.isArray(openAssignments) ? openAssignments : [],
         staleProposals,
       };
     }
@@ -494,7 +503,7 @@ export const AppProvider = ({ children }) => {
     state,
     dispatch,
     login, registerClient, logout,
-    fetchUsers, fetchVendors, toggleUserStatus, createVendor, toggleVendorStatus, fetchMyVendorProfile,
+    fetchVendors, createVendor, toggleVendorStatus, fetchMyVendorProfile,
     fetchInquiries, fetchMyInquiries, fetchInquiryById, downloadInquiryQuote, createInquiry, updateInquiry,
     sendProposal, updateProposal, acceptProposal, rejectProposal, previewConversion,
     fetchAssignmentsForEvent, respondToAssignment, claimAssignment, forceAssign, manuallyAssignForEvent, fetchOpenAssignments,

@@ -52,7 +52,7 @@ class VendorServiceAssignmentSafetyTest {
     @Mock private EventRepository eventRepository;
     @Mock private UserRepository userRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
-    @Mock private WorkflowEngine workflowEngine;
+    @org.mockito.Spy private WorkflowEngine workflowEngine = new WorkflowEngine();
     @Mock private VendorRankingService rankingService;
     @Mock private VendorEligibilityService eligibilityService;
     @Mock private VendorRatingService ratingService;
@@ -65,9 +65,11 @@ class VendorServiceAssignmentSafetyTest {
 
     @BeforeEach
     void allowEligibleVendorByDefault() {
+        workflowEngine.init();
         when(eligibilityService.evaluate(
                 any(),
                 anyString(),
+                any(),
                 any(),
                 any(),
                 anyString(),
@@ -158,6 +160,7 @@ class VendorServiceAssignmentSafetyTest {
                 vendor,
                 "av",
                 event.getInquiry().getEventDate(),
+                event.getInquiry().getEndDate(),
                 1L,
                 "conference",
                 java.util.Set.of()
@@ -190,6 +193,7 @@ class VendorServiceAssignmentSafetyTest {
                 vendor,
                 "av",
                 event.getInquiry().getEventDate(),
+                event.getInquiry().getEndDate(),
                 1L,
                 "conference",
                 java.util.Set.of()
@@ -315,7 +319,8 @@ class VendorServiceAssignmentSafetyTest {
                 1L,
                 "conference",
                 "av",
-                event.getInquiry().getEventDate()
+                event.getInquiry().getEventDate(),
+                event.getInquiry().getEndDate()
         )).thenReturn(Optional.of(
                 new VendorRankingService.Selection(
                         replacement,
@@ -374,7 +379,7 @@ class VendorServiceAssignmentSafetyTest {
         VendorAssignment failed = VendorAssignment.builder()
                 .id(10L).event(event).vendor(oldVendor).vendorName(oldVendor.getCompanyName())
                 .serviceCategory("av").status(VendorAssignmentStatus.DECLINED).build();
-        when(rankingService.selectForEvent(1L, "conference", "av", event.getInquiry().getEventDate()))
+        when(rankingService.selectForEvent(1L, "conference", "av", event.getInquiry().getEventDate(), event.getInquiry().getEndDate()))
                 .thenReturn(Optional.empty());
 
         vendorService.advanceAfterFailedAttempt(failed, Role.VENDOR);

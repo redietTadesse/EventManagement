@@ -97,10 +97,17 @@ class EventLifecycleApiIntegrationTest {
     @Autowired private org.springframework.transaction.PlatformTransactionManager assistanceTransactions;
 
     @Autowired private com.aicc.eventmanagement.services.BookingFollowupService followups;
+    @Autowired private com.aicc.eventmanagement.services.AvailabilityWatchService availabilityWatches;
+    @Autowired private com.aicc.eventmanagement.repositories.AvailabilityWatchRepository watchRecords;
+    @Autowired private com.aicc.eventmanagement.repositories.PasswordRecoveryRepository recoveryRecords;
+    @Autowired private com.aicc.eventmanagement.services.NotificationService notifications;
     @Autowired private com.aicc.eventmanagement.repositories.BookingFollowupRepository followupStates;
     @Autowired private com.aicc.eventmanagement.services.VendorService vendorService;
     @org.springframework.boot.test.mock.mockito.SpyBean
     private com.aicc.eventmanagement.services.EmailService workflowEmail;
+
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private com.aicc.eventmanagement.services.FaydaSandboxService faydaSandbox;
     @Autowired private JwtUtils jwt;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private UserRepository users;
@@ -122,7 +129,9 @@ class EventLifecycleApiIntegrationTest {
     @BeforeEach
     void referenceData() throws Exception {
         try (var connection = jdbc.getDataSource().getConnection()) {
-            assertThat(connection.getMetaData().getURL()).startsWith("jdbc:h2:mem:lifecycle-http");
+            String url = connection.getMetaData().getURL();
+            assertThat(url.startsWith("jdbc:h2:mem:lifecycle-http")
+                    || url.matches("jdbc:mysql://(?:localhost|127\\.0\\.0\\.1):3306/aicc_validation_[a-f0-9]{8}")).isTrue();
         }
         // Prior scenarios stay available for audit assertions but cannot alter this ranking.
         jdbc.update("UPDATE vendors SET is_active = false");
@@ -173,7 +182,7 @@ class EventLifecycleApiIntegrationTest {
         assertThat(bookings.findByVenueId(venue.getId())).allSatisfy(row->assertThat(row.getStatus()).isEqualTo(VenueBooking.BookingStatus.CANCELLED));
         JsonNode history=call(GET,"/inquiries/"+inquiry+"/proposal-history",client,null,200);
         assertThat(history.size()).isEqualTo(1);assertThat(history.get(0).has("agreementArchive")).isFalse();
-        call(PATCH,"/inquiries/"+inquiry+"/accept",client,Map.of("proposalVersion",1),400);
+        call(PATCH,"/inquiries/"+inquiry+"/accept",client,Map.of("proposalVersion",1),409);
         call(PATCH,"/inquiries/"+inquiry+"/accept",client,Map.of("proposalVersion",2),200);
         call(POST,agreementPath(inquiry)+"/signature",client,Map.of("name","Client","revision",originalRevision,"consent",true),400);
         JsonNode event=convert(inquiry,200);
@@ -212,6 +221,59 @@ class EventLifecycleApiIntegrationTest {
         http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("username", inactive.getUsername(), "password", "Admin@123"))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void vendorApplicationActivationAndPerformanceWorkThroughAuthorizedRoutes() throws Exception {
+        User admin = user("vendor-admin", Role.ADMIN);
+        String password = "Fixture-only-password";
+        var application = Map.of("companyName", "Applicant " + run, "contactPerson", "Applicant",
+                "email", "applicant-" + run + "@example.test", "phone", "0911000000",
+                "serviceCategory", "av", "description", "Audio and video services", "password", password);
+        var submitted = http.perform(MockMvcRequestBuilders.post("/api/v1/vendors/apply")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(application)))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode result = json.readTree(submitted.getResponse().getContentAsByteArray());
+        assertThat(result.has("passwordHash")).isFalse();
+        long id = result.path("id").asLong();
+        User account = users.findByUsername(result.path("username").asText()).orElseThrow();
+        assertThat(account.isActive()).isFalse();
+        assertThat(vendors.findById(id).orElseThrow().isActive()).isFalse();
+        call(PATCH, "/vendors/" + id + "/toggle-active", coordinator, null, 403);
+        call(PATCH, "/vendors/" + id + "/toggle-active", client, null, 403);
+        JsonNode activated = call(PATCH, "/vendors/" + id + "/toggle-active", admin, null, 200);
+        assertThat(activated.path("active").asBoolean()).isTrue();
+        assertThat(users.findById(account.getId()).orElseThrow().isActive()).isTrue();
+        http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", account.getUsername(), "password", password))))
+                .andExpect(status().isOk());
+        assertThat(call(GET, "/vendors/" + id + "/performance", coordinator, null, 200)
+                .path("completedAssignments").asLong()).isZero();
+        call(GET, "/vendors/" + id + "/performance", client, null, 403);
+        call(PATCH, "/vendors/" + id + "/toggle-active", admin, null, 200);
+        assertThat(users.findById(account.getId()).orElseThrow().isActive()).isFalse();
+        var creation = Map.of("username", "created-" + run, "email", "created-" + run + "@example.test",
+                "password", password, "companyName", "Created " + run, "serviceCategory", "security");
+        call(POST, "/vendors", coordinator, creation, 403);
+        assertThat(call(POST, "/vendors", admin, creation, 201).path("serviceCategory").asText()).isEqualTo("security");
+    }
+
+    @Test
+    void cancelledVenueRowsCanBeReusedForANewBooking() throws Exception {
+        long first = acceptedInquiry();
+        long firstEvent = convert(first, 200).path("id").asLong();
+        var originalIds = bookings.findByEventId(firstEvent).stream().map(VenueBooking::getId).toList();
+        assertThat(originalIds).hasSize(4);
+        call(PATCH, "/events/" + firstEvent + "/status?status=CANCELLED", coordinator, null, 200);
+        assertThat(bookings.findByEventId(firstEvent)).allSatisfy(row ->
+                assertThat(row.getStatus()).isEqualTo(VenueBooking.BookingStatus.CANCELLED));
+        long second = acceptedInquiry();
+        long secondEvent = convert(second, 200).path("id").asLong();
+        assertThat(bookings.findByEventId(secondEvent)).hasSize(4).allSatisfy(row -> {
+            assertThat(row.getStatus()).isEqualTo(VenueBooking.BookingStatus.CONFIRMED);
+            assertThat(originalIds).contains(row.getId());
+        });
+        assertThat(bookings.findByVenueId(venue.getId())).hasSize(4);
     }
 
     @Test
@@ -315,7 +377,7 @@ class EventLifecycleApiIntegrationTest {
         assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")))
                 .anyMatch(item -> item.path("title").asText().equals("Booking follow-up: Coordinator signature"));
         agreement = agreements.findById(inquiry).orElseThrow();
-        agreement.setCoordinatorSignedAt(now);
+        agreement.setCoordinatorSignedAt(now.plus(java.time.Duration.ofHours(196)));
         agreements.saveAndFlush(agreement);
         followups.process(inquiry, now.plus(java.time.Duration.ofHours(197)));
         assertThat(followupStates.findById(inquiry).orElseThrow().getStage()).isEqualTo("Payment receipt");
@@ -473,6 +535,8 @@ class EventLifecycleApiIntegrationTest {
         assertThat(impact.path("venueAvailable").asBoolean()).isTrue();
         assertThat(impact.path("needsReconfirmation").size()).isEqualTo(2);
         JsonNode changed = call(PUT, "/events/" + event + "/date?newDate=" + newDate, coordinator, null, 200);
+        assertNotice(client, "Your event dates changed", "/client/events/" + event);
+        assertNotice(coordinator, "Event dates changed", "/coordinator/events/" + event);
         assertThat(changed.path("eventDate").asText()).isEqualTo(newDate.toString());
         assertThat(changed.path("endDate").asText()).isEqualTo(newDate.plusDays(1).toString());
         assertThat(changed.path("status").asText()).isEqualTo("AWAITING_VENDORS");
@@ -493,6 +557,7 @@ class EventLifecycleApiIntegrationTest {
         call(PATCH, "/events/" + event + "/status?status=COMPLETED", coordinator, null, 200);
         assertThat(currentOffer(event, "av").path("status").asText()).isEqualTo("COMPLETED");
         assertThat(currentOffer(event, "security").path("status").asText()).isEqualTo("COMPLETED");
+        assertNotice(nextAv.user(), "Your event assignment is complete", "/vendor/assignments/" + replacement.path("id").asLong());
         long reviewedAssignment = currentOffer(event, "av").path("id").asLong();
         String ratePath = "/assignments/" + reviewedAssignment + "/rate";
         call(POST, ratePath, user("unrelated-reviewer", Role.CLIENT), Map.of("rating", 5), 403);
@@ -535,6 +600,9 @@ class EventLifecycleApiIntegrationTest {
                 call(PATCH, "/assignments/" + offer.path("id").asLong() + "/respond", ranked.get(index).user(),
                         Map.of("response", "ACCEPTED"), 400);
                 assertThat(vendorService.expireStaleOffers()).isEqualTo(1);
+                assertNotice(ranked.get(index).user(), "Your vendor offer expired",
+                        "/vendor/assignments/" + offer.path("id").asLong());
+                assertNotice(coordinator, "A vendor offer expired", "/coordinator/events/" + event);
             } else {
                 respond(offer, ranked.get(index).user(), "DECLINED");
             }
@@ -588,6 +656,8 @@ class EventLifecycleApiIntegrationTest {
         assertThat(cancelledTimeline.path("eventConfirmed").asBoolean()).isFalse();
         assertThat(currentOffer(event, "av").path("status").asText()).isEqualTo("CANCELLED");
         assertThat(currentOffer(event, "security").path("status").asText()).isEqualTo("CANCELLED");
+        assertNotice(lateVendor.user(), "Your event assignment was cancelled",
+                "/vendor/assignments/" + currentOffer(event, "security").path("id").asLong());
         assertThat(task(offers(event), declined.path("id").asLong()).path("status").asText()).isEqualTo("DECLINED");
         assertThat(bookings.findByEventId(event)).isNotEmpty()
                 .allSatisfy(booking -> assertThat(booking.getStatus()).isEqualTo(VenueBooking.BookingStatus.CANCELLED));
@@ -612,7 +682,7 @@ class EventLifecycleApiIntegrationTest {
                 Map.of("receiptUploadedAt", firstReceipt), 200).path("id").asLong();
         long eventCount = events.count(), taskCount = tasks.count(), offerCount = assignments.count();
         JsonNode failure = call(POST, agreementPath(second) + "/receipt/verify", coordinator,
-                Map.of("receiptUploadedAt", secondReceipt), 400);
+                Map.of("receiptUploadedAt", secondReceipt), 409);
         assertThat(failure.path("code").asText()).isEqualTo("VENUE_CONFLICT");
         assertThat(events.findByInquiryId(second)).isEmpty();
         assertThat(events.count()).isEqualTo(eventCount);
@@ -672,8 +742,8 @@ class EventLifecycleApiIntegrationTest {
             MvcResult firstResult = attempts.get(0).get(20, TimeUnit.SECONDS);
             MvcResult secondResult = attempts.get(1).get(20, TimeUnit.SECONDS);
             assertThat(List.of(firstResult.getResponse().getStatus(), secondResult.getResponse().getStatus()))
-                    .containsExactlyInAnyOrder(200, 400);
-            MvcResult failed = firstResult.getResponse().getStatus() == 400 ? firstResult : secondResult;
+                    .containsExactlyInAnyOrder(200, 409);
+            MvcResult failed = firstResult.getResponse().getStatus() == 409 ? firstResult : secondResult;
             assertThat(json.readTree(failed.getResponse().getContentAsByteArray()).path("code").asText()).isEqualTo("VENUE_CONFLICT");
             assertThat(events.count()).isEqualTo(eventCount + 1);
             assertThat(tasks.count()).isEqualTo(taskCount + 5);
@@ -704,6 +774,94 @@ class EventLifecycleApiIntegrationTest {
         call(POST, "/inquiries/" + inquiry + "/convert", coordinator, Map.of("name", "Rejected event"), 400);
         assertThat(events.findByInquiryId(inquiry)).isEmpty();
         assertThat(call(GET, "/inquiries/" + inquiry, client, null, 200).path("status").asText()).isEqualTo("PROPOSAL_REJECTED");
+    }
+
+    @Test
+    void vendorOfferListsAndDetailIncludeTheHandlerAfterTheServiceTransactionCloses() throws Exception {
+        VendorActor supplier = vendor("Portal AV", "av", 4.0, date.plusYears(1));
+        long event = convert(acceptedInquiry(), 200).path("id").asLong();
+        JsonNode offer = currentOffer(event, "av");
+        long vendorId = offer.path("vendorId").asLong();
+        for (String path : List.of("/assignments/me", "/vendors/" + vendorId + "/assignments",
+                "/vendors/" + vendorId + "/pending")) {
+            assertThat(nodes(call(GET, path, supplier.user(), null, 200))).anySatisfy(item -> {
+                assertThat(item.path("id").asLong()).isEqualTo(offer.path("id").asLong());
+                assertThat(item.path("coordinator").path("name").asText()).isEqualTo(coordinator.getFullName());
+            });
+        }
+        JsonNode detail = call(GET, "/assignments/me/" + offer.path("id").asLong(), supplier.user(), null, 200);
+        assertThat(detail.path("coordinator").path("id").asLong()).isEqualTo(coordinator.getId());
+        assertThat(detail.path("eventVenue").asText()).isEqualTo(venue.getName());
+        assertThat(detail.path("eventClientName").asText()).isEqualTo(client.getFullName());
+        assertThat(detail.path("expectedAttendees").asInt()).isEqualTo(150);
+        assertThat(detail.path("eventStatus").asText()).isEqualTo(events.findById(event).orElseThrow().getStatus().name());
+    }
+
+    @Test
+    void initialProposalChoiceStillReceivesThreeAutomaticBackupsAfterDecline() throws Exception {
+        assertProposalChoiceBackups(false);
+    }
+
+    @Test
+    void previouslyRecordedProposalChoicesStillReceiveAutomaticBackups() throws Exception {
+        assertProposalChoiceBackups(true);
+    }
+
+    private void assertProposalChoiceBackups(boolean legacy) throws Exception {
+        var candidates = new java.util.ArrayList<VendorActor>();
+        for (int index = 0; index < 4; index++) {
+            candidates.add(vendor("Proposal backup " + index, "av", 4.0, date.plusYears(1)));
+        }
+        VendorActor preferred = vendor("Proposal choice", "av", 4.0, date.plusYears(1));
+        candidates.add(preferred);
+        long inquiry = submittedInquiry();
+        var chosen = new java.util.HashMap<>(proposal());
+        chosen.put("categories", List.of("av"));
+        chosen.put("vendorShortlist", Map.of("av", List.of(preferred.vendor().getId())));
+        call(POST, "/inquiries/" + inquiry + "/proposal", coordinator, chosen, 200);
+        call(PATCH, "/inquiries/" + inquiry + "/accept", client, Map.of(), 200);
+        long event = convert(inquiry, 200).path("id").asLong();
+        JsonNode initial = currentOffer(event, "av");
+        assertThat(initial.path("vendorId").asLong()).isEqualTo(preferred.vendor().getId());
+        assertThat(initial.path("selectionReason").asText()).isEqualTo("PROPOSAL_PREFERRED");
+        if (legacy) jdbc.update("UPDATE vendor_assignments SET selection_reason = 'COORDINATOR_MANUAL' WHERE id = ?",
+                initial.path("id").asLong());
+        respond(initial, preferred.user(), "DECLINED");
+        for (int backup = 0; backup < 3; backup++) {
+            JsonNode next = currentOffer(event, "av");
+            assertThat(next.path("status").asText()).isEqualTo("PENDING");
+            VendorActor actor = candidates.stream().filter(v -> v.vendor().getId().equals(next.path("vendorId").asLong()))
+                    .findFirst().orElseThrow();
+            respond(next, actor.user(), "DECLINED");
+        }
+        assertThat(nodes(offers(event))).hasSize(4);
+        assertThat(events.findById(event).orElseThrow().getStatus()).isEqualTo(EventStatus.NEEDS_COORDINATOR);
+    }
+
+    @Test
+    void intentionallyEmptyProposalDoesNotRestoreRequestedServicesInTheContractOrBooking() throws Exception {
+        assertEmptyContractAndBooking(submittedInquiry());
+    }
+
+    @Test
+    void intentionallyEmptyInquiryDoesNotAddDefaultServicesAtSigningOrBooking() throws Exception {
+        long inquiry = call(POST, "/inquiries", client, Map.of("clientId", client.getId(),
+                "clientName", client.getFullName(), "eventType", "conference", "eventDate", date.toString(),
+                "expectedAttendees", 150, "requestedCategories", List.of()), 201).path("id").asLong();
+        assertEmptyContractAndBooking(inquiry);
+    }
+
+    private void assertEmptyContractAndBooking(long inquiry) throws Exception {
+        var emptyProposal = new java.util.HashMap<>(proposal());
+        emptyProposal.put("categories", List.of());
+        call(POST, "/inquiries/" + inquiry + "/proposal", coordinator, emptyProposal, 200);
+        call(PATCH, "/inquiries/" + inquiry + "/accept", client, Map.of(), 200);
+        JsonNode services = call(GET, agreementPath(inquiry), client, null, 200).path("terms").path("services");
+        assertThat(services.isArray()).isTrue();
+        assertThat(services).isEmpty();
+        long event = convert(inquiry, 200).path("id").asLong();
+        assertThat(nodes(offers(event))).isEmpty();
+        assertThat(events.findById(event).orElseThrow().getRequiredCategories()).isEqualTo("[]");
     }
 
     @Test
@@ -741,6 +899,7 @@ class EventLifecycleApiIntegrationTest {
         User outsider = user("other-issue-vendor", Role.VENDOR);
         call(POST, path, outsider, report, 403);
         JsonNode issue = call(POST, path, supplier.user(), report, 201);
+        assertNotice(coordinator, "Event issue reported", "/coordinator/events/" + event);
         String issuePath = "/issues/" + issue.path("id").asLong();
         assertThat(issue.path("status").asText()).isEqualTo("OPEN");
         assertThat(issue.path("responsible").path("role").asText()).isEqualTo("COORDINATOR");
@@ -760,6 +919,8 @@ class EventLifecycleApiIntegrationTest {
         call(PUT, issuePath, coordinator, edit, 400);
         edit.put("status", "IN_PROGRESS");
         JsonNode assigned = call(PUT, issuePath, coordinator, edit, 200);
+        assertNotice(supplier.user(), "An event issue needs your attention",
+                "/vendor/assignments/" + offer.path("id").asLong());
         assertThat(assigned.path("overdue").asBoolean()).isTrue();
         assertThat(assigned.path("responsible").path("id").asLong()).isEqualTo(supplier.user().getId());
         assertThat(nodes(call(GET, "/issues", coordinator, null, 200)))
@@ -772,6 +933,9 @@ class EventLifecycleApiIntegrationTest {
         call(PUT, issuePath, coordinator, edit, 400);
         edit.put("resolutionNote", "Replacement tested and verified");
         JsonNode resolved = call(PUT, issuePath, coordinator, edit, 200);
+        assertNotice(supplier.user(), "Event issue resolved", "/vendor/assignments/" + offer.path("id").asLong());
+        assertThat(nodes(call(GET, "/notifications", supplier.user(), null, 200).path("items")))
+                .filteredOn(item -> item.path("title").asText().equals("Event issue resolved")).hasSize(1);
         assertThat(resolved.path("resolvedBy").path("id").asLong()).isEqualTo(coordinator.getId());
         assertThat(resolved.path("overdue").asBoolean()).isFalse();
         JsonNode persisted = nodes(call(GET, path, supplier.user(), null, 200)).get(0);
@@ -845,6 +1009,8 @@ class EventLifecycleApiIntegrationTest {
         replacement.setActive(true);
         users.saveAndFlush(replacement);
         JsonNode reassigned = call(PUT, ownerPath, admin, handover, 200);
+        assertNotice(replacement, "Work assigned to you", "/coordinator/inquiries/" + inquiry);
+        assertNotice(client, "Your coordinator changed", "/client/inquiries/" + inquiry);
         call(PUT, ownerPath, admin, handover, 409);
         call(GET, "/inquiries/" + inquiry, coordinator, null, 200);
         call(PUT, "/inquiries/" + inquiry, coordinator, Map.of("requirements", "Unauthorized change"), 409);
@@ -874,6 +1040,9 @@ class EventLifecycleApiIntegrationTest {
         handover.put("expectedVersion", reassigned.path("version").asLong());
         handover.put("reason", "Lead coordinator returned");
         JsonNode finalOwner = call(PUT, ownerPath, admin, handover, 200);
+        assertNotice(coordinator, "Work assigned to you", "/coordinator/events/" + event);
+        assertNotice(replacement, "Work handed to another coordinator", "/coordinator/events/" + event);
+        assertNotice(client, "Your coordinator changed", "/client/events/" + event);
         call(POST, "/checklists/event/" + event + "/generate", replacement, null, 409);
         call(POST, "/checklists/event/" + event + "/generate", coordinator, null, 200);
         assertThat(nodes(finalOwner.path("history"))).hasSize(3);
@@ -986,6 +1155,9 @@ class EventLifecycleApiIntegrationTest {
 
     @Test
     void clientCalendarShowsCapacityBlackoutsAndBookingBuffersWithoutBookingDetails() throws Exception {
+        // This scenario needs exactly one eligible hall; MySQL migrations also seed
+        // larger brochure venues, which correctly keep the aggregate calendar available.
+        jdbc.update("UPDATE venues SET is_active = false WHERE id <> ?", venue.getId());
         venue.setCapacity(900);
         venues.saveAndFlush(venue);
         User admin = user("calendar-admin", Role.ADMIN);
@@ -1024,6 +1196,186 @@ class EventLifecycleApiIntegrationTest {
                 "requestedCategories", List.of("av", "security", "catering")), 201).path("id").asLong();
     }
 
+    @Test
+    void bookingAlternativesRespectSeatingFullWindowsAndExplicitDateFlexibility() throws Exception {
+        jdbc.update("UPDATE venues SET is_active = false WHERE id <> ?", venue.getId());
+        venue.setLayoutCapacities("{\"THEATRE\":300,\"CLASSROOM\":100}"); venues.saveAndFlush(venue);
+        User admin = user("options-admin", Role.ADMIN);
+        call(POST, "/venues/" + venue.getId() + "/unavailable-dates", admin,
+                Map.of("date", date.minusDays(1).toString(), "reason", "Maintenance on setup day"), 201);
+        var request = new java.util.HashMap<String,Object>();
+        request.put("date", date.toString()); request.put("attendees", 200);
+        request.put("eventType", "meeting"); request.put("tableSetup", "CLASSROOM"); request.put("flexibleDays", 3);
+        long bookingCount = bookings.count(), eventCount = events.count();
+        assertThat(call(POST, "/booking-options", client, request, 200).path("options")).isEmpty();
+        request.put("tableSetup", "THEATRE"); request.put("flexibleDays", 0);
+        assertThat(call(POST, "/booking-options", client, request, 200).path("options")).isEmpty();
+        request.put("flexibleDays", 3);
+        JsonNode result = call(POST, "/booking-options", client, request, 200);
+        assertThat(nodes(result.path("options"))).isNotEmpty().allSatisfy(option -> {
+            LocalDate start = LocalDate.parse(option.path("eventDate").asText());
+            assertThat(Math.abs(option.path("daysShift").asInt())).isBetween(1, 3);
+            assertThat(option.path("bookedFrom").asText()).isEqualTo(start.minusDays(1).toString());
+            assertThat(option.path("bookedThrough").asText()).isEqualTo(start.plusDays(1).toString());
+        });
+        request.put("eventType", "exhibition"); request.put("date", date.plusDays(10).toString()); request.put("flexibleDays", 0);
+        JsonNode exhibition = call(POST, "/booking-options", coordinator, request, 200).path("options").get(0);
+        assertThat(java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(exhibition.path("bookedFrom").asText()),
+                LocalDate.parse(exhibition.path("bookedThrough").asText())) + 1).isGreaterThanOrEqualTo(7);
+        assertThat(bookings.count()).isEqualTo(bookingCount); assertThat(events.count()).isEqualTo(eventCount);
+        request.put("flexibleDays", 15); call(POST, "/booking-options", client, request, 400);
+        request.put("flexibleDays", 0); request.put("inquiryId", submittedInquiry());
+        call(POST, "/booking-options", client, request, 403);
+    }
+
+    @Test
+    void waitingListDetectsReleasedDatesNotifiesBothPartiesOnceAndCreatesNoBooking() throws Exception {
+        jdbc.update("UPDATE venues SET is_active = false WHERE id <> ?", venue.getId());
+        long inquiry = proposedInquiry();
+        User admin = user("watch-admin", Role.ADMIN);
+        JsonNode block = call(POST, "/venues/" + venue.getId() + "/unavailable-dates", admin,
+                Map.of("date", date.toString(), "reason", "Unavailable for this request"), 201);
+        String path = "/inquiries/" + inquiry + "/availability-watch";
+        call(POST, path, coordinator, null, 403);
+        call(POST, path, user("other-watcher", Role.CLIENT), null, 404);
+        assertThat(call(POST, path, client, null, 200).path("status").asText()).isEqualTo("WAITING");
+        call(POST, path, client, null, 200);
+        var watch = watchRecords.findByInquiryId(inquiry).orElseThrow();
+        availabilityWatches.process(watch.getId(), java.time.Instant.now());
+        assertThat(call(GET, path, client, null, 200).path("status").asText()).isEqualTo("WAITING");
+        call(org.springframework.http.HttpMethod.DELETE, "/venues/" + venue.getId() + "/unavailable-dates/" + block.path("id").asLong(), admin, null, 204);
+        long bookingCount = bookings.count();
+        var parallelChecks = Executors.newFixedThreadPool(2);
+        CountDownLatch startChecks = new CountDownLatch(1);
+        try {
+            var first = parallelChecks.submit(() -> { startChecks.await(); availabilityWatches.process(watch.getId(), java.time.Instant.now()); return true; });
+            var second = parallelChecks.submit(() -> { startChecks.await(); availabilityWatches.process(watch.getId(), java.time.Instant.now()); return true; });
+            startChecks.countDown(); first.get(15, TimeUnit.SECONDS); second.get(15, TimeUnit.SECONDS);
+        } finally { parallelChecks.shutdownNow(); }
+        availabilityWatches.process(watch.getId(), java.time.Instant.now().plusSeconds(60));
+        assertThat(call(GET, path, client, null, 200).path("status").asText()).isEqualTo("NOTIFIED");
+        assertNotice(client, "A suitable venue became available", "/client/inquiries/" + inquiry);
+        assertNotice(coordinator, "A waiting-list inquiry has a venue option", "/coordinator/inquiries/" + inquiry);
+        assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
+                .filteredOn(item -> item.path("title").asText().equals("A suitable venue became available")).hasSize(1);
+        assertThat(bookings.count()).isEqualTo(bookingCount);
+        assertThat(events.findByInquiryId(inquiry)).isEmpty();
+        assertThat(inquiries.findById(inquiry).orElseThrow().getStatus()).isEqualTo(EventStatus.PROPOSAL_SENT);
+    }
+
+    @Test
+    void waitingListStopsOnOptOutAndRecognizesAnExpiredHold() throws Exception {
+        jdbc.update("UPDATE venues SET is_active = false WHERE id <> ?", venue.getId());
+        User admin = user("watch-hold-admin", Role.ADMIN);
+        long inquiry = submittedInquiry();
+        String path = "/inquiries/" + inquiry + "/availability-watch";
+        call(POST, path, client, null, 400); // No reason to wait while a room fits now.
+        call(POST, "/venues/" + venue.getId() + "/hold", coordinator,
+                Map.of("startDate", date.minusDays(1).toString(), "days", 4), 201);
+        call(POST, path, client, null, 200);
+        long watch = watchRecords.findByInquiryId(inquiry).orElseThrow().getId();
+        call(org.springframework.http.HttpMethod.DELETE, path, client, null, 200);
+        availabilityWatches.process(watch, java.time.Instant.now());
+        assertThat(call(GET, path, client, null, 200).path("status").asText()).isEqualTo("CANCELLED");
+        call(POST, path, client, null, 200);
+        var holds = bookings.findByVenueId(venue.getId());
+        holds.forEach(row -> row.setExpiresAt(java.time.LocalDateTime.now().minusSeconds(1))); bookings.saveAllAndFlush(holds);
+        availabilityWatches.process(watch, java.time.Instant.now());
+        assertThat(call(GET, path, client, null, 200).path("status").asText()).isEqualTo("NOTIFIED");
+    }
+
+    @Test
+    void clientSignupRejectsBlankMalformedAndOversizedEmailAddresses() throws Exception {
+        String username = "signup-" + run;
+        for (String email : List.of(" ", "not-an-email", "a".repeat(90) + "@example.test")) {
+            JsonNode invalid = publicPost("/api/auth/register", Map.of("username", username, "email", email,
+                    "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"), 400);
+            assertThat(invalid.path("details").path("email").asText()).isNotBlank();
+        }
+        assertThat(users.existsByUsername(username)).isFalse();
+        String email = username + "@example.test";
+        http.perform(MockMvcRequestBuilders.post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", username, "email", " " + email + " ",
+                        "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"))))
+                .andExpect(status().isOk());
+        assertThat(users.findByUsername(username).orElseThrow().getEmail()).isEqualTo(email);
+    }
+
+    @Test
+    void passwordResetIsPrivateSingleUseAndEndsExistingSessions() throws Exception {
+        String oldJwt = jwt.generateJwtToken(client.getUsername(), "CLIENT");
+        JsonNode unknown = publicPost("/api/auth/forgot-password", Map.of("email", "missing-" + run + "@example.test"), 202);
+        JsonNode known = publicPost("/api/auth/forgot-password", Map.of("email", client.getEmail()), 202);
+        assertThat(known).isEqualTo(unknown);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Reset your AICC password") && notice.accountSecurity()));
+        var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).atLeastOnce()).sendWorkflowNotification(captured.capture());
+        String link = captured.getAllValues().stream().filter(notice -> notice.recipient().equals(client.getEmail())
+                && notice.title().equals("Reset your AICC password")).findFirst().orElseThrow().path();
+        String token = link.substring(link.indexOf("#token=") + 7);
+        assertThat(recoveryRecords.findById(client.getId()).orElseThrow().getTokenHash()).isNotEqualTo(token).hasSize(64);
+        String newPassword = "New demo password 2027!";
+        publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 200);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Your AICC password changed") && notice.accountSecurity()));
+        publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 400);
+        assertThat(recoveryRecords.findById(client.getId())).isEmpty();
+        http.perform(MockMvcRequestBuilders.get("/api/v1/users/me").header("Authorization", "Bearer " + oldJwt)).andExpect(status().isForbidden());
+        JsonNode login = publicPost("/api/auth/login", Map.of("username", client.getUsername(), "password", newPassword), 200);
+        http.perform(MockMvcRequestBuilders.get("/api/v1/users/me").header("Authorization", "Bearer " + login.path("accessToken").asText())).andExpect(status().isOk());
+        assertThat(passwordEncoder.matches(newPassword, users.findById(client.getId()).orElseThrow().getPasswordHash())).isTrue();
+    }
+
+    @Test
+    void expiredPasswordResetLinksCannotChangeTheAccount() throws Exception {
+        publicPost("/api/auth/forgot-password", Map.of("email", client.getEmail()), 202);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail()) && notice.title().equals("Reset your AICC password")));
+        var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).atLeastOnce()).sendWorkflowNotification(captured.capture());
+        String link = captured.getAllValues().stream().filter(notice -> notice.recipient().equals(client.getEmail())
+                && notice.title().equals("Reset your AICC password")).findFirst().orElseThrow().path();
+        var recovery = recoveryRecords.findById(client.getId()).orElseThrow();
+        recovery.setExpiresAt(java.time.Instant.now().minusSeconds(1)); recoveryRecords.saveAndFlush(recovery);
+        String before = users.findById(client.getId()).orElseThrow().getPasswordHash();
+        publicPost("/api/auth/reset-password", Map.of("token", link.substring(link.indexOf("#token=")+7), "password", "Another demo password!"), 400);
+        assertThat(users.findById(client.getId()).orElseThrow().getPasswordHash()).isEqualTo(before);
+    }
+
+    private JsonNode publicPost(String path, Object body, int expected) throws Exception {
+        MvcResult result = http.perform(MockMvcRequestBuilders.post(path).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(body))).andExpect(status().is(expected)).andReturn();
+        return json.readTree(result.getResponse().getContentAsString());
+    }
+
+    @Test
+    void simultaneousPasswordResetsConsumeTheLinkOnlyOnce() throws Exception {
+        publicPost("/api/auth/forgot-password", Map.of("email", client.getEmail()), 202);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail()) && notice.title().equals("Reset your AICC password")));
+        var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.atLeastOnce()).sendWorkflowNotification(captured.capture());
+        String link = captured.getAllValues().stream().filter(notice -> notice.recipient().equals(client.getEmail())
+                && notice.title().equals("Reset your AICC password")).findFirst().orElseThrow().path();
+        String token = link.substring(link.indexOf("#token=") + 7);
+        var executor = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Integer> reset = () -> {
+                start.await(10, TimeUnit.SECONDS);
+                return http.perform(MockMvcRequestBuilders.post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("token", token, "password", "A new concurrent password!"))))
+                        .andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(reset); var second = executor.submit(reset); start.countDown();
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS))).containsExactlyInAnyOrder(200, 400);
+            assertThat(users.findById(client.getId()).orElseThrow().getTokenVersion()).isEqualTo(1);
+        } finally { executor.shutdownNow(); }
+    }
+
     private long proposedInquiry() throws Exception {
         long inquiry = submittedInquiry();
         JsonNode submittedTimeline = call(GET, "/inquiries/" + inquiry + "/timeline", client, null, 200);
@@ -1054,6 +1406,7 @@ class EventLifecycleApiIntegrationTest {
 
     private JsonNode convert(long inquiry, int expectedStatus) throws Exception {
         String receipt = signAndUpload(inquiry);
+        assertNotice(coordinator, "Client signed the booking contract", "/coordinator/inquiries/" + inquiry);
         return call(POST, agreementPath(inquiry) + "/receipt/verify", coordinator,
                 Map.of("receiptUploadedAt", receipt), expectedStatus);
     }
@@ -1095,14 +1448,14 @@ class EventLifecycleApiIntegrationTest {
         call(POST, agreementPath(second) + "/signature", client,
                 Map.of("name", "Client", "revision", revision, "consent", true), 200);
         call(POST, agreementPath(second) + "/signature", coordinator,
-                Map.of("name", "Coordinator", "revision", revision, "consent", true), 400);
+                Map.of("name", "Coordinator", "revision", revision, "consent", true), 409);
         assertThat(agreements.findById(second).orElseThrow().getCoordinatorSignedAt()).isNull();
         assertThat(events.findByInquiryId(second)).isEmpty();
         expireContractHolds(first);
         call(POST, agreementPath(second) + "/signature", coordinator,
                 Map.of("name", "Coordinator", "revision", revision, "consent", true), 200);
         call(POST, agreementPath(first) + "/receipt/verify", coordinator,
-                Map.of("receiptUploadedAt", receipt), 400);
+                Map.of("receiptUploadedAt", receipt), 409);
         assertThat(events.findByInquiryId(first)).isEmpty();
     }
 
@@ -1135,7 +1488,7 @@ class EventLifecycleApiIntegrationTest {
         long inquiry = acceptedInquiry();
         String inquiryLink = "/client/inquiries/" + inquiry;
         JsonNode clientInbox = call(GET, "/notifications", client, null, 200);
-        assertThat(clientInbox.path("unreadCount").asLong()).isEqualTo(2);
+        assertThat(clientInbox.path("unreadCount").asLong()).isEqualTo(3);
         JsonNode proposal = nodes(clientInbox.path("items")).stream()
                 .filter(item -> item.path("title").asText().equals("Your event proposal is ready"))
                 .findFirst().orElseThrow();
@@ -1149,7 +1502,7 @@ class EventLifecycleApiIntegrationTest {
         String markRead = "/notifications/" + proposal.path("id").asLong() + "/read";
         call(PATCH, markRead, coordinator, null, 404);
         call(PATCH, markRead, client, null, 204);
-        assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isEqualTo(1);
+        assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isEqualTo(2);
 
         String receipt = signAndUpload(inquiry);
         assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")))
@@ -1162,10 +1515,134 @@ class EventLifecycleApiIntegrationTest {
         respond(offer, av.user(), "ACCEPTED");
         respond(currentOffer(event, "security"), security.user(), "ACCEPTED");
         assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
-                .anyMatch(item -> item.path("title").asText().equals("Your event is confirmed")
-                        && item.path("path").asText().equals("/client/events/" + event));
+                .filteredOn(item -> item.path("title").asText().equals("Your event is confirmed")
+                        && item.path("path").asText().equals("/client/events/" + event)).hasSize(1);
+        assertNotice(av.user(), "Your assigned event is confirmed", "/vendor/assignments/" + offer.path("id").asLong());
+        assertWorkflowEmail(client.getEmail(), "We received your event inquiry", inquiryLink);
+        assertWorkflowEmail(coordinator.getEmail(), "Payment receipt ready to review", "/coordinator/inquiries/" + inquiry);
+        assertWorkflowEmail(client.getEmail(), "Your event is confirmed", "/client/events/" + event);
+        assertWorkflowEmail(av.user().getEmail(), "Your assigned event is confirmed", "/vendor/assignments/" + offer.path("id").asLong());
         call(PATCH, "/notifications/read-all", client, null, 204);
         assertThat(call(GET, "/notifications", client, null, 200).path("unreadCount").asLong()).isZero();
+    }
+
+    @Test
+    void inquiryClosureAndVendorApplicationDecisionsSendEmail() throws Exception {
+        long inquiry = submittedInquiry();
+        call(PATCH, "/inquiries/" + inquiry + "/status?status=CLOSED", client, null, 200);
+        assertWorkflowEmail(client.getEmail(), "Your event inquiry was closed", "/client/inquiries/" + inquiry);
+
+        User admin = user("applications-email-admin", Role.ADMIN);
+        for (String decision : List.of("approve", "reject")) {
+            String email = "applications-" + decision + "-" + run + "@example.test";
+            publicPost("/api/v1/vendor-applications", Map.of("companyName", "Applicant " + run,
+                    "contactPerson", "Applicant", "email", email, "phone", "0911000000", "serviceCategory", "av",
+                    "description", "Audio and video services", "password", "Fixture-only-password"), 200);
+            var pending = nodes(call(GET, "/vendor-applications?status=PENDING", admin, null, 200));
+            long id = pending.stream().filter(item -> item.path("email").asText().equals(email))
+                    .findFirst().orElseThrow().path("id").asLong();
+            call(POST, "/vendor-applications/" + id + "/" + decision, admin, null, 200);
+            assertWorkflowEmail(email, "We received your vendor application", null);
+            if (decision.equals("approve")) {
+                assertWorkflowEmail(email, "Your vendor application was approved", "/login/vendor");
+            } else {
+                assertWorkflowEmail(email, "Your vendor application was declined", null);
+            }
+        }
+    }
+
+    private void assertWorkflowEmail(String recipient, String title, String path) {
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).times(1))
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
+                        notice -> recipient.equals(notice.recipient()) && title.equals(notice.title())
+                                && java.util.Objects.equals(path, notice.path())));
+    }
+
+    @Test
+    void signingNameIsPrivateAndChangingItPreservesEarlierAgreement() throws Exception {
+        String first = agreementPath(acceptedInquiry());
+        String revision = call(GET, first, client, null, 200).path("revision").asText();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", false, "rememberName", true), 400);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isNull();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", true, "rememberName", true), 200);
+
+        String second = agreementPath(acceptedInquiry());
+        JsonNode offer = call(GET, second, client, null, 200);
+        assertThat(offer.path("savedSigningName").asText()).isEqualTo("First name");
+        assertThat(offer.path("clientSignature").isNull()).isTrue();
+        assertThat(call(GET, second, coordinator, null, 200).path("savedSigningName").asText(null)).isNull();
+
+        call(POST, second + "/signature", client,
+                Map.of("name", "Updated name", "revision", offer.path("revision").asText(),
+                        "consent", true, "rememberName", true), 200);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isEqualTo("Updated name");
+        assertThat(call(GET, first, client, null, 200).path("clientSignature").asText()).isEqualTo("First name");
+    }
+
+    @Test
+    void coordinatorFirstSignatureNotifiesTheClientAndRepeatedSignaturesDoNotSendAgain() throws Exception {
+        long inquiry = acceptedInquiry();
+        String path = agreementPath(inquiry);
+        String revision = call(GET, path, coordinator, null, 200).path("revision").asText();
+        var signature = Map.of("name", "Coordinator", "revision", revision, "consent", true);
+        call(POST, path + "/signature", coordinator, signature, 200);
+        call(POST, path + "/signature", coordinator, signature, 200);
+        assertNotice(client, "AICC signed your booking contract", "/client/inquiries/" + inquiry);
+        assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
+                .filteredOn(item -> item.path("title").asText().equals("AICC signed your booking contract")).hasSize(1);
+        var clientSignature = Map.of("name", "Client", "revision", revision, "consent", true);
+        call(POST, path + "/signature", client, clientSignature, 200);
+        call(POST, path + "/signature", client, clientSignature, 200);
+        assertNotice(coordinator, "Client signed the booking contract", "/coordinator/inquiries/" + inquiry);
+        assertNotice(client, "Contract signed", "/client/inquiries/" + inquiry);
+        assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")))
+                .filteredOn(item -> item.path("title").asText().equals("Client signed the booking contract")).hasSize(1);
+    }
+
+    @Test
+    void expiredContractHoldNotifiesBothPartiesOnceEvenWhenRemindersWerePaused() throws Exception {
+        long inquiry = acceptedInquiry();
+        signAndUpload(inquiry);
+        call(PATCH, "/booking-followups/" + inquiry + "/pause", coordinator, Map.of("paused", true), 200);
+        var agreement = agreements.findById(inquiry).orElseThrow();
+        var deadline = (agreement.getClientSignedAt().isAfter(agreement.getCoordinatorSignedAt())
+                ? agreement.getClientSignedAt() : agreement.getCoordinatorSignedAt()).plus(java.time.Duration.ofDays(7));
+        followups.process(inquiry, deadline.minusSeconds(1));
+        assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
+                .noneMatch(item -> item.path("title").asText().equals("Your venue hold expired"));
+        followups.process(inquiry, deadline.plusSeconds(1));
+        followups.process(inquiry, deadline.plusSeconds(120));
+        assertNotice(client, "Your venue hold expired", "/client/inquiries/" + inquiry);
+        assertNotice(coordinator, "A venue hold expired", "/coordinator/inquiries/" + inquiry);
+        assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
+                .filteredOn(item -> item.path("title").asText().equals("Your venue hold expired")).hasSize(1);
+        assertThat(followupStates.findById(inquiry).orElseThrow().getSentCount()).isEqualTo(1);
+        assertThat(inquiries.findById(inquiry).orElseThrow().getStatus()).isEqualTo(EventStatus.PROPOSAL_ACCEPTED);
+        assertThat(events.findByInquiryId(inquiry)).isEmpty();
+    }
+
+    @Test
+    void rolledBackActionsNeitherSaveNotificationsNorSendEmail() throws Exception {
+        String title = "Rolled back notice " + run;
+        new org.springframework.transaction.support.TransactionTemplate(assistanceTransactions).executeWithoutResult(tx -> {
+            notifications.notifyUser(client.getId(), com.aicc.eventmanagement.entities.AppNotification.Destination.CLIENT_EVENT,
+                    999L, title, "This action must roll back.");
+            tx.setRollbackOnly();
+        });
+        assertThat(nodes(call(GET, "/notifications", client, null, 200).path("items")))
+                .noneMatch(item -> item.path("title").asText().equals(title));
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.after(300).never())
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(notice -> notice.title().equals(title)));
+    }
+
+    private void assertNotice(User recipient, String title, String path) throws Exception {
+        assertThat(nodes(call(GET, "/notifications", recipient, null, 200).path("items")))
+                .anyMatch(item -> item.path("title").asText().equals(title) && item.path("path").asText().equals(path));
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).atLeastOnce())
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(notice ->
+                        notice.recipient().equals(recipient.getEmail()) && notice.title().equals(title) && notice.path().equals(path)));
     }
 
     @Test

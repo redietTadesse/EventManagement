@@ -10,6 +10,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Checks venue reservations and temporary holds. Availability queries count confirmed bookings and holds that have not expired.
+ */
 @Repository
 public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long> {
 
@@ -22,6 +25,10 @@ public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long
 
     @Query("SELECT vb FROM VenueBooking vb WHERE vb.venue.id = :venueId AND vb.bookingDate = :date")
     Optional<VenueBooking> findByVenueAndDate(@Param("venueId") Long venueId, @Param("date") LocalDate date);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT vb FROM VenueBooking vb WHERE vb.venue.id = :venueId AND vb.bookingDate = :date")
+    Optional<VenueBooking> findByVenueAndDateForUpdate(@Param("venueId") Long venueId, @Param("date") LocalDate date);
 
     @Query("SELECT vb.venue.id FROM VenueBooking vb WHERE vb.bookingDate = :date AND vb.status = 'CONFIRMED'")
     List<Long> findBookedVenueIdsOn(@Param("date") LocalDate date);
@@ -71,6 +78,14 @@ public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long
                                                  @Param("capacity") Integer capacity);
 
     List<VenueBooking> findByVenueId(Long venueId);
+
+    @Query("""
+           SELECT vb.heldBy FROM VenueBooking vb
+           WHERE vb.venue.id = :venueId AND vb.bookingDate BETWEEN :start AND :end
+             AND vb.status = 'HELD' AND vb.expiresAt > :now
+           """)
+    List<String> findActiveHoldOwners(@Param("venueId") Long venueId, @Param("start") LocalDate start,
+                                     @Param("end") LocalDate end, @Param("now") LocalDateTime now);
 
 
     /**

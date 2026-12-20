@@ -13,11 +13,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Detects vendor scheduling conflicts and ranks viable reassignment alternatives. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -35,6 +37,7 @@ public class ConflictResolutionService {
      * Check if a vendor has conflicts on a given date
      * Returns list of conflicting assignments
      */
+    /** Reports manual blocks and accepted assignments covering the given date. */
     public List<Conflict> getVendorConflicts(Long vendorId, LocalDate date) {
 
         // Check booked dates
@@ -60,7 +63,9 @@ public class ConflictResolutionService {
 
             for (VendorAssignment assignment : activeAssignments) {
                 LocalDate assignmentDate = assignment.getEvent().getInquiry().getEventDate();
-                if (assignmentDate.equals(date)) {
+                LocalDate endDate = assignment.getEvent().getInquiry().getEndDate();
+                LocalDate lastDay = endDate == null ? assignmentDate : endDate;
+                if (!date.isBefore(assignmentDate) && !date.isAfter(lastDay)) {
                     conflicts.add(new Conflict(
                         ConflictType.ACTIVE_ASSIGNMENT,
                         "Vendor is already assigned to " + assignment.getEvent().getName() +
@@ -80,6 +85,7 @@ public class ConflictResolutionService {
      * Find alternative vendors for a given category and date
      * Excludes the conflicted vendor
      */
+    /** Returns eligible vendors for a category, excluding the vendor being replaced. */
     public List<AlternativeVendor> suggestAlternatives(
             String category,
             LocalDate date,
@@ -113,6 +119,7 @@ public class ConflictResolutionService {
     /**
      * Suggest alternatives for a specific assignment that was declined
      */
+    /** Finds event-specific alternatives after looking up a declined assignment. */
     public List<AlternativeVendor> suggestAlternativesForAssignment(Long assignmentId) {
         VendorAssignment assignment = assignmentRepository.findById(assignmentId)
             .orElseThrow(() -> new EntityNotFoundException("Assignment", assignmentId));
@@ -121,13 +128,15 @@ public class ConflictResolutionService {
         String category = assignment.getServiceCategory();
         Long declinedVendorId = assignment.getVendor().getId();
 
-        return suggestAlternativesForEvent(category, eventDate, assignment.getEvent().getId(),
+        return suggestAlternativesForEvent(category, eventDate, assignment.getEvent().getInquiry().getEndDate(),
+                assignment.getEvent().getId(),
                 assignment.getEvent().getInquiry().getEventType(), declinedVendorId);
     }
 
     /**
      * Find best alternative vendor for immediate reassignment
      */
+    /** Returns the top-ranked alternative, or {@code null} when none are eligible. */
     public AlternativeVendor findBestAlternative(String category, LocalDate date, Long excludedVendorId) {
         List<AlternativeVendor> alternatives = suggestAlternatives(category, date, excludedVendorId);
 
@@ -144,6 +153,7 @@ public class ConflictResolutionService {
      * Get comprehensive conflict resolution suggestions
      * Includes: conflicts found, alternatives, and next steps
      */
+    /** Combines detected conflicts, event-aware alternatives, and a suggested next step. */
     public ResolutionSuggestion getResolutionSuggestion(
             Long vendorId,
             String category,
@@ -151,12 +161,17 @@ public class ConflictResolutionService {
             Long eventId) {
 
         List<Conflict> conflicts = getVendorConflicts(vendorId, date);
-        String eventType = eventRepository.findById(eventId)
-                .map(event -> event.getInquiry().getEventType())
-                .orElse(null);
+        var inquiry = eventId == null ? null : eventRepository.findById(eventId)
+                .map(event -> event.getInquiry()).orElse(null);
+        String eventType = inquiry == null ? null : inquiry.getEventType();
+        LocalDate endDate = null;
+        if (inquiry != null && inquiry.getEndDate() != null) {
+            long durationDays = ChronoUnit.DAYS.between(inquiry.getEventDate(), inquiry.getEndDate());
+            endDate = date.plusDays(Math.max(0, durationDays));
+        }
         List<AlternativeVendor> alternatives = eventId == null
                 ? suggestAlternatives(category, date, vendorId)
-                : suggestAlternativesForEvent(category, date, eventId, eventType, vendorId);
+                : suggestAlternativesForEvent(category, date, endDate, eventId, eventType, vendorId);
 
         // Determine next steps
         String suggestedAction;
@@ -181,8 +196,8 @@ public class ConflictResolutionService {
     }
 
     private List<AlternativeVendor> suggestAlternativesForEvent(
-            String category, LocalDate date, Long eventId, String eventType, Long excludedVendorId) {
-        return rankingService.rankForEvent(eventId, eventType, category, date).stream()
+            String category, LocalDate date, LocalDate endDate, Long eventId, String eventType, Long excludedVendorId) {
+        return rankingService.rankForEvent(eventId, eventType, category, date, endDate).stream()
                 .filter(result -> !result.vendor().getId().equals(excludedVendorId))
                 .map(result -> toAlternative(result))
                 .toList();

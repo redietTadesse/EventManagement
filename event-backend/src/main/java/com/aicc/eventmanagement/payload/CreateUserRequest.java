@@ -8,6 +8,9 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+/**
+ * Validated administrator input for creating an application user account.
+ */
 @Getter
 @Setter
 public class CreateUserRequest {

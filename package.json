@@ -6,25 +6,33 @@
   "scripts": {
     "dev": "vite --force",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test src/**/*.test.js scripts/*.test.mjs",
+    "check:api": "node scripts/check-api-contract.mjs"
   },
   "dependencies": {
     "@fullcalendar/daygrid": "6.1.22",
     "@fullcalendar/interaction": "6.1.22",
     "@fullcalendar/react": "6.1.22",
-    "temporal-polyfill": "^1.0.1",
     "@headlessui/react": "^1.7.19",
     "@heroicons/react": "^2.1.1",
     "axios": "^1.20.0",
+    "darkreader": "^4.9.135",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "react-router-dom": "^6.21.1",
-    "recharts": "^3.10.1"
+    "react-router-dom": "^7.18.7",
+    "recharts": "^3.10.1",
+    "temporal-polyfill": "^1.0.1"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^4.2.1",
+    "@babel/parser": "^7.29.8",
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
+    "jsdom": "^26.1.0",
     "tailwindcss": "^4.3.3",
-    "vite": "^5.0.8"
+    "vite": "^8.4.1"
   }
 }

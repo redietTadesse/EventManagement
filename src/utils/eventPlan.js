@@ -1,3 +1,5 @@
+import { SEATING } from './proposalBuilder.js';
+
 export const EVENT_TYPES = [
   ['conference', 'Conference'], ['meeting', 'Meeting'], ['exhibition', 'Exhibition'],
   ['wedding', 'Wedding'], ['trade_show', 'Trade show'], ['concert', 'Concert'],
@@ -23,9 +25,10 @@ export function readEventPlan(params, earliestDate = tomorrowDateKey()) {
   const start = params.get('date') || '';
   const end = params.get('endDate') || '';
   const count = params.get('attendees') || '';
+  const setup = params.get('tableSetup');
   const date = isDate(start) && start >= earliestDate ? start : '';
   return {
-    ...(['THEATRE','CLASSROOM','BANQUET','CABARET','BOARDROOM','U_SHAPE','UNDECIDED'].includes(params.get('tableSetup')) ? {tableSetup:params.get('tableSetup')} : {}),
+    ...(setup === 'UNDECIDED' || SEATING.some(([key]) => key === setup) ? { tableSetup: setup } : {}),
     eventType: EVENT_TYPES.some(([value]) => value === type) ? type : 'conference',
     date,
     endDate: date && isDate(end) && end >= date ? end : '',

@@ -13,6 +13,9 @@ import java.time.LocalDateTime;
         @Index(name = "idx_history_reference", columnList = "reference_type,reference_id"),
         @Index(name = "idx_history_occurred_at", columnList = "occurred_at")
 })
+/**
+ * An audit record of a status transition, including its reference, actor, reason, and immutable occurrence time.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

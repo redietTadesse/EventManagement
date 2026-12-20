@@ -1,5 +1,11 @@
 package com.aicc.eventmanagement.enums;
 
+/**
+ * Statuses used as inquiries progress and become events.
+ *
+ * <p>The helper methods keep decisions about finished states, client edits, and coordinator work
+ * consistent across the workflow.
+ */
 public enum EventStatus {
     INQUIRY_SUBMITTED,
     PROPOSAL_SENT,

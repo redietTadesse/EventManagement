@@ -1,11 +1,15 @@
 package com.aicc.eventmanagement.payload;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+/**
+ * Vendor onboarding details submitted for administrator review.
+ */
 @Getter
 @Setter
 public class VendorApplyRequest {
@@ -43,4 +47,7 @@ public class VendorApplyRequest {
     private String website;
 
     private Integer establishedYear;
+
+    @Valid
+    private FaydaCompletion fayda;
 }

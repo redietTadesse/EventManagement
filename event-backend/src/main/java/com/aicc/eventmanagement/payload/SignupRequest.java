@@ -1,9 +1,18 @@
 package com.aicc.eventmanagement.payload;
 
 import com.aicc.eventmanagement.enums.Role;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
+/**
+ * Registration details submitted when creating a user account.
+ */
 public class SignupRequest {
     private String username;
+    @NotBlank(message = "Enter an email address.")
+    @Email(message = "Enter a valid email address.")
+    @Size(max = 100, message = "Use an email address with at most 100 characters.")
     private String email;
     private String password;
     private String fullName;
@@ -22,7 +31,7 @@ public class SignupRequest {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = email == null ? null : email.strip();
     }
 
     public String getPassword() {

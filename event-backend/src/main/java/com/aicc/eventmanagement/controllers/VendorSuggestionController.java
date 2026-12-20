@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Helps coordinators and administrators compare ranked vendor recommendations, see why vendors qualify,
+ * and review vendor availability.
+ */
 @RestController
 @RequestMapping("/api/v1/vendor-suggestions")
 @RequiredArgsConstructor
@@ -46,15 +50,15 @@ public class VendorSuggestionController {
     public ResponseEntity<List<VendorSuggestion>> getSuggestions(
             @PathVariable String category,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) String eventType,
             @RequestParam(required = false) Long excludeVendorId) {
 
         log.info("Getting vendor suggestions for category: {}, date: {}, excludeVendorId: {}",
                 category, date, excludeVendorId);
 
-        Long clientId = null; // Could be extracted from context in future
-
         List<VendorSuggestion> suggestions = suggestionService.getSuggestions(
-                category, date, excludeVendorId, clientId
+                category, date, endDate, excludeVendorId, eventType
         );
 
         return ResponseEntity.ok(suggestions);

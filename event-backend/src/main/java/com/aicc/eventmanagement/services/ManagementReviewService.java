@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/** Builds management reports showing booking progress, ownership, and aging work. */
 @Service
 @RequiredArgsConstructor
 public class ManagementReviewService {
@@ -33,6 +34,7 @@ public class ManagementReviewService {
     public record Summary(LocalDate from, LocalDate through, int reviewDays, long previousInquiries,
                           List<Booking> bookings, List<Coordinator> coordinators, List<Demand> demand) {}
 
+    /** Summarizes inquiries received in the selected window and flags work needing review. */
     @Transactional(readOnly = true)
     public Summary report(int days, int reviewDays) {
         LocalDate today = LocalDate.now(ZONE);

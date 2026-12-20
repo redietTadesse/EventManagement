@@ -3,11 +3,9 @@ import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/StatusBadge';
 import Skeleton from '../components/Skeleton';
-import PageHeader from '../components/PageHeader';
-import StatCard from '../components/StatCard';
-import EmptyState from '../components/EmptyState';
-import { ArrowRightIcon, ClockIcon, CalendarDaysIcon, CheckCircleIcon, ArchiveBoxIcon } from '@heroicons/react/24/outline';
+import { ArrowRightIcon, CalendarDaysIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
+import FaydaVerification, { useFaydaStatus } from './FaydaVerification';
 
 const formatDate = (value) => {
   if (!value) return 'Date not set';
@@ -26,7 +24,11 @@ const getLocalDate = () => {
 export default function VendorDashboard() {
   const { state, fetchMyVendorProfile, fetchMyAssignments } = useApp();
   const { currentUser } = state;
+  const faydaStatus = useFaydaStatus();
 
+  const [folder, setFolder] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [limit, setLimit] = useState(8);
   const [profile, setProfile] = useState(null);
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -81,9 +83,6 @@ export default function VendorDashboard() {
 
   const pending = assignments.filter(a => a.status === 'PENDING');
   const accepted = assignments.filter(a => a.status === 'ACCEPTED');
-  const declined = assignments.filter(a => a.status === 'DECLINED');
-  const completed = assignments.filter(a => a.status === 'COMPLETED');
-  const closed = assignments.filter(a => a.status === 'EXPIRED' || a.status === 'CANCELLED');
   const insuranceExpiryDate = profile?.insuranceExpiryDate?.slice(0, 10);
   const insuranceExpired = insuranceExpiryDate && insuranceExpiryDate < getLocalDate();
   const isTerminated = Boolean(profile?.flaggedForDeactivation);
@@ -92,121 +91,49 @@ export default function VendorDashboard() {
   const upcoming = accepted.filter(item => item.eventDate >= getLocalDate())
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
   const responseQueue = [...pending].sort((a, b) => (a.expiresAt || '9999').localeCompare(b.expiresAt || '9999'));
-  const metrics = [
-    ['Awaiting response', pending.length, <ClockIcon />, 'amber', 'PENDING'],
-    ['Accepted assignments', accepted.length, <CalendarDaysIcon />, 'navy', 'ACCEPTED'],
-    ['Completed', completed.length, <CheckCircleIcon />, 'green', 'COMPLETED'],
-    ['Closed offers', closed.length + declined.length, <ArchiveBoxIcon />, 'navy', 'ALL'],
-  ];
-
+  const view = folder || (responseQueue.length ? 'offers' : 'upcoming');
+  const rows = view === 'offers' ? responseQueue : upcoming;
+  const selected = rows.find(item => item.id === selectedId) || rows[0];
   return <Layout title="Vendor overview"><div className="space-y-6">
-    <PageHeader
-      eyebrow="Vendor workspace"
-      title={profile?.companyName || currentUser?.fullName || 'Your assignments'}
-      subtitle="Respond to service offers and prepare for your upcoming commitments."
-      action={!isTerminated && !isDisabled
-        ? <Link to="/vendor/open" className="btn-primary">Explore open requests<ArrowRightIcon className="h-4 w-4" /></Link>
-        : undefined}
-    />
-
-    {isTerminated && (
-      <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-5" role="alert">
-        <div className="flex items-start gap-3">
-          <span className="text-2xl leading-none" aria-hidden="true">⚠</span>
-          <div className="flex-1">
-            <h2 className="text-base font-bold text-rose-900">
-              Your account has been terminated
-            </h2>
-            <p className="mt-1 text-sm text-rose-800">
-              Your vendor account has been terminated due to repeated confirmed
-              no-show reports.
-            </p>
-            <p className="mt-2 text-sm text-rose-800">
-              <strong>To appeal this decision:</strong> contact the administrator at{' '}
-              <a href="mailto:admin@aicc.et" className="font-medium underline">
-                admin@aicc.et
-              </a>{' '}
-              to schedule an in-person meeting and discuss your case. If the
-              administrator determines the termination was made in error, they can
-              reactivate your account.
-            </p>
-            <p className="mt-2 text-sm text-rose-800">
-              While terminated, you will not receive new vendor assignments and will
-              not appear as available to coordinators or clients.
-            </p>
-          </div>
-        </div>
-      </div>
-    )}
-
-    {isDisabled && (
-      <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5" role="alert">
-        <div className="flex items-start gap-3">
-          <span className="text-2xl leading-none" aria-hidden="true">⚠</span>
-          <div className="flex-1">
-            <h2 className="text-base font-bold text-amber-900">
-              Your account is currently disabled
-            </h2>
-            <p className="mt-2 text-sm text-amber-800">
-              Contact the administrator at{' '}
-              <a href="mailto:admin@aicc.et" className="font-medium underline">
-                admin@aicc.et
-              </a>{' '}
-              for assistance.
-            </p>
-          </div>
-        </div>
-      </div>
-    )}
-
+    <header className="desk-mast"><div><h1>Vendor assignments</h1><span>{profile?.companyName || currentUser?.fullName}</span></div>
+      <div className="mast-actions">{!isTerminated && !isDisabled && <Link className="btn-primary" to="/vendor/open">Find open requests <ArrowRightIcon/></Link>}</div></header>
+    {isTerminated && <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-5" role="alert">
+      <h2 className="font-semibold text-rose-900">Your account has been terminated</h2>
+      <p className="mt-2 text-sm text-rose-800">Your vendor account has been terminated due to repeated confirmed no-show reports.</p>
+      <p className="mt-2 text-sm text-rose-800"><strong>To appeal this decision:</strong> contact the administrator at{' '}
+        <a href="mailto:admin@aicc.et" className="font-medium underline">admin@aicc.et</a> to schedule an in-person meeting and discuss your case. If the administrator determines the termination was made in error, they can reactivate your account.</p>
+      <p className="mt-2 text-sm text-rose-800">While terminated, you will not receive new vendor assignments and will not appear as available to coordinators or clients.</p>
+    </div>}
+    {isDisabled && <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5" role="alert">
+      <h2 className="font-bold text-amber-900">Your account is currently disabled</h2>
+      <p className="mt-2 text-sm text-amber-800">Contact the administrator at{' '}
+        <a href="mailto:admin@aicc.et" className="font-medium underline">admin@aicc.et</a> for assistance.</p>
+    </div>}
     {(profileError || assignmentsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
       {profileError || assignmentsError}
       <button type="button" onClick={() => { setLoading(true); setReloadKey(k => k + 1); }} className="ml-3 font-semibold underline">Try again</button>
     </div>}
-
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {metrics.map(([label, value, icon, color, status]) => (
-        <Link key={label} to={`/vendor/assignments?status=${status}`} className="rounded-2xl focus-visible:outline-offset-4">
-          <StatCard label={label} value={assignmentsError ? '—' : value} icon={icon} color={color} />
-        </Link>
-      ))}
-    </div>
-
     {insuranceExpiryDate && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${insuranceExpired ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}>
       <span>Insurance {insuranceExpired ? 'expired' : 'valid through'} <strong>{formatDate(insuranceExpiryDate)}</strong></span>
       {insuranceExpired && <span>Contact AICC to update your record.</span>}
     </div>}
-
-    <div className="grid items-start gap-6 xl:grid-cols-2">
-      {[
-        { title: 'Needs your response', note: 'Service offers, ordered by response deadline.', rows: responseQueue, status: 'PENDING', empty: 'You are up to date', detail: 'New service offers will appear here.' },
-        { title: 'Upcoming commitments', note: 'Accepted work to prepare for.', rows: upcoming, status: 'ACCEPTED', empty: 'No upcoming commitments', detail: 'Your accepted assignments will appear here.' },
-      ].map(section => (
-        <section className="surface overflow-hidden" key={section.title}>
-          <div className="section-heading">
-            <div><h2>{section.title}</h2><p>{section.note}</p></div>
-            <Link className="text-sm font-medium text-indigo-700" to={`/vendor/assignments?status=${section.status}`}>View all</Link>
-          </div>
-          {assignmentsError ? <p className="p-6 text-sm text-rose-700">Assignments could not be loaded.</p>
-            : !section.rows.length ? <EmptyState title={section.empty} description={section.detail} size="small" />
-            : <ul className="divide-y divide-slate-100">{section.rows.slice(0, 5).map(assignment => (
-              <li key={assignment.id}><Link className="block px-5 py-5 hover:bg-slate-50 sm:px-6" to={`/vendor/assignments/${assignment.id}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <p className="font-semibold text-slate-800">{assignment.eventName}</p>
-                  <ArrowRightIcon className="mt-1 h-4 w-4 shrink-0 text-indigo-600" />
-                </div>
-                <p className="mt-1 text-sm capitalize text-slate-600">{assignment.serviceCategory?.replaceAll('_', ' ')} · {formatDate(assignment.eventDate)}</p>
-                <p className="mt-1 text-xs text-slate-500">{assignment.eventVenue || 'Venue pending'} · {assignment.coordinator?.name || 'Coordinator to be assigned'}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <StatusBadge status={assignment.status} />
-                  {assignment.status === 'PENDING' && assignment.expiresAt && (
-                    <span className="text-xs text-amber-800">Respond by {new Date(assignment.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  )}
-                </div>
-              </Link></li>
-            ))}</ul>}
-        </section>
-      ))}
-    </div>
+    <FaydaVerification status={faydaStatus}/>
+    <section className="desk-sheet">
+      <header className="desk-heading"><div><h2>Assignment inbox</h2><p>Offers are ordered by response deadline. Accepted work is ordered by event date.</p></div><Link className="btn-outline" to="/vendor/assignments">All assignments</Link></header>
+      {assignmentsError ? <p className="desk-notice">Your assignment list is unavailable.</p> : <div className="plan-library">
+        <div className="plan-shelf"><div className="desk-switch">{[['offers','Offers',responseQueue.length],['upcoming','Upcoming',upcoming.length]].map(([key,label,count]) =>
+          <button key={key} aria-pressed={view === key} onClick={() => { setFolder(key); setLimit(8); }}>{label} <span>{count}</span></button>)}</div>
+          <ul>{rows.slice(0,limit).map(item => <li key={item.id}><button className="shelf-item" aria-pressed={item.id === selected?.id} onClick={() => setSelectedId(item.id)}>
+            <span>{item.serviceCategory?.replaceAll('_',' ')}</span><strong>{item.eventName}</strong><small><CalendarDaysIcon/>{formatDate(item.eventDate)}</small>
+          </button></li>)}</ul>{rows.length > limit && <button className="lane-more" onClick={() => setLimit(limit + 8)}>Show more assignments</button>}</div>
+        {selected ? <article className="plan-brief"><header><StatusBadge status={selected.status}/><h2>{selected.eventName}</h2><p>{formatDate(selected.eventDate)} · {selected.eventVenue || 'Venue pending'}</p></header>
+          <div className="plan-next"><h3>{selected.serviceCategory?.replaceAll('_',' ')} service</h3>
+            <p>{view === 'offers' ? 'Review the service details and respond to AICC.' : 'You have accepted this assignment. Open it for details or to report an issue.'}</p>
+            {view === 'offers' && selected.expiresAt && <p className="payment-line">Response deadline · {new Date(selected.expiresAt).toLocaleString()}</p>}
+            <Link className="btn-primary" to={'/vendor/assignments/' + selected.id}>{view === 'offers' ? 'Review and respond' : 'Open assignment'}<ArrowRightIcon/></Link></div>
+          <footer><span>Coordinator <strong>{selected.coordinator?.name || 'Awaiting assignment'}</strong></span></footer></article>
+          : <div className="plan-blank"><h3>{view === 'offers' ? 'No offers awaiting your response' : 'No upcoming commitments'}</h3><Link to="/vendor/open" className="btn-outline">Explore open requests</Link></div>}
+      </div>}
+    </section>
   </div></Layout>;
 }

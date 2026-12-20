@@ -6,6 +6,9 @@ import jakarta.validation.constraints.*;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Request and response records for coordinator ownership, change history, and workload; the expected version detects a conflicting reassignment.
+ */
 public final class CoordinatorAssignmentPayload {
     private CoordinatorAssignmentPayload() {}
     public record Person(Long id, String name, boolean active) {

@@ -21,6 +21,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * Sets which API routes are public, which require sign-in, and which browser requests are allowed.
+ *
+ * <p>Defense mode can close selected public routes while leaving the normal route rules unchanged.
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -31,6 +36,8 @@ public class SecurityConfig {
 
     @Value("${cors.allowed-origins:http://localhost:3000,http://localhost:5173}")
     private String allowedOriginsProp;
+    @Value("${app.defense.restrict-public-routes:false}")
+    private boolean restrictPublicRoutes;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -50,19 +57,34 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
                         // Pre-flight requests must never require auth, otherwise
                         // browsers report "CORS header missing" with status 403
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                    if (restrictPublicRoutes) {
+                        auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/api/v1/vendors/service-categories").permitAll()
+                                .requestMatchers("/api/auth/**", "/api-docs/**", "/swagger-ui/**",
+                                        "/swagger-ui.html", "/v3/api-docs/**").denyAll()
+                                .requestMatchers(HttpMethod.POST, "/api/v1/vendors/apply",
+                                        "/api/v1/vendor-applications",
+                                        "/api/v1/vendor-applications/fayda/start").denyAll()
+                                .anyRequest().authenticated();
+                        return;
+                    }
+                    auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/email-test/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/email-test").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/vendors/apply").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/vendor-applications/fayda/start").permitAll()
                         // Public vendor application form. Only the POST on the collection is open;
                         // listing and approve/reject stay ADMIN-only via @PreAuthorize.
                         .requestMatchers(HttpMethod.POST, "/api/v1/vendor-applications").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/vendors/service-categories").permitAll()
                         .requestMatchers("/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
-                        .anyRequest().authenticated()
-                )
+                        .anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

@@ -62,7 +62,7 @@ export default function VendorApplications() {
         setError('');
         try {
             const res = await api.post(
-                `/vendor-applications/${application.id}/${review.action}`,
+                `/vendor-applications/${application.id}/${review.action === 'approve' ? 'approve' : 'reject'}`,
                 { note: note.trim() || null }
             );
             setToast(
@@ -85,7 +85,7 @@ export default function VendorApplications() {
                 <div>
                     <h1 className="text-2xl font-bold text-gray-800">Vendor Applications</h1>
                     <p className="text-sm text-gray-500">
-                        Verify each applicant's documents in person, then add them as a vendor.
+                        Fayda status is informational; verify each applicant's business documents in person before approval.
                     </p>
                 </div>
                 <Link
@@ -165,6 +165,14 @@ export default function VendorApplications() {
                                     <div><dt className="text-slate-400">Username</dt><dd className="font-mono text-slate-700">{application.username}</dd></div>
                                     <div><dt className="text-slate-400">Email</dt><dd className="text-slate-700">{application.email}</dd></div>
                                     <div><dt className="text-slate-400">Phone</dt><dd className="text-slate-700">{application.phone}</dd></div>
+                                    <div>
+                                        <dt className="text-slate-400">Fayda identity check</dt>
+                                        <dd className="text-slate-700">
+                                            {application.faydaSandboxVerifiedAt
+                                                ? `Verified ${formatDate(application.faydaSandboxVerifiedAt)}`
+                                                : 'Not completed'}
+                                        </dd>
+                                    </div>
                                     {application.website && (
                                         <div><dt className="text-slate-400">Website</dt><dd className="break-all text-slate-700">{application.website}</dd></div>
                                     )}

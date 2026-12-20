@@ -6,6 +6,9 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
+/**
+ * An application account and role; changing the token version can invalidate older login tokens.
+ */
 @Entity
 @Table(name = "users")
 @Getter
@@ -35,10 +38,22 @@ public class User {
     @Column(name = "full_name")
     private String fullName;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "saved_signing_name", length = 120)
+    private String savedSigningName;
+
     private String phone;
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name="google_subject",unique=true)
     private String googleSubject;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "fayda_sandbox_verified_at")
+    private java.time.Instant faydaSandboxVerifiedAt;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion;
 
     // FIXED: Removed the duplicate column and the 'countByIsActive' typo
     @Column(name = "is_active")

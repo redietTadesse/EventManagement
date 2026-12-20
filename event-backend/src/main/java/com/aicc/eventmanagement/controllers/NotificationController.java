@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+/**
+ * Lists and updates notifications for the signed-in user. The user's ID comes from the security context,
+ * so a caller cannot choose another user's notifications.
+ */
 @RestController
 @RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor
@@ -22,6 +26,7 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final CurrentUserService currentUserService;
 
+    /** Keeps page and size within limits and includes the signed-in user's unread count. */
     @GetMapping
     public NotificationPage list(
             @RequestParam(defaultValue = "0") int page,

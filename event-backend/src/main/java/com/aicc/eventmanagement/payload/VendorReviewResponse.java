@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * Client review details for a completed vendor assignment.
+ */
 @Data
 @Builder
 @NoArgsConstructor

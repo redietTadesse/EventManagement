@@ -12,8 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Admin endpoint for viewing email log during testing/demo.
- * In production, this would be removed or secured differently.
+ * Provides administrators with in-memory email delivery logs and email-service status for support and testing.
  */
 @RestController
 @RequestMapping("/api/v1/admin/emails")

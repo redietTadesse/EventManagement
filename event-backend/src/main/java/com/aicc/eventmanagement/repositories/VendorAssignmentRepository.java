@@ -15,14 +15,17 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Finds vendor offers and date conflicts, and tracks responses and workload. Offer claiming is guarded so only one vendor can claim an open offer.
+ */
 @Repository
 public interface VendorAssignmentRepository extends JpaRepository<VendorAssignment, Long> {
 
     // Override findById to load the relationships needed by the single assignment view.
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     Optional<VendorAssignment> findById(Long id);
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     List<VendorAssignment> findByEventId(Long eventId);
 
     @Query("select va.event.id from VendorAssignment va where va.id = :id")
@@ -42,23 +45,23 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "WHERE event.id = :eventId")
     List<VendorAssignment> findDetailedByEventId(@Param("eventId") Long eventId);
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     List<VendorAssignment> findByVendorId(Long vendorId);
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     @Query("select va from VendorAssignment va where va.vendor.id = :vendorId")
     List<VendorAssignment> findDetailedByVendorId(@Param("vendorId") Long vendorId);
 
     List<VendorAssignment> findByStatus(VendorAssignmentStatus status);
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     @Query("SELECT va FROM VendorAssignment va WHERE va.event.id = :eventId AND va.serviceCategory = :category")
     List<VendorAssignment> findByEventIdAndServiceCategory(
             @Param("eventId") Long eventId,
             @Param("category") String category
     );
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     @Query("SELECT va FROM VendorAssignment va WHERE va.vendor.id = :vendorId AND va.status = :status")
     List<VendorAssignment> findByVendorIdAndStatus(
             @Param("vendorId") Long vendorId,
@@ -130,7 +133,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
     @Query(
             value = "UPDATE vendor_assignments SET status = 'PENDING', vendor_id = :vendorId, " +
                     "vendor_name = (SELECT company_name FROM vendors WHERE id = :vendorId), " +
-                    "responded_at = NOW(), expires_at = :expiresAt " +
+                    "responded_at = NULL, assigned_at = NOW(), expires_at = :expiresAt " +
                     "WHERE id = :assignmentId AND status = 'OPEN'",
             nativeQuery = true
     )
@@ -153,7 +156,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "JOIN e.inquiry i " +
             "WHERE va.vendor.id = :vendorId " +
             "AND va.status = 'ACCEPTED' " +
-            "AND i.eventDate = :date")
+            "AND :date BETWEEN i.eventDate AND COALESCE(i.endDate, i.eventDate)")
     boolean hasActiveAssignmentOnDate(
             @Param("vendorId") Long vendorId,
             @Param("date") LocalDate date
@@ -164,7 +167,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "JOIN e.inquiry i " +
             "WHERE va.vendor.id = :vendorId " +
             "AND va.status IN ('PENDING', 'ACCEPTED') " +
-            "AND i.eventDate = :date")
+            "AND :date BETWEEN i.eventDate AND COALESCE(i.endDate, i.eventDate)")
     boolean hasConflictingAssignmentOnDate(
             @Param("vendorId") Long vendorId,
             @Param("date") LocalDate date
@@ -174,7 +177,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "JOIN va.event e JOIN e.inquiry i " +
             "WHERE va.vendor.id = :vendorId " +
             "AND va.status IN ('PENDING', 'ACCEPTED') " +
-            "AND i.eventDate = :date " +
+            "AND :date BETWEEN i.eventDate AND COALESCE(i.endDate, i.eventDate) " +
             "AND e.id <> :excludedEventId")
     boolean hasConflictingAssignmentOnDateExcludingEvent(
             @Param("vendorId") Long vendorId,
@@ -186,7 +189,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "JOIN va.event e JOIN e.inquiry i " +
             "WHERE va.vendor.id = :vendorId " +
             "AND va.status IN ('PENDING', 'ACCEPTED') " +
-            "AND i.eventDate = :date " +
+            "AND :date BETWEEN i.eventDate AND COALESCE(i.endDate, i.eventDate) " +
             "AND va.event.id != :eventId")
     boolean hasActiveAssignmentOnDateExcludingEvent(
             @Param("vendorId") Long vendorId,
@@ -199,6 +202,16 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "AND va.status IN ('ACCEPTED', 'PENDING') " +
             "GROUP BY va.vendor.id")
     List<Object[]> countActiveAssignmentsByVendors(@Param("vendorIds") List<Long> vendorIds);
+
+    @Query("""
+            SELECT COUNT(va) > 0 FROM VendorAssignment va
+            JOIN va.event e JOIN e.inquiry i
+            WHERE va.vendor.id = :vendorId AND va.status IN ('PENDING', 'ACCEPTED')
+            AND i.eventDate <= :end AND COALESCE(i.endDate, i.eventDate) >= :start
+            AND (:eventId IS NULL OR e.id <> :eventId)
+            """)
+    boolean hasConflictingAssignmentInWindow(@Param("vendorId") Long vendorId,
+            @Param("start") LocalDate start, @Param("end") LocalDate end, @Param("eventId") Long eventId);
 
     @Query("SELECT va.vendor.id, COUNT(va) FROM VendorAssignment va " +
             "WHERE va.vendor.id IN :vendorIds " +
@@ -218,7 +231,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             @Param("category") String category
     );
 
-    @Query("SELECT va.vendor.id FROM VendorAssignment va " +
+    @Query("SELECT DISTINCT va.vendor.id FROM VendorAssignment va " +
             "WHERE va.event.id = :eventId " +
             "AND va.serviceCategory = :category " +
             "AND va.vendor.id IS NOT NULL")
@@ -255,7 +268,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             @Param("category") String category
     );
 
-    @EntityGraph(attributePaths = {"event", "event.inquiry", "vendor"})
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     @Query("SELECT va FROM VendorAssignment va " +
             "JOIN va.event e " +
             "JOIN e.inquiry i " +

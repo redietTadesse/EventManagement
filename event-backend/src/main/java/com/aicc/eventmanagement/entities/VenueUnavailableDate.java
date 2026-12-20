@@ -9,6 +9,9 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "venue_unavailable_dates", uniqueConstraints = @UniqueConstraint(
         name = "uk_venue_unavailable_date", columnNames = {"venue_id", "unavailable_date"}))
+/**
+ * A venue-specific blackout date with an optional explanation.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

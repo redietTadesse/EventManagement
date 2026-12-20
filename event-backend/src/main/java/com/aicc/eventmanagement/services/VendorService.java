@@ -1,6 +1,5 @@
 package com.aicc.eventmanagement.services;
 
-import com.aicc.eventmanagement.entities.AppNotification;
 import com.aicc.eventmanagement.entities.AppNotification.Destination;
 import com.aicc.eventmanagement.entities.Event;
 import com.aicc.eventmanagement.entities.Inquiry;
@@ -58,6 +57,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Manages vendor accounts and event assignments from selection through completion. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -74,7 +74,6 @@ public class VendorService {
     private final ApplicationEventPublisher eventPublisher;
     private final WorkflowEngine workflowEngine;
     private final VendorRankingService rankingService;
-    private final NotificationService notificationService;
     private final VendorEligibilityService eligibilityService;
     private final VendorRatingService ratingService;
     private final NotificationService notifications;
@@ -90,6 +89,7 @@ public class VendorService {
             "no one came", "absent"
     );
 
+    /** Creates the vendor profile and its active login account together. */
     @Transactional
     public Vendor createVendor(CreateVendorRequest req) {
         if (userRepository.existsByUsername(req.getUsername()))
@@ -116,12 +116,14 @@ public class VendorService {
                 .phone(req.getPhone())
                 .email(req.getEmail())
                 .rating(0.0)
+                .tin(normalizeTin(req.getTin()))
                 .insuranceExpiryDate(req.getInsuranceExpiryDate())
                 .isActive(true)
                 .build();
         return vendorRepository.save(vendor);
     }
 
+    /** Creates an inactive onboarding account pending administrator review. */
     @Transactional
     public Vendor applyForOnboarding(com.aicc.eventmanagement.payload.VendorApplyRequest req) {
         if (userRepository.existsByEmail(req.getEmail())) {
@@ -160,7 +162,18 @@ public class VendorService {
                 .isActive(false)
                 .build();
         log.info("Vendor application received for company={} username={}", req.getCompanyName(), username);
-        return vendorRepository.save(vendor);
+        Vendor saved = vendorRepository.save(vendor);
+        notifications.requestEmail(user.getEmail(), "We received your vendor application",
+                "The AICC team will review your application and email you when your account is active.", null);
+        for (User admin : userRepository.findByRoleOrderByUsernameAsc(Role.ADMIN)) {
+            notifications.notifyUser(admin.getId(), Destination.ADMIN_OVERVIEW, saved.getId(),
+                    "New vendor account awaiting activation", "Open the vendor directory to review the new account.");
+        }
+        return saved;
+    }
+
+    private String normalizeTin(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private String uniqueUsernameFromEmail(String email) {
@@ -195,6 +208,7 @@ public class VendorService {
         if (req.getCompanyName() != null)      vendor.setCompanyName(req.getCompanyName());
         if (req.getServiceCategory() != null)  vendor.setServiceCategory(requireKnownCategory(req.getServiceCategory()));
         if (req.getDescription() != null)      vendor.setDescription(req.getDescription());
+        if (req.isTinProvided())              vendor.setTin(normalizeTin(req.getTin()));
         if (req.getPhone() != null)            vendor.setPhone(req.getPhone());
         if (req.getEmail() != null)            vendor.setEmail(req.getEmail());
         if (req.getActive() != null)           vendor.setActive(req.getActive());
@@ -204,6 +218,7 @@ public class VendorService {
         return vendorRepository.save(vendor);
     }
 
+    /** Toggles vendor activation while preserving terminated vendors' active login accounts. */
     @Transactional
     public Vendor toggleActive(Long id) {
         Vendor vendor = getVendorById(id);
@@ -222,9 +237,22 @@ public class VendorService {
             vendor.setFlaggedForDeactivation(false);
         }
 
+        if (!vendor.isFlaggedForDeactivation() && vendor.getUserId() != null) {
+            userRepository.findById(vendor.getUserId()).ifPresent(u -> {
+                boolean activating = willBeActive && !u.isActive();
+                if (u.isActive() != willBeActive) {
+                    u.setActive(willBeActive);
+                    userRepository.save(u);
+                }
+                if (activating) {
+                    notifications.requestEmail(u.getEmail(), "Your vendor account is active",
+                            "Sign in to the vendor portal with the username " + u.getUsername() + ".", "/login/vendor");
+                }
+            });
+        }
+
         vendor.setActive(willBeActive);
-        // Note: intentionally do NOT touch user.isActive here.
-        // User accounts are managed separately from vendor status.
+        // A terminated vendor's account remains active for the appeal notice.
 
         log.info("Toggled vendor {} active -> {}", id, willBeActive);
         return vendorRepository.save(vendor);
@@ -426,12 +454,14 @@ public class VendorService {
         log.info("Removed booked date {} for vendor {}", date, vendorId);
     }
 
+    /** Locks the event before assigning its currently required vendor categories. */
     public List<VendorAssignment> autoAssignForEvent(Long eventId) {
         Event event = lockEvent(eventId);
 
         return autoAssignForEvent(event);
     }
 
+    /** Fills unattempted categories using valid preferences first, then ranked candidates. */
     public List<VendorAssignment> autoAssignForEvent(Event event) {
         ensureEventAcceptsAssignments(event);
         String eventType = event.getInquiry().getEventType();
@@ -469,27 +499,26 @@ public class VendorService {
                             : vendorRepository.findById(vendorId);
                     Vendor candidate = prefVendor.orElse(null);
                     VendorEligibilityService.EligibilityResult eligibility = eligibilityService.evaluate(
-                            candidate, category, eventDate, event.getId(), eventType, alreadyTried);
+                            candidate, category, eventDate, event.getInquiry().getEndDate(), event.getId(), eventType, alreadyTried);
                     if (!eligibility.eligible()) {
                         excludedPreferences.add(excludedPreference(vendorId, candidate, eligibility.reason()));
                         continue;
                     }
 
                     if (candidate != null) {
-                        assignment = VendorAssignment.builder()
+                        assignment = workflowEngine.startAssignment(VendorAssignment.builder()
                                 .event(event)
                                 .vendor(candidate)
                                 .vendorName(candidate.getCompanyName())
                                 .serviceCategory(category)
-                                .status(VendorAssignmentStatus.PENDING)
                                 .selectionReason(preferredVendorIds.contains(vendorId)
-                                        ? SelectionReason.CLIENT_PREFERRED : SelectionReason.COORDINATOR_MANUAL)
+                                        ? SelectionReason.CLIENT_PREFERRED : SelectionReason.PROPOSAL_PREFERRED)
                                 .decisionSnapshot(buildClientPreferredSnapshot(
                                         category, eventDate, candidate, excludedPreferences,
                                         preferredVendorIds.contains(vendorId)))
                                 .assignedAt(LocalDateTime.now())
                                 .expiresAt(offerDeadline())
-                                .build();
+                                .build());
                         log.info("Using CLIENT-PREFERRED vendor {} for category {} on event {}",
                                 candidate.getCompanyName(), category, event.getId());
                         break;
@@ -499,22 +528,21 @@ public class VendorService {
 
             if (assignment == null) {
                 Optional<VendorRankingService.Selection> selection =
-                        rankingService.selectForEvent(event.getId(), eventType, category, eventDate);
+                        rankingService.selectForEvent(event.getId(), eventType, category, eventDate, event.getInquiry().getEndDate());
 
                 if (selection.isPresent()) {
                     VendorRankingService.Selection s = selection.get();
-                    assignment = VendorAssignment.builder()
+                    assignment = workflowEngine.startAssignment(VendorAssignment.builder()
                             .event(event)
                             .vendor(s.vendor())
                             .vendorName(s.vendor().getCompanyName())
                             .serviceCategory(category)
-                            .status(VendorAssignmentStatus.PENDING)
                             .rankingScore(s.score())
                             .selectionReason(s.reason())
                             .decisionSnapshot(s.reasoning())
                             .assignedAt(LocalDateTime.now())
                             .expiresAt(offerDeadline())
-                            .build();
+                            .build());
                     log.info("Auto-assigned {} to event {} for category {} (score {}, reason {})",
                             s.vendor().getCompanyName(), event.getId(), category,
                             s.score(), s.reason());
@@ -546,7 +574,7 @@ public class VendorService {
     private void requireEligible(Vendor vendor, Event event, String category, Set<Long> excludedVendorIds) {
         ensureEventAcceptsAssignments(event);
         VendorEligibilityService.EligibilityResult result = eligibilityService.evaluate(
-                vendor, category, event.getInquiry().getEventDate(), event.getId(),
+                vendor, category, event.getInquiry().getEventDate(), event.getInquiry().getEndDate(), event.getId(),
                 event.getInquiry().getEventType(), excludedVendorIds);
         if (!result.eligible()) {
             throw new BusinessException(result.reason(), result.code());
@@ -633,7 +661,7 @@ public class VendorService {
         snapshot.put("selectedVendorId", selected.getId());
         snapshot.put("selectedVendorName", selected.getCompanyName());
         snapshot.put("selectionReason", (clientPreferred ? SelectionReason.CLIENT_PREFERRED
-                : SelectionReason.COORDINATOR_MANUAL).name());
+                : SelectionReason.PROPOSAL_PREFERRED).name());
         snapshot.put("reasoning", source);
         snapshot.put("considered", List.of(selectedCandidate));
         snapshot.put("excluded", excluded);
@@ -681,6 +709,7 @@ public class VendorService {
         }
     }
 
+    /** Creates a coordinator-selected offer after eligibility and assignment-state checks. */
     @Transactional
     public VendorAssignment manualAssign(Long eventId, String category, Long vendorId) {
         return manualAssign(eventId, category, vendorId, "Coordinator manual assignment", null, null, null);
@@ -715,19 +744,16 @@ public class VendorService {
         escalation.currentAttempt()
                 .filter(a -> a.getStatus() == VendorAssignmentStatus.OPEN)
                 .ifPresent(open -> {
-                    workflowEngine.validateAssignmentTransition(
-                            VendorAssignmentStatus.OPEN, VendorAssignmentStatus.CANCELLED, Role.COORDINATOR);
-                    open.setStatus(VendorAssignmentStatus.CANCELLED);
+                    workflowEngine.transition(open, VendorAssignmentStatus.CANCELLED, Role.COORDINATOR);
                     assignmentRepository.save(open);
                     log.info("Cancelled open pool row {} superseded by manual assignment", open.getId());
                 });
 
-        VendorAssignment assignment = VendorAssignment.builder()
+        VendorAssignment assignment = workflowEngine.startAssignment(VendorAssignment.builder()
                 .event(event)
                 .vendor(vendor)
                 .vendorName(vendor.getCompanyName())
                 .serviceCategory(category)
-                .status(VendorAssignmentStatus.PENDING)
                 .selectionReason(SelectionReason.COORDINATOR_MANUAL)
                 .decisionSnapshot(buildCoordinatorDecisionSnapshot(
                         category, eventDate, vendor, normalizedReason, coordinatorId, coordinatorUsername,
@@ -735,7 +761,7 @@ public class VendorService {
                 .serviceOrder(serviceOrder)
                 .assignedAt(LocalDateTime.now())
                 .expiresAt(offerDeadline())
-                .build();
+                .build());
 
         VendorAssignment saved = assignmentRepository.save(assignment);
 
@@ -752,6 +778,7 @@ public class VendorService {
 
     // ============ VENDOR RESPONSE ============
 
+    /** Records the vendor's response and advances sourcing when an offer is declined. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public VendorAssignment respondToAssignment(Long assignmentId, String response, String declineReason) {
         Long eventId = assignmentRepository.findEventIdForAssignment(assignmentId)
@@ -783,19 +810,21 @@ public class VendorService {
         }
 
         if (accepted) {
+            Event event = assignment.getEvent();
+            String category = assignment.getServiceCategory();
+            LocalDate endDate = event.getInquiry().getEndDate();
+            String eventType = event.getInquiry().getEventType();
+            Set<Long> excluded = Set.copyOf(assignmentRepository.findDeclinedVendorIds(event.getId(), category));
             VendorEligibilityService.EligibilityResult eligibility = eligibilityService.evaluate(
-                    assignment.getVendor(), assignment.getServiceCategory(), eventDate,
-                    assignment.getEvent().getId(), assignment.getEvent().getInquiry().getEventType(),
-                    Set.copyOf(assignmentRepository.findDeclinedVendorIds(
-                            assignment.getEvent().getId(), assignment.getServiceCategory())));
+                    assignment.getVendor(), category, eventDate, endDate, event.getId(), eventType,
+                    excluded, assignment.isReconfirmation());
             if (!eligibility.eligible()) {
                 throw new BusinessException(
                         eligibility.reason(), eligibility.code()
                 );
             }
-            workflowEngine.validateAssignmentTransition(
-                    VendorAssignmentStatus.PENDING, VendorAssignmentStatus.ACCEPTED, Role.VENDOR);
-            assignment.setStatus(VendorAssignmentStatus.ACCEPTED);
+            workflowEngine.transition(assignment, VendorAssignmentStatus.ACCEPTED, Role.VENDOR);
+            assignment.setReconfirmation(false);
             assignment.setRespondedAt(LocalDateTime.now());
             VendorAssignment saved = assignmentRepository.save(assignment);
             eventPublisher.publishEvent(new VendorAssignmentEvent(this, saved));
@@ -803,9 +832,8 @@ public class VendorService {
             return saved;
         }
 
-        workflowEngine.validateAssignmentTransition(
-                VendorAssignmentStatus.PENDING, VendorAssignmentStatus.DECLINED, Role.VENDOR);
-        assignment.setStatus(VendorAssignmentStatus.DECLINED);
+        workflowEngine.transition(assignment, VendorAssignmentStatus.DECLINED, Role.VENDOR);
+        assignment.setReconfirmation(false);
         assignment.setDeclineReason(declineReason);
         assignment.setRespondedAt(LocalDateTime.now());
         assignmentRepository.save(assignment);
@@ -821,6 +849,7 @@ public class VendorService {
     // ============ ADVANCE AFTER A FAILED ATTEMPT ============
 
     /** Try the next ranked candidate within the automatic offer limit. */
+    /** Keeps a declined or expired offer in history and makes a new offer or open slot. */
     @Transactional
     public void advanceAfterFailedAttempt(VendorAssignment failedAttempt, Role triggeringRole) {
         Event event = failedAttempt.getEvent();
@@ -831,7 +860,8 @@ public class VendorService {
                 category, event.getId(), failedAttempt.getId(), failedAttempt.getStatus());
 
         SelectionReason reason = failedAttempt.getSelectionReason();
-        if (reason == SelectionReason.COORDINATOR_MANUAL || reason == SelectionReason.COORDINATOR_FORCED
+        if ((reason == SelectionReason.COORDINATOR_MANUAL && !isLegacyProposalChoice(failedAttempt))
+                || reason == SelectionReason.COORDINATOR_FORCED
                 || reason == SelectionReason.POOL_CLAIM) {
             flagCoordinatorAction(event, category, "The follow-up offer ended without acceptance.");
             return;
@@ -843,7 +873,7 @@ public class VendorService {
         }
 
         Optional<VendorRankingService.Selection> selection =
-                rankingService.selectForEvent(event.getId(), event.getInquiry().getEventType(), category, eventDate);
+                rankingService.selectForEvent(event.getId(), event.getInquiry().getEventType(), category, eventDate, event.getInquiry().getEndDate());
 
         if (selection.isEmpty()) {
             flagCoordinatorAction(event, category, "No eligible untried vendor was available.");
@@ -852,18 +882,17 @@ public class VendorService {
 
         VendorRankingService.Selection s = selection.get();
 
-        VendorAssignment newAssignment = VendorAssignment.builder()
+        VendorAssignment newAssignment = workflowEngine.startAssignment(VendorAssignment.builder()
                 .event(event)
                 .vendor(s.vendor())
                 .vendorName(s.vendor().getCompanyName())
                 .serviceCategory(category)
-                .status(VendorAssignmentStatus.PENDING)
                 .rankingScore(s.score())
                 .selectionReason(s.reason())
                 .decisionSnapshot(s.reasoning())
                 .assignedAt(LocalDateTime.now())
                 .expiresAt(offerDeadline())
-                .build();
+                .build());
 
         VendorAssignment saved = assignmentRepository.save(newAssignment);
 
@@ -871,6 +900,18 @@ public class VendorService {
 
         log.info("Reassigned {} to vendor {} for event {} (score {}, reason {})",
                 category, s.vendor().getCompanyName(), event.getId(), s.score(), s.reason());
+    }
+
+    private boolean isLegacyProposalChoice(VendorAssignment assignment) {
+        // Earlier initial shortlist offers were labelled MANUAL. Preserve their
+        // recorded history while distinguishing them from a human recovery offer.
+        if (assignment.getDecisionSnapshot() == null) return false;
+        try {
+            return "Selected from the vendors listed in the accepted proposal".equals(
+                    objectMapper.readTree(assignment.getDecisionSnapshot()).path("reasoning").asText());
+        } catch (JsonProcessingException exception) {
+            return false;
+        }
     }
 
     @Transactional
@@ -914,6 +955,7 @@ public class VendorService {
      * actor as a decline. That also keeps the resulting event rollup inside the roles
      * already permitted for AWAITING_VENDORS to NEEDS_COORDINATOR.
      */
+    /** Expires overdue pending offers and advances each affected category. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public int expireStaleOffers() {
         LocalDateTime now = LocalDateTime.now();
@@ -926,10 +968,7 @@ public class VendorService {
             VendorAssignment assignment = assignmentRepository.findById(offer.getId()).orElse(null);
             if (assignment == null || assignment.getStatus() != VendorAssignmentStatus.PENDING
                     || assignment.getExpiresAt() == null || assignment.getExpiresAt().isAfter(now)) continue;
-            workflowEngine.validateAssignmentTransition(
-                    VendorAssignmentStatus.PENDING, VendorAssignmentStatus.EXPIRED, Role.VENDOR);
-
-            assignment.setStatus(VendorAssignmentStatus.EXPIRED);
+            workflowEngine.transition(assignment, VendorAssignmentStatus.EXPIRED, Role.VENDOR);
             assignmentRepository.save(assignment);
 
             eventPublisher.publishEvent(new VendorAssignmentEvent(this, assignment));
@@ -948,22 +987,23 @@ public class VendorService {
         return expired;
     }
 
+    /** Completes accepted vendor assignments as part of event completion. */
     @Transactional
     public void completeAssignmentsForEvent(Long eventId, Role triggeringRole) {
         List<VendorAssignment> assignments = assignmentRepository.findByEventId(eventId);
         int closed = 0;
         for (VendorAssignment a : assignments) {
             if (a.getStatus() == VendorAssignmentStatus.ACCEPTED) {
-                workflowEngine.validateAssignmentTransition(
-                        VendorAssignmentStatus.ACCEPTED, VendorAssignmentStatus.COMPLETED, triggeringRole);
-                a.setStatus(VendorAssignmentStatus.COMPLETED);
+                workflowEngine.transition(a, VendorAssignmentStatus.COMPLETED, triggeringRole);
                 assignmentRepository.save(a);
+                eventPublisher.publishEvent(new VendorAssignmentEvent(this, a));
                 closed++;
             }
         }
         log.info("Completed {} accepted assignment(s) for event {}", closed, eventId);
     }
 
+    /** Cancels live vendor assignments when their event is cancelled. */
     @Transactional
     public void cancelAssignmentsForEvent(Long eventId, Role triggeringRole) {
         List<VendorAssignment> assignments = assignmentRepository.findByEventId(eventId);
@@ -973,9 +1013,9 @@ public class VendorService {
             if (s == VendorAssignmentStatus.ACCEPTED
                     || s == VendorAssignmentStatus.PENDING
                     || s == VendorAssignmentStatus.OPEN) {
-                workflowEngine.validateAssignmentTransition(s, VendorAssignmentStatus.CANCELLED, triggeringRole);
-                a.setStatus(VendorAssignmentStatus.CANCELLED);
+                workflowEngine.transition(a, VendorAssignmentStatus.CANCELLED, triggeringRole);
                 assignmentRepository.save(a);
+                eventPublisher.publishEvent(new VendorAssignmentEvent(this, a));
                 cancelled++;
             }
         }
@@ -1015,19 +1055,8 @@ public class VendorService {
             return;
         }
 
-        workflowEngine.validateTransition(current, target, triggeringRole);
-        event.setStatus(target);
+        workflowEngine.transition(event, target, triggeringRole);
         eventRepository.save(event);
-
-        if (target == EventStatus.CONFIRMED && current != EventStatus.CONFIRMED) {
-            notificationService.notifyUser(
-                    event.getInquiry().getClientId(),
-                    AppNotification.Destination.CLIENT_EVENT,
-                    event.getId(),
-                    "Your event is confirmed",
-                    "All required vendors have accepted. Your event is now confirmed."
-            );
-        }
 
         eventPublisher.publishEvent(new WorkflowTransitionEvent(
                 this,
@@ -1041,6 +1070,7 @@ public class VendorService {
                 event.getId(), current, target, anyExhausted, allResolved, triggeringRole);
     }
 
+    /** Atomically claims an open pool assignment so only one vendor can win the offer. */
     @Transactional
     public VendorAssignment claimOpenAssignment(Long assignmentId, Long vendorId) {
         VendorAssignment assignment = assignmentRepository.findById(assignmentId)
@@ -1067,11 +1097,8 @@ public class VendorService {
                 Set.copyOf(assignmentRepository.findTriedVendorIds(
                         assignment.getEvent().getId(), assignment.getServiceCategory())));
 
-        workflowEngine.validateAssignmentTransition(
-                VendorAssignmentStatus.OPEN, VendorAssignmentStatus.PENDING, Role.VENDOR);
-
-        int rowsUpdated = assignmentRepository.claimOpenAssignment(
-                assignmentId, vendorId, offerDeadline());
+        int rowsUpdated = workflowEngine.claimOpenAssignment(assignmentRepository,
+                assignmentId, vendorId, offerDeadline(), Role.VENDOR);
         if (rowsUpdated == 0) {
             throw new BusinessException(
                     "Assignment was claimed by another vendor",
@@ -1079,6 +1106,7 @@ public class VendorService {
         }
 
         assignment = assignmentRepository.findById(assignmentId).orElseThrow();
+        eventPublisher.publishEvent(new VendorAssignmentEvent(this, assignment));
         log.info("Vendor {} claimed open assignment {}", vendorId, assignmentId);
         evaluateEventRollup(assignment.getEvent(), Role.VENDOR);
         return assignment;
@@ -1218,6 +1246,7 @@ public class VendorService {
         return assignmentRepository.findByVendorIdAndStatus(vendorId, VendorAssignmentStatus.PENDING);
     }
 
+    /** Reissues pending offers to affected vendors after moving the event dates. */
     @Transactional
     public int requestVendorReconfirmationForEventDateChange(Long eventId) {
         List<VendorAssignment> assignments = assignmentRepository.findByEventId(eventId);
@@ -1232,9 +1261,9 @@ public class VendorService {
 
             VendorAssignmentStatus oldStatus = assignment.getStatus();
             if (oldStatus == VendorAssignmentStatus.ACCEPTED) {
-                workflowEngine.validateAssignmentTransition(oldStatus, VendorAssignmentStatus.PENDING, Role.COORDINATOR);
+                workflowEngine.transition(assignment, VendorAssignmentStatus.PENDING, Role.COORDINATOR);
+                assignment.setReconfirmation(true);
             }
-            assignment.setStatus(VendorAssignmentStatus.PENDING);
             assignment.setRespondedAt(null);
             assignment.setExpiresAt(newDeadline);
             VendorAssignment saved = assignmentRepository.save(assignment);
@@ -1252,6 +1281,7 @@ public class VendorService {
         return requiredCategoriesFor(event);
     }
 
+    /** Returns the current ranker decision and exclusions without mutating assignment state. */
     @Transactional(readOnly = true)
     public VendorDecisionPreviewResponse previewVendorDecision(Long eventId, String category) {
         Event event = eventRepository.findById(eventId)
@@ -1263,7 +1293,7 @@ public class VendorService {
         }
 
         VendorRankingService.DecisionPreview preview = rankingService.previewForEvent(
-                eventId, inquiry.getEventType(), category, eventDate);
+                eventId, inquiry.getEventType(), category, eventDate, inquiry.getEndDate());
         List<VendorDecisionPreviewResponse.EligibleVendor> eligible = new ArrayList<>();
         for (int index = 0; index < preview.eligible().size(); index++) {
             VendorRankingService.Ranked candidate = preview.eligible().get(index);
@@ -1271,7 +1301,7 @@ public class VendorService {
                     candidate.vendor().getId(), candidate.vendor().getCompanyName(), index + 1,
                     candidate.score() * 100.0, candidate.rating(), candidate.qualityScore() * 100.0,
                     candidate.workloadScore() * 100.0, candidate.rotationScore() * 100.0,
-                    "Passed event-specific service, account, insurance, prior-attempt, and availability checks."));
+                    "Passed the eligibility checks for this event."));
         }
         List<VendorDecisionPreviewResponse.ExcludedVendor> excluded = preview.excluded().stream()
                 .map(candidate -> new VendorDecisionPreviewResponse.ExcludedVendor(
@@ -1320,6 +1350,7 @@ public class VendorService {
                                 vendor,
                                 assignment.getServiceCategory(),
                                 assignment.getEvent().getInquiry().getEventDate(),
+                                assignment.getEvent().getInquiry().getEndDate(),
                                 assignment.getEvent().getId(),
                                 assignment.getEvent().getInquiry().getEventType(),
                                 Set.copyOf(assignmentRepository.findTriedVendorIds(
@@ -1332,6 +1363,7 @@ public class VendorService {
         return assignmentRepository.findByStatus(VendorAssignmentStatus.OPEN);
     }
 
+    /** Lets a coordinator force an eligible vendor into an existing open pool slot. */
     @Transactional
     public VendorAssignment forceAssignToOpenAssignment(Long assignmentId, Long vendorId) {
         return forceAssignToOpenAssignment(
@@ -1362,10 +1394,8 @@ public class VendorService {
                         assignment.getEvent().getId(), assignmentCategory)));
         String normalizedReason = requireCoordinatorReason(reason);
 
-        workflowEngine.validateAssignmentTransition(
-                VendorAssignmentStatus.OPEN, VendorAssignmentStatus.PENDING, Role.COORDINATOR);
-        int rowsUpdated = assignmentRepository.claimOpenAssignment(
-                assignmentId, vendorId, offerDeadline());
+        int rowsUpdated = workflowEngine.claimOpenAssignment(assignmentRepository,
+                assignmentId, vendorId, offerDeadline(), Role.COORDINATOR);
         if (rowsUpdated == 0) {
             throw new BusinessException("Assignment is no longer open", "ASSIGNMENT_ALREADY_CLAIMED");
         }

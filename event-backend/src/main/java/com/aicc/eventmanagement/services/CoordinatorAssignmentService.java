@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 
+/** Manages coordinator ownership of inquiries and events, including handovers. */
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -20,6 +21,7 @@ public class CoordinatorAssignmentService {
     private final InquiryRepository inquiries;
     private final UserRepository users;
     private final EventIssueRepository issues;
+    private final NotificationService notifications;
 
     private User actor(String username) {
         return users.findByUsername(username).orElseThrow(() -> new AccessDeniedException("User not found"));
@@ -35,12 +37,14 @@ public class CoordinatorAssignmentService {
                 EventStatus.PROPOSAL_REJECTED).contains(status);
     }
 
+    /** Returns the current owner and handover history for an inquiry. */
     @Transactional(readOnly = true)
     public Ownership get(Long id) {
         Inquiry inquiry = inquiries.findById(id).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
         return view(inquiry);
     }
 
+    /** Counts active inquiry and event work for each coordinator. */
     @Transactional(readOnly = true)
     public List<Workload> workloads() {
         List<Inquiry> current = inquiries.findAll().stream().filter(this::active).toList();
@@ -55,6 +59,7 @@ public class CoordinatorAssignmentService {
         return inquiry.getCoordinator() != null && inquiry.getCoordinator().getId().equals(user.getId());
     }
 
+    /** Lets an active coordinator claim unassigned work under the inquiry lock. */
     public Ownership claim(Long id, String username) {
         User user = actor(username);
         if (user.getRole() != Role.COORDINATOR || !user.isActive()) {
@@ -70,6 +75,7 @@ public class CoordinatorAssignmentService {
         return view(inquiry);
     }
 
+    /** Reassigns work only if its coordinator has not changed since the request was opened. */
     public Ownership assign(Long id, Assign request, String username) {
         User actor = actor(username);
         if (actor.getRole() != Role.ADMIN) throw new AccessDeniedException("Only administrators can reassign work");
@@ -85,6 +91,7 @@ public class CoordinatorAssignmentService {
         return view(inquiry);
     }
 
+    /** Assigns an unowned inquiry to its first active coordinator before proposal work. */
     public Inquiry pickUpForProposal(Long id, String username) {
         User user = actor(username);
         if (user.getRole() != Role.COORDINATOR || !user.isActive()) {
@@ -120,6 +127,24 @@ public class CoordinatorAssignmentService {
             transferIssues(inquiry.getEvent().getId(), previous, coordinator, actor);
         }
         inquiries.saveAndFlush(inquiry);
+        boolean hasEvent = inquiry.getEvent() != null;
+        Long reference = hasEvent ? inquiry.getEvent().getId() : inquiry.getId();
+        AppNotification.Destination staffDestination = hasEvent
+                ? AppNotification.Destination.COORDINATOR_EVENT : AppNotification.Destination.COORDINATOR_INQUIRY;
+        if (!coordinator.getId().equals(actor.getId())) {
+            notifications.notifyUser(coordinator.getId(), staffDestination, reference,
+                    "Work assigned to you", "You are now handling inquiry #" + inquiry.getId()
+                            + ". Review its booking actions and any outstanding event issues. Handover reason: " + reason);
+        }
+        if (previous != null) {
+            if (!previous.getId().equals(actor.getId()))
+                notifications.notifyUser(previous.getId(), staffDestination, reference, "Work handed to another coordinator",
+                        "Inquiry #" + inquiry.getId() + " is now handled by " + Person.from(coordinator).name() + ".");
+            notifications.notifyUser(inquiry.getClientId(), hasEvent
+                            ? AppNotification.Destination.CLIENT_EVENT : AppNotification.Destination.CLIENT_INQUIRY,
+                    reference, "Your coordinator changed", Person.from(coordinator).name()
+                            + " is now handling your event request. Open your record to view the coordinator details.");
+        }
     }
 
     private void transferIssues(Long eventId, User previous, User coordinator, User actor) {

@@ -1,7 +1,9 @@
 
+import AppearanceChoice from './Appearance';
 import { useEffect, useState } from 'react';
 import {
   Link,
+  Navigate,
   useLocation,
   useNavigate,
   useParams,
@@ -12,45 +14,25 @@ import GoogleClientSignIn from './GoogleClientSignIn';
 import api from '../api/axios';
 import { ROLE_DASHBOARDS } from '../utils/roles';
 
-import {
-  BuildingOfficeIcon,
-  UserGroupIcon,
-  ClipboardDocumentListIcon,
-  ShieldCheckIcon,
-  ArrowLeftIcon,
-} from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, ArrowRightIcon, BuildingOffice2Icon, CalendarDaysIcon, ClipboardDocumentListIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
+import Brand from './Brand';
 
-const PORTAL_LABELS = {
-  client: {
-    label: 'Client',
-    icon: BuildingOfficeIcon,
-    color: 'from-indigo-500 to-indigo-600',
-  },
-  vendor: {
-    label: 'Vendor',
-    icon: UserGroupIcon,
-    color: 'from-emerald-500 to-emerald-600',
-  },
-  coordinator: {
-    label: 'Coordinator',
-    icon: ClipboardDocumentListIcon,
-    color: 'from-slate-600 to-slate-700',
-  },
-  admin: {
-    label: 'Administrator',
-    icon: ShieldCheckIcon,
-    color: 'from-amber-500 to-amber-600',
-  },
+const portalLabels = { client: 'Client', coordinator: 'Coordinator', vendor: 'Vendor', admin: 'Administrator' };
+const portalRoles = { client: 'CLIENT', coordinator: 'COORDINATOR', vendor: 'VENDOR', admin: 'ADMIN' };
+const portalForRole = role => Object.keys(portalRoles).find(key => portalRoles[key] === role);
+const portalDetails = {
+  client: ['Plan an event and manage your booking', CalendarDaysIcon],
+  coordinator: ['Handle inquiries, events and vendors', ClipboardDocumentListIcon],
+  vendor: ['Review offers and event assignments', WrenchScrewdriverIcon],
+  admin: ['Manage the center and review performance', BuildingOffice2Icon],
 };
-
-const SIGNUP_ALLOWED = ['client', undefined];
 
 export default function Login() {
   const { portal } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { login, registerClient, dispatch } = useApp();
+  const { login, registerClient, dispatch, state } = useApp();
 
   const [mode, setMode] = useState('signin');
 
@@ -65,15 +47,35 @@ export default function Login() {
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const portalKey = portal?.toLowerCase();
-  const portalInfo = PORTAL_LABELS[portalKey];
-  const portalLabel = portalInfo?.label;
+  const requestedPortal = portal?.toLowerCase();
+  const hasExplicitPortal = Object.hasOwn(portalLabels, requestedPortal ?? '');
+  const portalKey = hasExplicitPortal ? requestedPortal : 'client';
+  const portalLabel = portalLabels[portalKey];
 
-  const signupAllowed = portalKey
-    ? SIGNUP_ALLOWED.includes(portalKey)
-    : true;
+  const signupAllowed = portalKey === 'client';
 
-  useEffect(() => { window.scrollTo(0, 0); }, [portalKey]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setMode('signin');
+    setError('');
+    setNotice('');
+  }, [portalKey]);
+
+  const destinationFor = (user) => {
+    const dashboard = ROLE_DASHBOARDS[user?.role] || '/';
+    const rolePrefix = dashboard.slice(0, dashboard.lastIndexOf('/') + 1);
+    const returnTo = location.state?.returnTo;
+    const canReturn =
+      rolePrefix !== '/' &&
+      typeof returnTo === 'string' &&
+      returnTo.startsWith(rolePrefix) &&
+      !returnTo.startsWith('//');
+    return canReturn ? returnTo : dashboard;
+  };
+
+  // An authenticated user should not see the sign-in forms again.
+  if (state?.currentUser) return <Navigate to={destinationFor(state.currentUser)} replace />;
+
   const handleChange = (e) => {
     setForm((previous) => ({
       ...previous,
@@ -91,30 +93,21 @@ export default function Login() {
     try {
       const data = await login(
         form.username,
-        form.password
+        form.password,
+        hasExplicitPortal ? portalRoles[portalKey] : null
       );
 
-      const dashboard = ROLE_DASHBOARDS[data?.role] || '/';
-
-      // Preserve main branch's return-to-page behavior.
-      const rolePrefix = dashboard.slice(
-        0,
-        dashboard.lastIndexOf('/') + 1
-      );
-
-      const returnTo = location.state?.returnTo;
-
-      const canReturn =
-        rolePrefix !== '/' &&
-        typeof returnTo === 'string' &&
-        returnTo.startsWith(rolePrefix) &&
-        !returnTo.startsWith('//');
-
-      navigate(
-        canReturn ? returnTo : dashboard,
-        { replace: true }
-      );
+      navigate(destinationFor(data), { replace: true });
     } catch (err) {
+      if (err.code === 'ROLE_MISMATCH') {
+        const correctPortal = portalForRole(String(err.role || '').toUpperCase());
+        const portalName = correctPortal ? portalLabels[correctPortal] : 'correct';
+        setError(
+          `This account belongs to the ${portalName} portal. Sign in through the ${portalName} portal instead.`
+        );
+        return;
+      }
+
       let errorMsg =
         'Login failed. Check your credentials.';
 
@@ -155,7 +148,7 @@ export default function Login() {
 
       setError(
         (response && typeof response === 'object'
-          ? response.message
+          ? response.details?.email || response.message
           : response) || 'Registration failed'
       );
     } finally {
@@ -167,59 +160,29 @@ export default function Login() {
     'w-full px-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all duration-200 bg-white';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50 to-slate-50 flex items-center justify-center px-4 py-8 sm:py-12">
-
-      {/* Background */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-indigo-200 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-emerald-200 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-blob animation-delay-2000" />
-      </div>
-
-      <div className="relative w-full max-w-md">
-
-        {/* Back navigation */}
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors mb-6"
-        >
-          <ArrowLeftIcon className="w-4 h-4" />
-          Back to AICC
-        </Link>
-
-        {/* Authentication card */}
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 sm:p-8">
-
-          {/* Portal identity */}
-          {portalInfo && (
-            <div className="flex items-center justify-center mb-6">
-              <div
-                className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${portalInfo.color} flex items-center justify-center shadow-lg`}
-              >
-                <portalInfo.icon className="w-8 h-8 text-white" />
-              </div>
-            </div>
-          )}
-
-          <h2 className="text-2xl sm:text-3xl font-bold text-center text-slate-900 mb-2">
-            {mode === 'signin'
-              ? 'Welcome back'
-              : 'Create account'}
-          </h2>
-
-          <p className="text-center text-sm text-slate-600 mb-6">
-            {mode === 'signin'
-              ? portalLabel
-                ? `Sign in to the ${portalLabel} Portal`
-                : 'Sign in to your portal'
-              : portalLabel
-                ? `Create your ${portalLabel} Portal account`
-                : 'Create a client account'}
-          </p>
-
+    <main className="portal-access">
+      <header className="portal-access-header"><Brand compact light/><AppearanceChoice/><Link to="/"><ArrowLeftIcon className="w-4 h-4" aria-hidden="true"/>Back to AICC</Link></header>
+      <div className="portal-access-grid">
+        <section className="portal-choice" aria-labelledby="portal-choice-title">
+          <h2 id="portal-choice-title">Choose your portal</h2>
+          <nav aria-label="Sign-in portals">
+            {Object.entries(portalLabels).map(([key, label]) => {
+              const [description, Icon] = portalDetails[key];
+              return <Link key={key} to={'/login/' + key} state={location.state} aria-label={label}
+                aria-current={portalKey === key ? 'page' : undefined}>
+                <Icon aria-hidden="true"/><span><strong>{label}</strong><small>{description}</small></span><ArrowRightIcon aria-hidden="true"/>
+              </Link>;
+            })}
+          </nav>
+        </section>
+        <div className="signin-form portal-credentials">
+          <h1>{mode === 'signin' || !signupAllowed ? portalLabel + ' sign-in' : 'Create a client account'}</h1>
           {/* Success notice */}
           {signupAllowed && <GoogleClientSignIn onSignedIn={async token=>{
             localStorage.setItem('token',token);
-            try { const {data}=await api.get('/users/me');dispatch({type:'LOGIN',payload:data});
+            try { const {data}=await api.get('/users/me');
+              if (data.role !== 'CLIENT') throw new Error('Google sign-in requires a client account.');
+              dispatch({type:'LOGIN',payload:data});
               const destination=location.state?.returnTo;
               navigate(typeof destination==='string'&&destination.startsWith('/client/')?destination:'/client/dashboard',{replace:true});
             } catch(error){localStorage.removeItem('token');throw error;}
@@ -243,7 +206,7 @@ export default function Login() {
             </div>
           )}
 
-          {mode === 'signin' ? (
+          {mode === 'signin' || !signupAllowed ? (
 
             /* Sign in */
             <form
@@ -318,7 +281,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-semibold py-3 rounded-xl transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
+                className="btn-primary w-full"
               >
                 {submitting ? (
                   <span className="flex items-center justify-center gap-2">
@@ -348,11 +311,8 @@ export default function Login() {
                 )}
               </button>
 
-              {/* Demo credentials */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                <p className="text-xs font-medium text-slate-700 mb-2">
-                  Demo credentials:
-                </p>
+              <p className="text-sm"><Link to="/forgot-password" className="font-semibold text-indigo-700 hover:underline">Forgot your password?</Link></p>
+              {import.meta.env.DEV && <details className="demo-accounts"><summary>Local demonstration accounts</summary>
 
                 <div className="space-y-1 text-xs text-slate-600">
 
@@ -374,7 +334,7 @@ export default function Login() {
                   ))}
 
                 </div>
-              </div>
+              </details>}
 
               {(!portalKey || portalKey === 'vendor') && (
                 <p className="text-center text-sm text-slate-600">
@@ -492,6 +452,7 @@ export default function Login() {
                   type="email"
                   name="email"
                   autoComplete="email"
+                  maxLength={100}
                   className={inputClass}
                   value={form.email}
                   onChange={handleChange}
@@ -525,7 +486,7 @@ export default function Login() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-semibold py-3 rounded-xl transition-all duration-200 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98]"
+                className="btn-primary w-full"
               >
                 {submitting ? (
                   <span className="flex items-center justify-center gap-2">
@@ -575,31 +536,6 @@ export default function Login() {
         </div>
       </div>
 
-      <style>{`
-        @keyframes blob {
-          0% {
-            transform: translate(0px, 0px) scale(1);
-          }
-          33% {
-            transform: translate(30px, -50px) scale(1.1);
-          }
-          66% {
-            transform: translate(-20px, 20px) scale(0.9);
-          }
-          100% {
-            transform: translate(0px, 0px) scale(1);
-          }
-        }
-
-        .animate-blob {
-          animation: blob 7s infinite;
-        }
-
-        .animation-delay-2000 {
-          animation-delay: 2s;
-        }
-      `}</style>
-
-    </div>
+    </main>
   );
 }

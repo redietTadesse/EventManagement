@@ -6,14 +6,20 @@ import com.aicc.eventmanagement.enums.VendorApplicationStatus;
 import com.aicc.eventmanagement.payload.JwtResponse;
 import com.aicc.eventmanagement.payload.LoginRequest;
 import com.aicc.eventmanagement.payload.SignupRequest;
+import com.aicc.eventmanagement.payload.UserResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
 import com.aicc.eventmanagement.security.JwtUtils;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Handles password sign-in and public client registration. Public registration can create client accounts
+ * only; staff and vendor accounts are created through administrator workflows.
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -30,6 +36,7 @@ public class AuthController {
     @Autowired
     JwtUtils jwtUtils;
 
+    /** Signs in active users; pending vendor applicants get a status message only when their password matches. */
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest) {
         User user = userRepository.findByUsername(loginRequest.getUsername()).orElse(null);
@@ -44,8 +51,8 @@ public class AuthController {
         }
         if (!user.isActive()) return ResponseEntity.status(403).body("This account is inactive. Contact the administrator.");
 
-        String jwt = jwtUtils.generateJwtToken(user.getUsername(), user.getRole().name());
-        return ResponseEntity.ok(new JwtResponse(jwt, user.getRole().name()));
+        String jwt = jwtUtils.generateJwtToken(user.getUsername(), user.getRole().name(), user.getTokenVersion());
+        return ResponseEntity.ok(new JwtResponse(jwt, UserResponse.from(user)));
     }
 
     // Only true when the password also matches, so this cannot be used to discover who has applied.
@@ -59,8 +66,9 @@ public class AuthController {
                 .isPresent();
     }
 
+    /** Creates only client accounts, preventing public requests from provisioning staff or vendor roles. */
     @PostMapping("/register")
-    public ResponseEntity<?> registerUser(@RequestBody SignupRequest signUpRequest) {
+    public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signUpRequest) {
         // Public self-registration may only create CLIENT accounts.
         // Vendor and Coordinator accounts are provisioned by administration (see db/admin_seed.sql).
         if (signUpRequest.getRole() != Role.CLIENT) {

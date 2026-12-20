@@ -4,9 +4,12 @@ import api from '../api/axios';
 export default function VendorSuggestions({
   category,
   eventDate,
+  endDate,
+  eventType,
   eventId,
   excludeVendorId,
   selectedVendorIds = [],
+  clientPreferences = [],
   onSelectVendor,
   actionLabel = 'Select for shortlist',
 }) {
@@ -27,6 +30,8 @@ export default function VendorSuggestions({
       setError('');
       try {
         const params = { date: eventDate };
+        if (endDate) params.endDate = endDate;
+        if (eventType) params.eventType = eventType;
         if (excludeVendorId) params.excludeVendorId = excludeVendorId;
         if (eventId) {
           const response = await api.get(
@@ -55,7 +60,7 @@ export default function VendorSuggestions({
 
     load();
     return () => { cancelled = true; };
-  }, [category, eventDate, eventId, excludeVendorId]);
+  }, [category, eventDate, endDate, eventType, eventId, excludeVendorId]);
 
   if (!category || !eventDate) {
     return <p className="py-5 text-sm text-slate-500">Select a category and event date to see suggestions.</p>;
@@ -96,6 +101,7 @@ export default function VendorSuggestions({
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex items-center gap-2">
                   <h5 className="font-semibold text-slate-800">{suggestion.companyName || 'Unknown vendor'}</h5>
+                  {clientPreferences?.includes(vendorId) && <strong className="client-room-pick">Requested by client</strong>}
                   {index === 0 && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">Top match</span>}
                 </div>
                 <div className="mb-2 flex items-center gap-2">

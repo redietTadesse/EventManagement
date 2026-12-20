@@ -11,6 +11,10 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 
+/**
+ * Moves an inquiry through contract signing and receipt review to booking. Clients and coordinators can use
+ * these routes, and the service checks their access to the inquiry.
+ */
 @RestController
 @RequestMapping("/api/v1/inquiries/{id}/booking-agreement")
 @RequiredArgsConstructor
@@ -18,7 +22,7 @@ import java.io.IOException;
 public class BookingAgreementController {
     private final BookingAgreementService agreements;
 
-    public record Signature(String name, String revision, boolean consent) {}
+    public record Signature(String name, String revision, boolean consent, boolean rememberName) {}
     public record Rejection(String reason, String receiptUploadedAt) {}
     public record Verification(String receiptUploadedAt) {}
 
@@ -27,6 +31,7 @@ public class BookingAgreementController {
         return agreements.view(id, user.getUsername());
     }
 
+    /** Records a party's signature after consent to the displayed agreement revision. */
     @PostMapping("/signature")
     public BookingAgreementService.View sign(@PathVariable Long id, @RequestBody Signature signature,
                                              @AuthenticationPrincipal UserDetails user) {
@@ -34,7 +39,7 @@ public class BookingAgreementController {
             throw new com.aicc.eventmanagement.exceptions.BusinessException(
                     "Confirm that you agree to the terms before signing.", "SIGNATURE_CONSENT_REQUIRED");
         }
-        return agreements.sign(id, user.getUsername(), signature.name(), signature.revision());
+        return agreements.sign(id, user.getUsername(), signature.name(), signature.revision(), signature.rememberName());
     }
 
     @PostMapping(value = "/receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -59,6 +64,7 @@ public class BookingAgreementController {
         return agreements.reject(id, user.getUsername(), rejection.reason(), rejection.receiptUploadedAt());
     }
 
+    /** Verifies the submitted receipt and completes the inquiry-to-event booking transition. */
     @PostMapping("/receipt/verify")
     public EventResponse verify(@PathVariable Long id, @RequestBody Verification verification,
                                 @AuthenticationPrincipal UserDetails user) {
