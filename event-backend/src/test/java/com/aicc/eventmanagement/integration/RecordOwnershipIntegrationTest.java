@@ -16,6 +16,7 @@ import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorAssignmentRepository;
 import com.aicc.eventmanagement.repositories.VendorRepository;
 import com.aicc.eventmanagement.security.JwtUtils;
+import com.aicc.eventmanagement.services.VendorService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.vendor.identity-verification-required=true")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
@@ -52,6 +53,7 @@ class RecordOwnershipIntegrationTest {
     @Autowired private VendorRepository vendorRepository;
     @Autowired private VendorAssignmentRepository assignmentRepository;
     @Autowired private ChecklistRepository checklistRepository;
+    @Autowired private VendorService vendorService;
 
     private User clientA;
     private User clientB;
@@ -103,6 +105,79 @@ class RecordOwnershipIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/vendors/me/fayda").header("Authorization", token(vendorUserB)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.verifiedAt").doesNotExist());
+    }
+
+    @Test
+    void unverifiedVendorCannotClaimOrAcceptNewWork() throws Exception {
+        eventB.setStatus(EventStatus.AWAITING_VENDORS);
+        eventRepository.saveAndFlush(eventB);
+        VendorAssignment open = assignmentRepository.save(VendorAssignment.builder()
+                .event(eventB).serviceCategory("av").status(VendorAssignmentStatus.OPEN).build());
+        String vendorToken = token(vendorUserA);
+
+        mockMvc.perform(get("/api/v1/vendors/me/fayda").header("Authorization", vendorToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.required").value(true));
+        mockMvc.perform(get("/api/v1/assignments/open").header("Authorization", vendorToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(post("/api/v1/assignments/{id}/claim", open.getId()).header("Authorization", vendorToken))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VENDOR_IDENTITY_UNVERIFIED"));
+        mockMvc.perform(patch("/api/v1/assignments/{id}/respond", assignmentA.getId())
+                        .header("Authorization", vendorToken).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"response\":\"ACCEPTED\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VENDOR_IDENTITY_UNVERIFIED"));
+
+        assertThat(open.getStatus()).isEqualTo(VendorAssignmentStatus.OPEN);
+        assertThat(assignmentA.getStatus()).isEqualTo(VendorAssignmentStatus.PENDING);
+    }
+
+    @Test
+    void verifiedVendorCanAcceptAndUnverifiedVendorCanReconfirmExistingWork() throws Exception {
+        userRepository.recordFaydaSandboxVerification(vendorUserA.getId(), java.time.Instant.now(), Role.VENDOR);
+        assignmentB.setStatus(VendorAssignmentStatus.ACCEPTED);
+        assignmentRepository.saveAndFlush(assignmentB);
+        assertThat(vendorService.requestVendorReconfirmationForEventDateChange(eventB.getId())).isEqualTo(1);
+        assertThat(assignmentB.isReconfirmation()).isTrue();
+
+        for (VendorAssignment assignment : java.util.List.of(assignmentA, assignmentB)) {
+            User actor = assignment == assignmentA ? vendorUserA : vendorUserB;
+            mockMvc.perform(patch("/api/v1/assignments/{id}/respond", assignment.getId())
+                            .header("Authorization", token(actor)).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"response\":\"ACCEPTED\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACCEPTED"));
+        }
+    }
+
+    @Test
+    void onlyAdminsCanViewVendorIdentityManagementStatus() throws Exception {
+        mockMvc.perform(get("/api/v1/vendors/management").header("Authorization", token(coordinator)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/vendors/management").header("Authorization", token(user("admin-identity", Role.ADMIN))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].identityRestricted", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(true))));
+    }
+
+    @Test
+    void coordinatorPreviewAndManualAssignmentUseTheSameFaydaRule() throws Exception {
+        eventA.setStatus(EventStatus.AWAITING_VENDORS);
+        eventRepository.saveAndFlush(eventA);
+        String coordinatorToken = token(coordinator);
+        mockMvc.perform(get("/api/v1/vendor-suggestions/event/{id}/category/av/decision-preview", eventA.getId())
+                        .header("Authorization", coordinatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.excluded[*].reason", org.hamcrest.Matchers.hasItem(
+                        "Fayda sandbox verification is required for new assignments.")));
+        mockMvc.perform(post("/api/v1/assignments/event/{id}/manual", eventA.getId())
+                        .header("Authorization", coordinatorToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "category", "av", "vendorId", vendorB.getId(), "reason", "Manual offer"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VENDOR_IDENTITY_UNVERIFIED"));
+
+        VendorAssignment open = assignmentRepository.save(VendorAssignment.builder()
+                .event(eventA).serviceCategory("av").status(VendorAssignmentStatus.OPEN).build());
+        mockMvc.perform(post("/api/v1/assignments/{id}/force-assign", open.getId())
+                        .header("Authorization", coordinatorToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "category", "av", "vendorId", vendorB.getId(), "reason", "Force offer"))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VENDOR_IDENTITY_UNVERIFIED"));
     }
 
     @Test

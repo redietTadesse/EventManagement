@@ -17,3 +17,18 @@ test('fails unresolved URLs rather than silently skipping them', () => {
 test('does not match a literal route to an arbitrary dynamic suffix', () => {
   assert.equal(checkCalls(collectCalls('api.get(`/vendors/${id}/${action}`);'), spec).failures.length, 1);
 });
+test('resolves local transport wrappers at each call site without double counting', () => {
+  const wrapperSpec = { paths: {
+    '/api/v1/venues/{id}/bookings': { get: {} },
+    '/api/v1/events/{id}/readiness': { get: {} },
+  } };
+  const calls = collectCalls("const load = () => { const request = path => api.get(path, options).then(r => r.data).catch(() => null); request(`/venues/${venueId}/bookings`); request('/events/' + id + '/readiness'); };");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(checkCalls(calls, wrapperSpec), { checked: 2, failures: [] });
+});
+test('a local wrapper call with a missing route fails at the call site', () => {
+  const calls = collectCalls("const request = path => api.get(path, options).then(r => r.data); request('/venues/1/missing');");
+  const result = checkCalls(calls, spec);
+  assert.equal(result.failures.length, 1);
+  assert.match(result.failures[0], /^:1 missing GET \/api\/v1\/venues\/1\/missing$/);
+});

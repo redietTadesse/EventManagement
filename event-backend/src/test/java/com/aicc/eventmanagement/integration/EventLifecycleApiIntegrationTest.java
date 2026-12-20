@@ -1559,6 +1559,29 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void signingNameIsPrivateAndChangingItPreservesEarlierAgreement() throws Exception {
+        String first = agreementPath(acceptedInquiry());
+        String revision = call(GET, first, client, null, 200).path("revision").asText();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", false, "rememberName", true), 400);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isNull();
+        call(POST, first + "/signature", client,
+                Map.of("name", "First name", "revision", revision, "consent", true, "rememberName", true), 200);
+
+        String second = agreementPath(acceptedInquiry());
+        JsonNode offer = call(GET, second, client, null, 200);
+        assertThat(offer.path("savedSigningName").asText()).isEqualTo("First name");
+        assertThat(offer.path("clientSignature").isNull()).isTrue();
+        assertThat(call(GET, second, coordinator, null, 200).path("savedSigningName").asText(null)).isNull();
+
+        call(POST, second + "/signature", client,
+                Map.of("name", "Updated name", "revision", offer.path("revision").asText(),
+                        "consent", true, "rememberName", true), 200);
+        assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isEqualTo("Updated name");
+        assertThat(call(GET, first, client, null, 200).path("clientSignature").asText()).isEqualTo("First name");
+    }
+
+    @Test
     void coordinatorFirstSignatureNotifiesTheClientAndRepeatedSignaturesDoNotSendAgain() throws Exception {
         long inquiry = acceptedInquiry();
         String path = agreementPath(inquiry);

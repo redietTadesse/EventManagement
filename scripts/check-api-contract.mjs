@@ -11,6 +11,7 @@ export function collectCalls(source, filename = '') {
   const parents = new WeakMap();
   const bindings = new WeakMap();
   const calls = [];
+  const declarators = [];
   function scope(node) {
     while (node && !['Program', 'BlockStatement'].includes(node.type)) node = parents.get(node);
     return node;
@@ -22,6 +23,7 @@ export function collectCalls(source, filename = '') {
       const block = scope(node);
       if (!bindings.has(block)) bindings.set(block, new Map());
       bindings.get(block).set(node.id.name, node.init);
+      declarators.push(node);
     }
     if (node.type === 'CallExpression') calls.push(node);
     for (const [key, value] of Object.entries(node)) {
@@ -31,6 +33,54 @@ export function collectCalls(source, filename = '') {
     }
   }
   visit(ast.program, null);
+
+  // Local helpers such as `const request = path => api.get(path, options)` forward their
+  // first argument to the transport. Check each call site instead of the helper parameter.
+  const wrappers = new WeakMap();
+  const forwardingCalls = new WeakSet();
+  function findForwardedCall(node, paramName) {
+    if (!node || typeof node !== 'object') return null;
+    if (node.type === 'CallExpression') {
+      const callee = node.callee;
+      const transport = callee?.type === 'MemberExpression' && ['api', 'authApi'].includes(callee.object?.name)
+        && verbs.has(callee.property?.name);
+      if (transport && node.arguments[0]?.type === 'Identifier' && node.arguments[0].name === paramName) return node;
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (['loc', 'start', 'end', 'extra'].includes(key)) continue;
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          const found = findForwardedCall(child, paramName);
+          if (found) return found;
+        }
+      } else if (value && typeof value === 'object') {
+        const found = findForwardedCall(value, paramName);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+  for (const declarator of declarators) {
+    const init = declarator.init;
+    if (!init || !['ArrowFunctionExpression', 'FunctionExpression'].includes(init.type)) continue;
+    const param = init.params?.[0];
+    if (param?.type !== 'Identifier') continue;
+    const forwarded = findForwardedCall(init.body, param.name);
+    if (!forwarded) continue;
+    wrappers.set(init, {
+      method: forwarded.callee.property.name,
+      base: forwarded.callee.object.name === 'authApi' ? '/api' : '/api/v1',
+    });
+    forwardingCalls.add(forwarded);
+  }
+  function resolveWrapper(callee) {
+    if (callee.type !== 'Identifier') return null;
+    for (let block = scope(callee); block; block = scope(parents.get(block))) {
+      if (!bindings.get(block)?.has(callee.name)) continue;
+      return wrappers.get(bindings.get(block).get(callee.name)) || null;
+    }
+    return null;
+  }
   function values(node, seen = new Set()) {
     if (!node) return [];
     if (node.type === 'StringLiteral') return [node.value];
@@ -60,15 +110,15 @@ export function collectCalls(source, filename = '') {
   }
   const result = [];
   for (const node of calls) {
+    if (forwardingCalls.has(node)) continue;
     const callee = node.callee;
-    const transport = callee.type === 'MemberExpression' && ['api', 'authApi'].includes(callee.object.name)
+    const wrapper = resolveWrapper(callee);
+    const transport = !wrapper && callee.type === 'MemberExpression' && ['api', 'authApi'].includes(callee.object.name)
       && verbs.has(callee.property.name);
-    const resource = callee.type === 'Identifier' && callee.name === 'useApiResource';
-    // VenueSchedule's local GET wrapper is checked at each invocation.
-    const scheduleGet = filename.endsWith('coordinator/VenueSchedule.jsx') && callee.name === 'get';
-    if (!transport && !resource && !scheduleGet) continue;
-    const method = transport ? callee.property.name : 'get';
-    const base = transport && callee.object.name === 'authApi' ? '/api' : '/api/v1';
+    const resource = !wrapper && callee.type === 'Identifier' && callee.name === 'useApiResource';
+    if (!transport && !resource && !wrapper) continue;
+    const method = wrapper ? wrapper.method : transport ? callee.property.name : 'get';
+    const base = wrapper ? wrapper.base : transport && callee.object.name === 'authApi' ? '/api' : '/api/v1';
     const paths = [...new Set(values(node.arguments[0]))];
     result.push({ file: filename, line: node.loc.start.line, method, base, paths,
       expression: source.slice(node.arguments[0]?.start, node.arguments[0]?.end) });
@@ -80,7 +130,6 @@ export function collectCalls(source, filename = '') {
 // below are enumerated from BookingAgreement's update(...) calls, rather than ignored.
 function reviewedCalls(call) {
   if (call.file === 'hooks/useApiResource.js' && call.expression === 'path') return null;
-  if (call.file === 'coordinator/VenueSchedule.jsx' && call.expression === 'path') return null;
   if (call.file === 'components/BookingAgreement.jsx' && call.expression === 'path + suffix') {
     const source = readFileSync(resolve('src', call.file), 'utf8');
     const ast = parse(source, { sourceType: 'module', plugins: ['jsx'] });
