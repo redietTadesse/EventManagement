@@ -7,6 +7,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * An operational issue for an event, optionally linked to a vendor assignment or checklist item and tracked through updates.
+ */
 @Entity
 @Table(name = "event_issues")
 @Getter @Setter @NoArgsConstructor

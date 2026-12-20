@@ -11,6 +11,12 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
+/**
+ * Creates and checks the signed access tokens used to sign in to the API.
+ *
+ * <p>Each token carries the user's token version. Changing that version invalidates old tokens
+ * without keeping a separate list of every token.
+ */
 @Component
 public class JwtUtils {
 

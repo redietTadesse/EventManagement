@@ -16,6 +16,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Shows past inquiry and event status changes. Clients can see history for their own inquiry; event and
+ * recent history are limited to coordinators and administrators.
+ */
 @RestController
 @RequestMapping("/api/v1/history")
 @RequiredArgsConstructor

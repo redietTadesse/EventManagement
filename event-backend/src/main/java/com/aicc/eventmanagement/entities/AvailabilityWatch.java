@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
 
+/**
+ * Tracks an inquiry waiting for a venue to become available, including when to check again and whether the client was notified.
+ */
 @Entity @Table(name="availability_watches") @Getter @Setter
 public class AvailabilityWatch {
     public enum Status { WAITING, NOTIFIED, CANCELLED, CLOSED }

@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
 
+/**
+ * Stores the agreed terms and signatures for an inquiry, plus its receipt and payment review result.
+ */
 @Entity
 @Table(name = "booking_agreements")
 @Getter

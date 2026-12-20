@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.util.List;
 
+/** Manages client waiting-list subscriptions and matches them to newly suitable venues. */
 @Service @RequiredArgsConstructor
 public class AvailabilityWatchService {
     private final AvailabilityWatchRepository watches;
@@ -20,9 +21,11 @@ public class AvailabilityWatchService {
     private final NotificationService notifications;
     public record View(String status, Instant createdAt, Instant notifiedAt, Long matchedVenueId, String matchedVenueName) {}
 
+    /** Returns the caller-owned inquiry's waiting-list state, if subscribed. */
     @Transactional
     public View get(Long id, String username) { return view(watches.findByInquiryId(owned(id, username).getId()).orElse(null)); }
 
+    /** Starts or restarts monitoring only when no suitable venue is currently available. */
     @Transactional
     public View subscribe(Long id, String username) {
         Inquiry inquiry = owned(id, username);
@@ -37,6 +40,7 @@ public class AvailabilityWatchService {
         return view(watches.save(watch));
     }
 
+    /** Stops future matching for the caller-owned inquiry. */
     @Transactional
     public View cancel(Long id, String username) {
         owned(id, username);
@@ -45,6 +49,7 @@ public class AvailabilityWatchService {
         return view(watch);
     }
 
+    /** Locks the inquiry before the watch so matching cannot race booking or cancellation. */
     @Transactional
     public void process(Long watchId, Instant now) {
         Long inquiryId = watches.inquiryIdForWatch(watchId).orElse(null);

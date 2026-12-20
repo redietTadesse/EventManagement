@@ -15,11 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Document generation endpoints.
- *
- * Deliberately a separate class from EventController: these routes share the
- * /api/v1/events base path but nothing else, and keeping them apart means
- * document work does not collide with event CRUD changes.
+ * Generates downloadable event documents. Agreement PDFs are restricted to coordinators and administrators.
  */
 @RestController
 @RequestMapping("/api/v1/events")

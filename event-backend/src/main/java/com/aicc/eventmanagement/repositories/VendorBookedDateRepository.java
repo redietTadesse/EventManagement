@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Checks when vendors are already booked and loads those dates for availability calendars.
+ */
 @Repository
 public interface VendorBookedDateRepository extends JpaRepository<VendorBookedDate, Long> {
 

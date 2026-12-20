@@ -15,6 +15,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Finds vendor offers and date conflicts, and tracks responses and workload. Offer claiming is guarded so only one vendor can claim an open offer.
+ */
 @Repository
 public interface VendorAssignmentRepository extends JpaRepository<VendorAssignment, Long> {
 

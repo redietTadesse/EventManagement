@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+/** Handles administrator-facing user creation, listing, and activation changes. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -21,6 +22,7 @@ public class UserManagementService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    /** Creates an active user after checking uniqueness and encoding the password. */
     @Transactional
     public User create(CreateUserRequest request) {
         log.info("Admin creating user: {}", request.getUsername());
@@ -45,10 +47,12 @@ public class UserManagementService {
         return userRepository.save(user);
     }
 
+    /** Returns all persisted users for the administrator directory. */
     public List<User> getAll() {
         return userRepository.findAll();
     }
 
+    /** Toggles a user's active state. */
     @Transactional
     public User toggleActive(Long id) {
         User user = userRepository.findById(id)

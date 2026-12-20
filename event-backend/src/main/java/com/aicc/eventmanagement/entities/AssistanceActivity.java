@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
+/**
+ * A coordinator-facing activity note attached to an inquiry and, when applicable, its resulting event.
+ */
 @Entity @Table(name = "assistance_activity") @Getter @Setter
 public class AssistanceActivity {
  @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;

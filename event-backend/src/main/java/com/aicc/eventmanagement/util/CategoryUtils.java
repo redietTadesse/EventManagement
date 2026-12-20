@@ -8,6 +8,12 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+/**
+ * Keeps service-category names consistent across event requirements and vendor records.
+ *
+ * <p>{@link #split(String)} accepts both older comma-separated values and newer JSON arrays,
+ * so existing records remain readable.
+ */
 public final class CategoryUtils {
 
     private CategoryUtils() {}

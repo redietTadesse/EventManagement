@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
                 name = "uq_venue_date",
                 columnNames = {"venue_id", "booking_date"}
         ))
+/**
+ * Reserves one venue date. A temporary hold can be made before an event exists and releases the date when it expires.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

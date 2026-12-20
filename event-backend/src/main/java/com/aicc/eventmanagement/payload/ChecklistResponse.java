@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * API view of an event checklist item, including dependency IDs and whether it came from a template.
+ */
 @Data
 @Builder
 @NoArgsConstructor

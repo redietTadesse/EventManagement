@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 
+/**
+ * Partial update for the client and event details on an existing inquiry.
+ */
 @Data
 @Builder
 @NoArgsConstructor

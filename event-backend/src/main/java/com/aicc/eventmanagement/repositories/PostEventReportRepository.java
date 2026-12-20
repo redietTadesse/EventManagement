@@ -9,6 +9,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Counts and checks vendor incident reports and loads pending review work in creation order.
+ */
 @Repository
 public interface PostEventReportRepository extends JpaRepository<PostEventReport, Long> {
 

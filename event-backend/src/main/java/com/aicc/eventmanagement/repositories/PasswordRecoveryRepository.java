@@ -4,6 +4,9 @@ import com.aicc.eventmanagement.entities.PasswordRecovery;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.Optional;
 
+/**
+ * Finds password-recovery requests by token hash and locks a request while it is being changed.
+ */
 public interface PasswordRecoveryRepository extends JpaRepository<PasswordRecovery, Long> {
     Optional<PasswordRecovery> findByTokenHash(String tokenHash);
     @org.springframework.data.jpa.repository.Query("select p.userId from PasswordRecovery p where p.tokenHash = :hash")

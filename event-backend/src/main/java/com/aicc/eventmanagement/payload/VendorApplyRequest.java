@@ -6,6 +6,9 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
+/**
+ * Vendor onboarding details submitted for administrator review.
+ */
 @Getter
 @Setter
 public class VendorApplyRequest {

@@ -27,6 +27,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Handles vendor assignments for events, including selection, vendor responses, and client ratings.
+ * Coordinators and admins manage assignments; vendors act on their own offers and clients rate completed work.
+ */
 @RestController
 @RequestMapping("/api/v1/assignments")
 @RequiredArgsConstructor

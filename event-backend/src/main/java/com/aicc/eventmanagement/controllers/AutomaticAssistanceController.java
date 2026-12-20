@@ -8,6 +8,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Value;
 import java.security.Principal;
 import java.util.List;
+/**
+ * Shows coordinators recent automated follow-ups and the timing settings used for reminders and vendor offers.
+ */
 @RestController @RequiredArgsConstructor
 @RequestMapping("/api/v1/automatic-assistance")
 @PreAuthorize("hasRole('COORDINATOR')")

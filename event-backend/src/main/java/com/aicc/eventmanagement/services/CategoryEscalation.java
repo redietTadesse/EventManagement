@@ -28,11 +28,13 @@ public record CategoryEscalation(
         List<VendorAssignment> attempts
 ) {
 
+    /** Returns the latest persisted attempt, which represents the category's current state. */
     public Optional<VendorAssignment> currentAttempt() {
         return attempts.stream()
                 .max(Comparator.comparing(VendorAssignment::getId));
     }
 
+    /** Whether any attempt has secured the category for this event. */
     public boolean isResolved() {
         return attempts.stream().anyMatch(a ->
                 a.getStatus() == VendorAssignmentStatus.ACCEPTED
@@ -44,6 +46,7 @@ public record CategoryEscalation(
      * out would be neither exhausted, pending, nor resolved, and the rollup would
      * park the event in AWAITING_VENDORS forever waiting on an offer nobody holds.
      */
+    /** Whether another vendor attempt is needed or the category has no viable offer. */
     public boolean isExhausted() {
         return currentAttempt()
                 .map(a -> a.getStatus() == VendorAssignmentStatus.DECLINED
@@ -53,6 +56,7 @@ public record CategoryEscalation(
                 .orElse(true);
     }
 
+    /** Whether the latest offer is awaiting a vendor response. */
     public boolean isPending() {
         return currentAttempt()
                 .map(a -> a.getStatus() == VendorAssignmentStatus.PENDING)

@@ -8,6 +8,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Read-only preview of venue fit and vendor candidates before converting an inquiry into an event.
+ */
 @Data
 @Builder
 @NoArgsConstructor

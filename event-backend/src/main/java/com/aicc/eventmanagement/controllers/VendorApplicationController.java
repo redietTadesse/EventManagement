@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Accepts vendor applications and lets administrators review them. Only application submission is public;
+ * the application list, details, approval, and rejection require an administrator.
+ */
 @RestController
 @RequestMapping("/api/v1/vendor-applications")
 @RequiredArgsConstructor
@@ -24,7 +28,7 @@ public class VendorApplicationController {
 
     private final VendorApplicationService applicationService;
 
-    // Public: opened in SecurityConfig for POST on this exact path only.
+    /** Accepts a public application; other application details are available to administrators only. */
     @PostMapping
     public ResponseEntity<VendorApplyResponse> apply(@Valid @RequestBody VendorApplyRequest request) {
         VendorApplication saved = applicationService.submit(request);
@@ -50,6 +54,7 @@ public class VendorApplicationController {
         return ResponseEntity.ok(VendorApplicationResponse.from(applicationService.get(id)));
     }
 
+    /** Approves the application and attributes the review to the authenticated administrator. */
     @PostMapping("/{id}/approve")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<VendorApplicationResponse> approve(
@@ -61,6 +66,7 @@ public class VendorApplicationController {
                 applicationService.approve(id, note, principal.getUsername())));
     }
 
+    /** Rejects the application and attributes the review to the authenticated administrator. */
     @PostMapping("/{id}/reject")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<VendorApplicationResponse> reject(

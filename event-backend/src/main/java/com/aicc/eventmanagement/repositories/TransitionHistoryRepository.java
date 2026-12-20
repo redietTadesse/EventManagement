@@ -7,6 +7,9 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+/**
+ * Reads status-change history for one record or as a paged list, newest first.
+ */
 @Repository
 public interface TransitionHistoryRepository extends JpaRepository<TransitionHistory, Long> {
 

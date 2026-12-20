@@ -5,6 +5,9 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Vendor-by-date availability grid, with each cell describing availability and any related assignment.
+ */
 @Data
 @Builder
 public class AvailabilityGridResponse {

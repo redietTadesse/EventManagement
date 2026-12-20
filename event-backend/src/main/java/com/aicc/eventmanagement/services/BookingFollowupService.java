@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 
+/** Sends reminders for missing signatures, receipts, and other unfinished booking steps. */
 @Service
 @RequiredArgsConstructor
 public class BookingFollowupService {
@@ -85,6 +86,7 @@ public class BookingFollowupService {
         return state;
     }
 
+    /** Advances one inquiry's pending action, reminder schedule, or contract-expiry notice. */
     @Transactional
     public void process(Long inquiryId, Instant now) {
         // The same inquiry lock is used by contract signatures, receipts, and ownership changes.
@@ -142,6 +144,7 @@ public class BookingFollowupService {
         followups.save(state);
     }
 
+    /** Lists current follow-up stages owned by the requesting coordinator. */
     @Transactional(readOnly = true)
     public List<View> list(String username) {
         List<View> result = new ArrayList<>();
@@ -161,6 +164,7 @@ public class BookingFollowupService {
         return result;
     }
 
+    /** Pauses or resumes reminders for an outstanding action assigned to this coordinator. */
     @Transactional
     public void pause(Long id, String username, boolean paused) {
         Inquiry inquiry = inquiries.findForCoordinatorUpdate(id)

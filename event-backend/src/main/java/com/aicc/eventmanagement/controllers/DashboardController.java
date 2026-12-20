@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Shows administrators operational, booking-performance, lifecycle, and revenue summaries.
+ */
 @RestController
 @RequestMapping("/api/v1/admin/dashboard")
 @RequiredArgsConstructor
@@ -27,6 +30,7 @@ public class DashboardController {
     private final com.aicc.eventmanagement.services.ManagementReviewService managementReview;
 
 
+    /** Accepts only supported report periods before preparing the management report. */
     @GetMapping("/booking-performance")
     @PreAuthorize("hasRole('ADMIN')")
     public com.aicc.eventmanagement.services.ManagementReviewService.Summary bookingPerformance(

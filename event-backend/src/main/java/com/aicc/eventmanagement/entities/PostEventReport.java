@@ -8,6 +8,9 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
+/**
+ * A client/vendor incident report retained for review and any resulting vendor-performance penalty.
+ */
 @Entity
 @Table(name = "post_event_reports")
 @Getter

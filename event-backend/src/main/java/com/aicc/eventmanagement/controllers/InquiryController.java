@@ -43,6 +43,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Handles inquiry submissions, staff updates, proposals, and client decisions. Clients can only access their
+ * own inquiries; coordinators and administrators handle staff-only operations.
+ */
 @RestController
 @RequestMapping("/api/v1/inquiries")
 @RequiredArgsConstructor
@@ -135,6 +139,7 @@ public class InquiryController {
         return ResponseEntity.ok(responses);
     }
 
+    /** Changes status only after checking that the signed-in user can access and update this inquiry. */
     @Transactional
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('CLIENT', 'COORDINATOR', 'ADMIN')")
@@ -181,6 +186,7 @@ public class InquiryController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Keeps the old route but blocks booking without a signed agreement and verified receipt. */
     @PostMapping("/{id}/convert")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Legacy direct conversion", description = "Use the booking agreement receipt verification endpoint to book an inquiry.")
@@ -329,6 +335,7 @@ public class InquiryController {
         return ResponseEntity.ok(InquiryResponse.from(updated));
     }
 
+    /** Rejects a stale proposal version and can save the client's final vendor categories when accepting. */
     @PatchMapping("/{id}/accept")
     @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
     @Operation(summary = "Accept proposal", description = "Client accepts the proposal")
@@ -356,6 +363,7 @@ public class InquiryController {
         return ResponseEntity.ok(InquiryResponse.from(updated));
     }
 
+    /** A reason asks the coordinator for changes; without one, the proposal is rejected. */
     @PatchMapping("/{id}/reject")
     @PreAuthorize("hasRole('CLIENT')")
     @Operation(summary = "Reject proposal", description = "Client rejects the proposal")

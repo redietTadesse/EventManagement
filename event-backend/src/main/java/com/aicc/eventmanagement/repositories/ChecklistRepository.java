@@ -8,6 +8,9 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+/**
+ * Finds event checklist items and loads their prerequisite items when a caller needs them.
+ */
 @Repository
 public interface ChecklistRepository extends JpaRepository<Checklist, Long> {
     List<Checklist> findByEventId(Long eventId);

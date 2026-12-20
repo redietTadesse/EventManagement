@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Persists in-app notifications and publishes email requests for active users. */
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
@@ -38,17 +39,20 @@ public class NotificationService {
         }
     }
 
+    /** Lists a recipient's notifications newest first. */
     @Transactional(readOnly = true)
     public Page<NotificationResponse> list(Long recipientId, Pageable pageable) {
         return appNotificationRepository.findByUserIdOrderByCreatedAtDescIdDesc(recipientId, pageable)
                 .map(NotificationResponse::from);
     }
 
+    /** Counts unread notifications for one recipient. */
     @Transactional(readOnly = true)
     public long unreadCount(Long recipientId) {
         return appNotificationRepository.countByUserIdAndReadFalse(recipientId);
     }
 
+    /** Marks a notification read only when it belongs to the requested recipient. */
     @Transactional
     public void markRead(Long id, Long recipientId) {
         AppNotification notification = appNotificationRepository.findByIdAndUserId(id, recipientId)
@@ -56,11 +60,13 @@ public class NotificationService {
         notification.setRead(true);
     }
 
+    /** Marks all notifications belonging to the recipient as read. */
     @Transactional
     public void markAllRead(Long recipientId) {
         appNotificationRepository.markAllRead(recipientId);
     }
 
+    /** Creates the in-app item and queues its corresponding email request. */
     @Transactional
     public void notifyUser(
             Long userId,
@@ -92,6 +98,7 @@ public class NotificationService {
         requestEmail(user.getEmail(), title, message, destination.path(referenceId));
     }
 
+    /** Publishes an email request only when a non-blank recipient address is available. */
     @Transactional
     public void requestEmail(String email, String title, String message, String path) {
         if (email != null && !email.isBlank()) {

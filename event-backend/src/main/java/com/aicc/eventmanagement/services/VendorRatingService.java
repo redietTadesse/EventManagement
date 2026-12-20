@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/** Calculates vendor review averages and supplies rating breakdowns for ranking and profiles. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -43,6 +44,7 @@ public class VendorRatingService {
      * suggestions, profiles and reporting. Vendors with no reviews are represented
      * as 0.0 rather than a fabricated default score.
      */
+    /** Computes completed-review averages in one query and defaults unrated vendors to zero. */
     public Map<Long, Double> calculateVendorRatings(List<Vendor> vendors) {
         if (vendors.isEmpty()) return Map.of();
 
@@ -71,6 +73,7 @@ public class VendorRatingService {
      * Recalculate ratings for all vendors
      * Called by scheduled job or after event completion
      */
+    /** Persists recalculated review averages for every vendor. */
     public int recalculateAllVendorRatings() {
         List<Vendor> vendors = vendorRepository.findAll();
         log.info("Recalculating ratings for {} vendors", vendors.size());
@@ -93,6 +96,7 @@ public class VendorRatingService {
         return calculateVendorRatings(vendors);
     }
 
+    /** Returns average, count, minimum, and maximum from completed client reviews. */
     public RatingStats getVendorRatingStats(Long vendorId) {
         Vendor vendor = vendorRepository.findById(vendorId)
             .orElseThrow(() -> new EntityNotFoundException("Vendor", vendorId));

@@ -8,6 +8,9 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Partial venue profile update, including availability and capacity settings.
+ */
 @Getter
 @Setter
 public class UpdateVenueRequest {

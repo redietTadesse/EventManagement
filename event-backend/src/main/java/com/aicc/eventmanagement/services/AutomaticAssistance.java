@@ -11,11 +11,13 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.PageRequest;
 
+/** Records concise assistance activity for inquiry and event workflows. */
 @Service @RequiredArgsConstructor
 public class AutomaticAssistance {
  private final AssistanceActivityRepository activity;
  private final VendorAssignmentRepository assignments;
 
+ /** Adds an activity row to the caller's transaction when an inquiry is available. */
  @Transactional(propagation=Propagation.MANDATORY)
  public void record(Inquiry inquiry, Long eventId, String category, String title, String detail, boolean attention) {
    if (inquiry == null) return;
@@ -25,6 +27,7 @@ public class AutomaticAssistance {
    activity.save(row);
  }
 
+ /** Summarizes automatic vendor offers and expiries while omitting coordinator actions. */
  @EventListener
  public void vendorOffer(VendorAssignmentEvent notice) {
    var offer = notice.getAssignment();
@@ -51,6 +54,7 @@ public class AutomaticAssistance {
    record(event.getInquiry(), event.getId(), "VENDORS", title, detail, false);
  }
 
+ /** Returns the current user's most recent assistance activity. */
  @Transactional(readOnly=true)
  public List<AssistanceActivity> recent(String username) { return activity.recent(username, PageRequest.of(0, 50)); }
 }

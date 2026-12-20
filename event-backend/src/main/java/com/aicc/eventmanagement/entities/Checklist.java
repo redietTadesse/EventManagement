@@ -16,6 +16,9 @@ import java.util.Set;
 @Table(name = "checklists", uniqueConstraints = {
         @UniqueConstraint(name = "uk_checklists_event_template", columnNames = {"event_id", "template_key"})
 })
+/**
+ * An event task that may depend on other checklist items; event ownership also governs its persistence lifecycle.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

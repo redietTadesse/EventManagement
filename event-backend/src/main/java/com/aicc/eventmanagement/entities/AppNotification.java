@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.LocalDateTime;
 
+/**
+ * A user-facing notification with a destination and optional reference used to build its in-app link.
+ */
 @Entity
 @Table(name = "notifications")
 @Getter

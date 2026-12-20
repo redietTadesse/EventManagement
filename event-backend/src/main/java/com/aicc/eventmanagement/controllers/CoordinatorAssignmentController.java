@@ -10,6 +10,10 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
+/**
+ * Shows which coordinator handles each inquiry and how work is distributed. Coordinators can claim inquiries;
+ * only administrators can assign or reassign them directly.
+ */
 @RestController
 @RequestMapping("/api/v1")
 @RequiredArgsConstructor
@@ -18,11 +22,13 @@ public class CoordinatorAssignmentController {
     private final CoordinatorAssignmentService service;
     @GetMapping("/inquiries/{id}/coordinator")
     public Ownership get(@PathVariable Long id) { return service.get(id); }
+    /** Lets the signed-in coordinator take an unassigned inquiry. */
     @PostMapping("/inquiries/{id}/coordinator/claim")
     @PreAuthorize("hasRole('COORDINATOR')")
     public Ownership claim(@PathVariable Long id, @AuthenticationPrincipal UserDetails actor) {
         return service.claim(id, actor.getUsername());
     }
+    /** Lets an administrator assign an inquiry and records who made the assignment. */
     @PutMapping("/inquiries/{id}/coordinator")
     @PreAuthorize("hasRole('ADMIN')")
     public Ownership assign(@PathVariable Long id, @Valid @RequestBody Assign request,

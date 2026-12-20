@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 
+/** Issues single-use password-reset links and applies validated password changes. */
 @Service @RequiredArgsConstructor
 public class PasswordRecoveryService {
     private final UserRepository users;
@@ -26,6 +27,7 @@ public class PasswordRecoveryService {
     private final SecureRandom random = new SecureRandom();
     public record Requested(String email) {}
 
+    /** Queues account lookup asynchronously so responses do not reveal account existence. */
     @Transactional
     public void request(String email) {
         // Lookup happens asynchronously, keeping the public response independent
@@ -33,6 +35,7 @@ public class PasswordRecoveryService {
         events.publishEvent(new Requested(email.strip()));
     }
 
+    /** Creates and emails a rate-limited, expiring reset token for an active account. */
     @Transactional
     public void sendLink(String email) {
         var account = users.findByEmailIgnoreCase(email).orElse(null);
@@ -53,6 +56,7 @@ public class PasswordRecoveryService {
                 "/reset-password#token=" + token, true));
     }
 
+    /** Consumes a valid reset token, changes the password, and invalidates old sessions. */
     @Transactional
     public void reset(String token, String password) {
         Long userId = recoveries.findUserIdByTokenHash(hash(token)).orElseThrow(this::invalid);

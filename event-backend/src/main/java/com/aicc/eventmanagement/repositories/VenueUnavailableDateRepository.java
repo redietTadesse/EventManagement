@@ -9,6 +9,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Checks dates when venues are unavailable and loads calendar entries with their venue details.
+ */
 public interface VenueUnavailableDateRepository extends JpaRepository<VenueUnavailableDate, Long> {
 
     boolean existsByVenueIdAndUnavailableDate(Long venueId, LocalDate unavailableDate);

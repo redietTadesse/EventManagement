@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.enums;
 
+/** Tracks a vendor offer from waiting for a reply through its final outcome. */
 public enum VendorAssignmentStatus {
     PENDING,
     ACCEPTED,

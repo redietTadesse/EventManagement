@@ -2,6 +2,12 @@ package com.aicc.eventmanagement.util;
 
 import java.time.LocalDate;
 
+/**
+ * Calculates the dates a venue must be reserved for an event, including preparation time.
+ *
+ * <p>Meetings always reserve one extra day before and after. Exhibitions and trade shows reserve
+ * at least seven days.
+ */
 public record VenueBookingWindow(LocalDate from, LocalDate through) {
     public static VenueBookingWindow forEvent(
             String type, LocalDate start, LocalDate end, int setup, int teardown) {

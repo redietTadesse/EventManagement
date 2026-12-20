@@ -5,6 +5,9 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+/**
+ * Registration details submitted when creating a user account.
+ */
 public class SignupRequest {
     private String username;
     @NotBlank(message = "Enter an email address.")

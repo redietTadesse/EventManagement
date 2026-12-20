@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * API view of a venue reservation or hold with event and expiry details.
+ */
 @Data
 @Builder
 @NoArgsConstructor

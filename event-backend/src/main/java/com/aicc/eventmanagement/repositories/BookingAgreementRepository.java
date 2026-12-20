@@ -10,6 +10,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Saves agreements and supplies reports with verified payments or signed contracts still awaiting payment review.
+ */
 public interface BookingAgreementRepository extends JpaRepository<BookingAgreement, Long> {
     interface VerifiedPayment {
         String getTermsSnapshot();

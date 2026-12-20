@@ -28,6 +28,10 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Handles venue listings, availability, booking holds, and unavailable dates. Hold and venue-management
+ * actions are restricted to coordinators or administrators; other routes have no role check in this class.
+ */
 @RestController
 @Validated
 @RequestMapping("/api/v1/venues")
@@ -74,6 +78,7 @@ public class VenueController {
         return ResponseEntity.ok(venueService.getVenueBookings(id));
     }
 
+    /** For proposal searches, checks that the caller can update the inquiry before using its existing hold. */
     @GetMapping("/available")
     @org.springframework.transaction.annotation.Transactional
     @PreAuthorize("#inquiryId == null or hasAnyRole('COORDINATOR','ADMIN')")
@@ -127,6 +132,7 @@ public class VenueController {
         return ResponseEntity.ok(venueService.explainVenueFit(date, endDate, attendees, excludeEventId));
     }
 
+    /** Creates expiring booking holds on behalf of the authenticated coordinator or administrator. */
     @PostMapping("/{id}/hold")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Hold venue dates",

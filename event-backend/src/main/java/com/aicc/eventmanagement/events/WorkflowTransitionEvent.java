@@ -4,6 +4,11 @@ import com.aicc.eventmanagement.enums.EventStatus;
 import com.aicc.eventmanagement.enums.Role;
 import org.springframework.context.ApplicationEvent;
 
+/**
+ * Shares a status change and its cause with history, logging, and notification handlers.
+ *
+ * <p>The reference may point to an inquiry or an event, depending on the workflow.
+ */
 public class WorkflowTransitionEvent extends ApplicationEvent {
     private final EventStatus fromStatus;
     private final EventStatus toStatus;

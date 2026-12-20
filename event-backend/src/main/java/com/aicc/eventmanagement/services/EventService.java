@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+/** Coordinates event creation, lifecycle transitions, scheduling, and readiness views. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -52,6 +53,7 @@ public class EventService {
     private final ChecklistService checklistService;
     private final NotificationService notifications;
 
+    /** Starts a direct event in the workflow and sources vendors within the same transaction. */
     @Transactional
     public Event createEvent(Event event) {
         log.info("Creating event: {}", event.getName());
@@ -93,6 +95,7 @@ public class EventService {
         return EventResponse.from(getEventByInquiryId(inquiryId));
     }
 
+    /** Returns events visible for the user's role, optionally limited to upcoming work. */
     @Transactional(readOnly = true)
     public List<EventResponse> getEventResponsesForUser(String username, boolean upcomingOnly) {
         User user = userRepository.findByUsername(username)
@@ -149,6 +152,7 @@ public class EventService {
                 .orElseThrow(() -> new EntityNotFoundException("Event for inquiry", inquiryId));
     }
 
+    /** Updates event details and atomically replaces venue bookings when the venue changes. */
     @Transactional
     public Event updateEvent(Long id, UpdateEventRequest request) {
         log.info("Updating event {}", id);
@@ -204,6 +208,7 @@ public class EventService {
         return saved;
     }
 
+    /** Applies a workflow transition and cascades completion or cancellation to reservations. */
     @Transactional
     public Event updateEventStatus(Long id, EventStatus status, Role userRole) {
         log.info("Updating event {} status to {} by {}", id, status, userRole);
@@ -247,6 +252,7 @@ public class EventService {
         return eventRepository.findAllActiveEvents(List.of(EventStatus.COMPLETED, EventStatus.CANCELLED, EventStatus.CLOSED));
     }
 
+    /** Calculates venue, vendor, and checklist contributions to event readiness. */
     @Transactional(readOnly = true)
     public EventReadinessResponse getEventReadiness(Long eventId) {
         Event event = getEventById(eventId);
@@ -294,6 +300,7 @@ public class EventService {
                 .build();
     }
 
+    /** Previews vendor and venue conflicts before changing an event's dates. */
     @Transactional(readOnly = true)
     public Map<String, Object> analyzeDateChangeImpact(Long eventId, java.time.LocalDate newDate) {
         Event event = getEventById(eventId);
@@ -335,6 +342,7 @@ public class EventService {
         return response;
     }
 
+    /** Reschedules bookings and generated tasks, then returns affected vendors to confirmation. */
     @Transactional
     public Event changeEventDate(Long eventId, java.time.LocalDate newDate) {
         Event event = getEventById(eventId);

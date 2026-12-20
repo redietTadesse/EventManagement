@@ -17,6 +17,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+/**
+ * Reads bearer tokens and identifies the signed-in user for each request.
+ *
+ * <p>It rejects tokens for disabled accounts or with an old token version, so account changes
+ * can invalidate tokens that have not yet expired.
+ */
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {

@@ -9,6 +9,9 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * A bookable event location, including capacity/layout and setup or teardown buffers used when checking availability.
+ */
 @Entity
 @Table(name = "venues")
 @Getter

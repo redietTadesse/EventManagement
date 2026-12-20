@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Helps coordinators and administrators compare ranked vendor recommendations, see why vendors qualify,
+ * and review vendor availability.
+ */
 @RestController
 @RequestMapping("/api/v1/vendor-suggestions")
 @RequiredArgsConstructor

@@ -7,6 +7,9 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 
+/**
+ * Input for marking a venue date unavailable with an optional reason.
+ */
 @Getter
 @Setter
 public class VenueUnavailableDateRequest {

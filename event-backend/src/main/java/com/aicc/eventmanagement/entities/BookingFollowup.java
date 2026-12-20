@@ -5,6 +5,9 @@ import lombok.Getter;
 import lombok.Setter;
 import java.time.Instant;
 
+/**
+ * Persists the per-inquiry reminder schedule, including stage token, send timing, escalation, and pause state.
+ */
 @Entity
 @Table(name = "booking_followups")
 @Getter @Setter

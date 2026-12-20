@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Returns the signed-in user's profile; callers cannot request another user's profile.
+ */
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor

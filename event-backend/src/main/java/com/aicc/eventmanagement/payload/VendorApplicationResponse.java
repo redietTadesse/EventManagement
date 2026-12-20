@@ -5,6 +5,9 @@ import com.aicc.eventmanagement.enums.VendorApplicationStatus;
 
 import java.time.LocalDateTime;
 
+/**
+ * API view of a vendor application and its review and approval status.
+ */
 public record VendorApplicationResponse(
         Long id,
         String companyName,

@@ -9,6 +9,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Finds watches that are due for another availability check and prevents two workers from processing the same watch at once.
+ */
 public interface AvailabilityWatchRepository extends JpaRepository<AvailabilityWatch,Long> {
     Optional<AvailabilityWatch> findByInquiryId(Long inquiryId);
     @Query("select w.inquiryId from AvailabilityWatch w where w.id = :id")

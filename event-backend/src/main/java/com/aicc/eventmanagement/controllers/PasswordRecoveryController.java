@@ -11,6 +11,10 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Lets anyone request a password-reset link or use a valid reset token. Requests are limited by IP address,
+ * and the response does not reveal whether an email belongs to an account.
+ */
 @RestController @RequestMapping("/api/auth") @RequiredArgsConstructor
 public class PasswordRecoveryController {
     private final PasswordRecoveryService recovery;
@@ -20,6 +24,7 @@ public class PasswordRecoveryController {
     public record Reset(@NotBlank @Pattern(regexp="[A-Za-z0-9_-]{43}") String token,
                         @NotBlank @Pattern(regexp="[ -~]{12,72}", message="Use 12–72 printable characters for your password.") String password) {}
 
+    /** Uses the same response for known and unknown emails, including when the request limit is reached. */
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String,String>> forgot(@Valid @RequestBody Forgot body, HttpServletRequest request) {
         if (allow(request.getRemoteAddr())) recovery.request(body.email());

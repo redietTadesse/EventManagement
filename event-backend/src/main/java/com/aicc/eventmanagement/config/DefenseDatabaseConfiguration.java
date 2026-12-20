@@ -16,6 +16,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Sets up the dedicated database and demo accounts used for a defense run.
+ *
+ * <p>This setup refuses to run against any schema other than {@code aicc_defense}. It applies
+ * the account changes together, so a failed update cannot leave only some demo accounts ready.
+ */
 @Configuration(proxyBeanMethods = false)
 @Profile("defense")
 public class DefenseDatabaseConfiguration {

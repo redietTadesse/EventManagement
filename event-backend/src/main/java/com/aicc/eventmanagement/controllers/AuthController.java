@@ -16,6 +16,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * Handles password sign-in and public client registration. Public registration can create client accounts
+ * only; staff and vendor accounts are created through administrator workflows.
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -32,6 +36,7 @@ public class AuthController {
     @Autowired
     JwtUtils jwtUtils;
 
+    /** Signs in active users; pending vendor applicants get a status message only when their password matches. */
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest) {
         User user = userRepository.findByUsername(loginRequest.getUsername()).orElse(null);
@@ -61,6 +66,7 @@ public class AuthController {
                 .isPresent();
     }
 
+    /** Creates only client accounts, preventing public requests from provisioning staff or vendor roles. */
     @PostMapping("/register")
     public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signUpRequest) {
         // Public self-registration may only create CLIENT accounts.

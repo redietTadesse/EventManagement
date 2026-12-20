@@ -5,6 +5,9 @@ import com.aicc.eventmanagement.entities.AppNotification.Destination;
 
 import java.time.LocalDateTime;
 
+/**
+ * Notification details returned to the client, including an in-app link when one can be built.
+ */
 public record NotificationResponse(
         Long id,
         String type,

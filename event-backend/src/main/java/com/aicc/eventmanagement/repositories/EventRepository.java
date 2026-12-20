@@ -16,6 +16,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Finds events and dashboard summaries, checks venue use, and loads linked inquiry and checklist details when needed.
+ */
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
 

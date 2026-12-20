@@ -12,6 +12,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Event details returned by the API, together with the source inquiry and its checklist.
+ */
 @Data
 @Builder
 @NoArgsConstructor
