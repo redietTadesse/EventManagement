@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import useVenueAvailabilityCalendar, { calendarDateKey as dateKey } from '../hooks/useVenueAvailabilityCalendar';
-import { VenueAvailabilityReasons, VenueDayExplanation } from '../components/VenueAvailabilityReasons';
+import { hasNoRecordedSetupCapacity, VenueAvailabilityReasons, VenueDayExplanation } from '../components/VenueAvailabilityReasons';
 
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dayStyle = {
@@ -18,7 +18,7 @@ const dayLabel = {
 };
 const dayMark = { available: '✓', unavailable: '×', unknown: '?', past: '' };
 
-export default function InquiryDateCalendar({ start, end, attendees, eventType, tableSetup, preferredVenueId, onChange, readOnly = false, children }) {
+export default function InquiryDateCalendar({ start, end, attendees, eventType, tableSetup, preferredVenueId, seatingInputId, onChange, readOnly = false, children }) {
   const now = new Date();
   const today = dateKey(now);
   const tomorrow = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -47,7 +47,8 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
   useEffect(() => {
     const controller = new AbortController();
     api.get('/venues/tentative', {params:{start:firstDay,end:lastDay},signal:controller.signal})
-      .then(({data})=>setTentative(data)).catch(()=>setTentative([]));
+      .then(({data})=>{ if (!controller.signal.aborted) setTentative(data); })
+      .catch(()=>{ if (!controller.signal.aborted) setTentative([]); });
     return ()=>controller.abort();
   }, [firstDay,lastDay,revision]);
 
@@ -86,6 +87,7 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
   }
 
   const rangeResult = range?.key === rangeKey ? range : null;
+  const missingCapacity = hasNoRecordedSetupCapacity(rangeResult?.venues, tableSetup);
   const preferredFit = rangeResult?.venues?.find(room => room.venueId === preferredVenueId);
   const monthLabel = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const offset = (month.getDay() + 6) % 7;
@@ -144,7 +146,7 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
           const isTentative=tentative.some(row=>date>=row.from&&date<=row.through);
           const className = `min-h-9 rounded text-sm disabled:cursor-default ${isTentative&&status==='available'?'bg-amber-100 text-amber-950':dayStyle[status]} ${selected ? 'ring-2 ring-inset ring-indigo-600 font-bold' : ''}`;
           const content = <>{day}{' '}<span aria-hidden="true" className="text-xs">{dayMark[status]}</span>{isTentative&&<span className="sr-only">Accepted proposal in progress; you may continue your inquiry.</span>}</>;
-          if (status === 'unavailable') {
+          if (readOnly && status === 'unavailable') {
             return <button key={date} type="button" aria-label={`${date}, ${label}. Show reasons`}
               title={`${label}. Show reasons`} className={className}
               onClick={() => {
@@ -166,9 +168,11 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
             onClick={() => selectDate(date, choosingEnd)} className={className}>{content}</button>;
         })}
       </div>
-      <p className="text-xs text-slate-600">Select a gray date to see which venues were checked and why they were excluded.</p>
+      <p className="text-xs text-slate-600">{readOnly
+        ? 'Select a gray date to see why venues were excluded.'
+        : 'You can request a gray date. Choose a date to update your request and see the availability check below.'}</p>
       {inspectedDate && <VenueDayExplanation key={`${inspectedDate}/${attendance}`} date={inspectedDate}
-        attendees={attendance} eventType={eventType} tableSetup={tableSetup} onClose={() => setInspectedDate('')} />}
+        attendees={attendance} eventType={eventType} tableSetup={tableSetup} seatingInputId={seatingInputId} onClose={() => setInspectedDate('')} />}
       <div className="flex flex-wrap gap-2 text-xs">
         {['available', 'unavailable', 'unknown'].map((status) => (
           <span key={status} className={`rounded px-2 py-1 ${status === 'unavailable' ? 'bg-slate-200 text-slate-600' : dayStyle[status]}`}>
@@ -187,14 +191,13 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
         </p>
       )}
       {validRange && !rangeResult && <p role="status" className="text-sm text-slate-600">Checking your selected dates…</p>}
-      {inspectedDate&&!readOnly&&<button type="button" className="btn-outline" onClick={()=>selectDate(inspectedDate,choosingEnd)}>Use this date and ask AICC for alternatives</button>}
       {validRange && rangeResult?.venues && (
-        <div ref={rangeReasons} tabIndex={-1}>{preferredFit ?
-          <details><summary className="cursor-pointer font-medium">See availability across all rooms</summary><VenueAvailabilityReasons venues={rangeResult.venues} /></details>
-        : <VenueAvailabilityReasons venues={rangeResult.venues}
+        <div ref={rangeReasons} tabIndex={-1}>{preferredFit && !missingCapacity ?
+          <details><summary className="cursor-pointer font-medium">See availability across all rooms</summary><VenueAvailabilityReasons venues={rangeResult.venues} tableSetup={tableSetup} seatingInputId={seatingInputId} /></details>
+        : <VenueAvailabilityReasons venues={rangeResult.venues} tableSetup={tableSetup} seatingInputId={seatingInputId}
           dateLabel={[end && end !== start ? `${start} through ${end}` : start, attendance && `${attendance} attendees`].filter(Boolean).join(' · ')} />}</div>
       )}
-      {rangeResult?.venues && (!rangeResult.available || preferredFit?.available === false) && children}
+      {rangeResult?.venues && !missingCapacity && (!rangeResult.available || preferredFit?.available === false) && children}
     </fieldset>
   );
 }

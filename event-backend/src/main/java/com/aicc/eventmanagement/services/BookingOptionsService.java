@@ -11,18 +11,20 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
+/** Finds suitable venues for an event's dates and nearby alternative dates. */
 @Service @RequiredArgsConstructor
 public class BookingOptionsService {
     private final VenueService venues;
     public record Request(@NotNull LocalDate date, LocalDate endDate,
                           @NotNull @Min(1) Integer attendees,
                           @NotBlank @Pattern(regexp="conference|meeting|exhibition|trade_show|wedding|concert|gala|seminar") String eventType,
-                          @NotBlank @Pattern(regexp="THEATRE|CLASSROOM|BANQUET|CABARET|BOARDROOM|U_SHAPE|UNDECIDED") String tableSetup,
+                          @NotBlank @Pattern(regexp="THEATRE|CLASSROOM|BANQUET|CABARET|UNDECIDED") String tableSetup,
                           @Min(0) @Max(14) Integer flexibleDays, Long inquiryId, @Positive Long venueId) {}
     public record Option(Long venueId, String venueName, Integer capacity, LocalDate eventDate, LocalDate endDate,
                          LocalDate bookedFrom, LocalDate bookedThrough, int daysShift, String tableSetup) {}
     public record Result(List<Option> options, int datesChecked, String notice) {}
 
+    /** Returns up to six capacity-fitting choices without reserving any venue. */
     @Transactional(readOnly = true)
     public Result search(Request request) {
         LocalDate today = LocalDate.now();

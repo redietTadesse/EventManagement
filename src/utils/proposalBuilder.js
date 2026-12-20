@@ -1,6 +1,6 @@
 import { proposalDraft } from './proposals.js';
 
-export const SEATING = [['THEATRE', 'Theatre'], ['CLASSROOM', 'Classroom'], ['BANQUET', 'Banquet'], ['CABARET', 'Cabaret'], ['BOARDROOM', 'Boardroom'], ['U_SHAPE', 'U-shape']];
+export const SEATING = [['THEATRE', 'Theatre'], ['CLASSROOM', 'Classroom'], ['BANQUET', 'Banquet'], ['CABARET', 'Cabaret']];
 export function seatingCapacity(venue, setup) {
   if (!venue || !setup || setup === 'UNDECIDED') return null;
   if (!venue.layoutCapacities) return setup === 'THEATRE' && Number.isInteger(venue.capacity) ? venue.capacity : null;
@@ -24,6 +24,7 @@ export function proposedWindow(draft, venue, type) {
 export function initialProposalDraft(inquiry, editMode) {
   let proposal = {};
   if (editMode) { try { proposal = typeof inquiry.proposal === 'string' ? JSON.parse(inquiry.proposal) : inquiry.proposal || {}; } catch { /* Keep the editable inquiry brief. */ } }
+  const setup = proposal.tableSetup || inquiry.tableSetup;
   return {
     ...proposalDraft(proposal),
     venueId: String(proposal.venueId ?? (editMode ? '' : inquiry.preferredVenueId ?? '')),
@@ -31,7 +32,7 @@ export function initialProposalDraft(inquiry, editMode) {
     eventDate: proposal.eventDate || inquiry.eventDate || '',
     endDate: proposal.endDate || inquiry.endDate || '',
     expectedAttendees: proposal.expectedAttendees ?? inquiry.expectedAttendees ?? '',
-    tableSetup: proposal.tableSetup || inquiry.tableSetup || 'UNDECIDED',
+    tableSetup: SEATING.some(([key]) => key === setup) ? setup : 'UNDECIDED',
     categories: Array.isArray(proposal.categories) ? [...proposal.categories] : Array.isArray(inquiry.requestedCategories) ? [...inquiry.requestedCategories] : [],
   };
 }

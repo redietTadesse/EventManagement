@@ -8,6 +8,9 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import java.time.LocalDate;
 
+/**
+ * Partial vendor profile update; setter-tracked fields distinguish omitted values from explicit clearing.
+ */
 @Getter
 @Setter
 public class UpdateVendorRequest {
@@ -19,6 +22,17 @@ public class UpdateVendorRequest {
     private String serviceCategory;
 
     private String description;
+
+    @Size(max = 64)
+    private String tin;
+
+    @JsonIgnore
+    private boolean tinProvided;
+
+    public void setTin(String value) {
+        tin = value;
+        tinProvided = true;
+    }
 
     @Size(max = 20)
     private String phone;

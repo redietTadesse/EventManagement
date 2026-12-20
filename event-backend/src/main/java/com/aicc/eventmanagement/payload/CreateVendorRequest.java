@@ -8,6 +8,9 @@ import lombok.Setter;
 
 import java.time.LocalDate;
 
+/**
+ * Validated administrator input for creating a vendor account and service profile.
+ */
 @Getter
 @Setter
 public class CreateVendorRequest {
@@ -40,6 +43,9 @@ public class CreateVendorRequest {
     private String serviceCategory;
 
     private String description;
+
+    @Size(max = 64)
+    private String tin;
 
     private LocalDate insuranceExpiryDate;
 }

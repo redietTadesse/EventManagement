@@ -68,17 +68,6 @@ export function seatingModel(layout, seatsPerTable = layout === 'CABARET' ? 5 : 
         chair(x-1.39*Math.sin(a),y+1.39*Math.cos(a),a);
       }
     }
-  } else if (layout === 'BOARDROOM') {
-    desk(0,.35,3.6,6.5);
-    for (const y of [-2,-.5,1,2.5]) { chair(-2.35,y,Math.PI/2); chair(2.35,y,-Math.PI/2); }
-    chair(0,-3.45,Math.PI); chair(0,4.15);
-  } else if (layout === 'U_SHAPE') {
-    for (const x of [-3.5,3.5]) {
-      desk(x,0,1.15,6);
-      for (const y of [-2,-.6,.8,2.2]) chair(x+Math.sign(x)*.95,y,-Math.sign(x)*Math.PI/2);
-    }
-    desk(0,3.2,8.15,1);
-    for (const x of [-2.8,-1.4,0,1.4,2.8]) chair(x,4.15);
   }
   return faces;
 }

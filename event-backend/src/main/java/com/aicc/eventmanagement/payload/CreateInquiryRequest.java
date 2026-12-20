@@ -9,6 +9,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Validated client event-planning details used to open a new inquiry.
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -39,7 +42,7 @@ public class CreateInquiryRequest {
     @Size(max = 1000, message = "Requirements must not exceed 1000 characters")
     private String requirements;
 
-    @Pattern(regexp = "THEATRE|CLASSROOM|BANQUET|CABARET|BOARDROOM|U_SHAPE|UNDECIDED", message = "Choose a supported table setup")
+    @Pattern(regexp = "THEATRE|CLASSROOM|BANQUET|CABARET|UNDECIDED", message = "Choose a supported table setup")
     private String tableSetup;
     private Integer requestedGuestsPerTable;
     @Size(max = 200)

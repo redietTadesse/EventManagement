@@ -11,6 +11,9 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Revised proposal content with an expected version for concurrency checking.
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -23,7 +26,7 @@ public class UpdateProposalRequest {
     private java.time.LocalDate eventDate;
     private java.time.LocalDate endDate;
     @Min(1) private Integer expectedAttendees;
-    @jakarta.validation.constraints.Pattern(regexp="THEATRE|CLASSROOM|BANQUET|CABARET|BOARDROOM|U_SHAPE|UNDECIDED")
+    @jakarta.validation.constraints.Pattern(regexp="THEATRE|CLASSROOM|BANQUET|CABARET|UNDECIDED")
     private String tableSetup;
 
     @NotBlank(message = "Venue is required")
