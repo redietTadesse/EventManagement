@@ -30,8 +30,13 @@ public class NotificationService {
             String recipient,
             String title,
             String message,
-            String path
-    ) {}
+            String path,
+            boolean accountSecurity
+    ) {
+        public EmailRequested(String recipient, String title, String message, String path) {
+            this(recipient, title, message, path, false);
+        }
+    }
 
     @Transactional(readOnly = true)
     public Page<NotificationResponse> list(Long recipientId, Pageable pageable) {

@@ -50,7 +50,7 @@ public class PasswordRecoveryService {
         events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Reset your AICC password",
                 "A password reset was requested for your AICC account. This link expires in 30 minutes and can be used once."
                         + " If you did not request this, ignore this email; your password has not changed.",
-                "/reset-password#token=" + token));
+                "/reset-password#token=" + token, true));
     }
 
     @Transactional
@@ -67,7 +67,7 @@ public class PasswordRecoveryService {
         users.save(user); recoveries.delete(recovery);
         events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Your AICC password changed",
                 "Your password was reset and previous sign-in sessions were ended. Sign in using your new password."
-                        + " If you did not make this change, contact AICC immediately.", "/login"));
+                        + " If you did not make this change, contact AICC immediately.", "/login", true));
     }
 
     private BusinessException invalid() { return new BusinessException("This reset link is invalid or has expired. Request a new link.", "INVALID_RESET_LINK"); }

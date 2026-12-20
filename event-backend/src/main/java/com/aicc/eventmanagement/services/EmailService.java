@@ -77,7 +77,8 @@ public class EmailService {
         String htmlLink = url.isEmpty() ? "" : "<p><a href=\"" + HtmlUtils.htmlEscape(url) + "\">Open in AICC</a></p>";
         sendEmail(notice.recipient(), notice.title() + " – AICC",
                 WORKFLOW_TEXT.formatted(notice.title(), notice.message(), textLink),
-                WORKFLOW_HTML.formatted(HtmlUtils.htmlEscape(notice.title()), HtmlUtils.htmlEscape(notice.message()), htmlLink));
+                WORKFLOW_HTML.formatted(HtmlUtils.htmlEscape(notice.title()), HtmlUtils.htmlEscape(notice.message()), htmlLink),
+                !notice.accountSecurity());
     }
 
     private static String workflowTemplate(String extension) {
@@ -529,17 +530,17 @@ public class EmailService {
      * If recipientOverride is set, sends to that address instead (for testing).
      */
     private void sendEmail(String to, String subject, String body) {
-        sendEmail(to, subject, body, null);
+        sendEmail(to, subject, body, null, true);
     }
 
-    private void sendEmail(String to, String subject, String body, String htmlBody) {
+    private void sendEmail(String to, String subject, String body, String htmlBody, boolean allowRecipientOverride) {
         if (to == null || to.isEmpty()) {
             log.warn("No email address provided. Skipping email: {}", subject);
             return;
         }
 
         // For testing: override recipient if configured
-        String actualRecipient = (recipientOverride != null && !recipientOverride.isEmpty())
+        String actualRecipient = (allowRecipientOverride && recipientOverride != null && !recipientOverride.isEmpty())
                 ? recipientOverride : to;
 
         // Log the email regardless

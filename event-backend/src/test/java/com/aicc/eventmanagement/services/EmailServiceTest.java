@@ -100,6 +100,29 @@ class EmailServiceTest {
     }
 
     @Test
+    void accountSecurityEmailsUseTheAccountAddressEvenInDemoMode() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        ReflectionTestUtils.setField(service, "emailApi", builder.build());
+        ReflectionTestUtils.setField(service, "resendApiKey", "fixture-key");
+        ReflectionTestUtils.setField(service, "recipientOverride", "delivered@resend.dev");
+        server.expect(requestTo("https://api.resend.com/emails"))
+                .andExpect(jsonPath("$.to[0]").value("client@example.test"))
+                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(
+                        "href=\"https://events.example.test/reset-password#token=fixture\"")))
+                .andRespond(withStatus(HttpStatus.CREATED));
+
+        service.sendWorkflowNotification(new NotificationService.EmailRequested(
+                "client@example.test", "Reset your AICC password", "Use this link to reset your password.",
+                "/reset-password#token=fixture", true));
+
+        server.verify();
+        assertThat(sender.message).isNull();
+        assertThat(service.getEmailLog()).anyMatch(line -> line.contains("ACCEPTED_BY_MAIL_SERVER"))
+                .noneMatch(line -> line.contains("#token=") || line.contains("delivered@resend.dev"));
+    }
+
+    @Test
     void networkFailureIsVisibleAndDisabledDeliveryNeverCallsTheMailServer() {
         sender.failure = new MailSendException("unreachable");
         send();

@@ -36,3 +36,7 @@ The seed creates in-app notifications as records. Send a fresh proposal or revis
 Restart the backend with these settings and send the fresh proposal or revision. Check **Email delivery status** in the admin dashboard and the message in Resend. The app's `ACCEPTED_BY_MAIL_SERVER` log means the provider accepted the request. Resend records the subsequent delivery outcome. [Resend Email API](https://resend.com/features/email-api) · [Resend test recipient example](https://github.com/resend/resend-cli#resend-emails-send)
 
 The backend renders its own HTML and plain-text workflow templates and supplies both to Resend.
+
+## Rehearse forgot password
+
+Use a dedicated test account with an inbox you control. Open **Forgot your password?** from sign-in, request a link, then use the link to set and confirm a new password. Password-reset and password-change emails go to the account address even when the demo workflow recipient override is set. The seeded accounts use fictional email addresses. Email delivery must be enabled for the real test account to receive the link.

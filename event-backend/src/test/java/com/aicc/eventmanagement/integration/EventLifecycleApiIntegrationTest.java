@@ -1291,7 +1291,8 @@ class EventLifecycleApiIntegrationTest {
         JsonNode known = publicPost("/api/auth/forgot-password", Map.of("email", client.getEmail()), 202);
         assertThat(known).isEqualTo(unknown);
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
-                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail()) && notice.title().equals("Reset your AICC password")));
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Reset your AICC password") && notice.accountSecurity()));
         var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).atLeastOnce()).sendWorkflowNotification(captured.capture());
         String link = captured.getAllValues().stream().filter(notice -> notice.recipient().equals(client.getEmail())
@@ -1300,6 +1301,9 @@ class EventLifecycleApiIntegrationTest {
         assertThat(recoveryRecords.findById(client.getId()).orElseThrow().getTokenHash()).isNotEqualTo(token).hasSize(64);
         String newPassword = "New demo password 2027!";
         publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 200);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> notice.recipient().equals(client.getEmail())
+                        && notice.title().equals("Your AICC password changed") && notice.accountSecurity()));
         publicPost("/api/auth/reset-password", Map.of("token", token, "password", newPassword), 400);
         assertThat(recoveryRecords.findById(client.getId())).isEmpty();
         http.perform(MockMvcRequestBuilders.get("/api/v1/users/me").header("Authorization", "Bearer " + oldJwt)).andExpect(status().isForbidden());
