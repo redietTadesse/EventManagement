@@ -60,6 +60,11 @@ class FaydaSandboxServiceTest {
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> service.verify("vendor-a", "code", "wrong-state", attempt.ticket()))
                 .isInstanceOf(BusinessException.class);
+
+        var applicationAttempt = service.begin("applicant@example.test");
+        assertThatThrownBy(() -> service.verify("another@example.test", "code",
+                applicationAttempt.state(), applicationAttempt.ticket()))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

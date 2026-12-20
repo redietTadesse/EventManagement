@@ -101,8 +101,9 @@ class BookingAvailabilityIntegrationTest {
         long classroomInquiry = createInquiry(eventDate, 200, "CLASSROOM");
 
         // 200 guests fit in Meeting Room 03 Theatre (288), not Classroom (132); Meeting Room 05 Classroom (200) fits.
-        JsonNode options = call(GET, "/booking-options?date=" + eventDate + "&attendees=200&eventType=conference&tableSetup=CLASSROOM",
-                coordinator, null, 200).path("options");
+        JsonNode options = call(POST, "/booking-options", coordinator,
+                Map.of("date", eventDate.toString(), "attendees", 200, "eventType", "conference",
+                        "tableSetup", "CLASSROOM", "flexibleDays", 0), 200).path("options");
         assertThat(nodes(options)).extracting(o -> o.path("venueId").asLong())
                 .doesNotContain(room03.getId())
                 .contains(room05.getId());
@@ -118,7 +119,7 @@ class BookingAvailabilityIntegrationTest {
                         "terms", "Standard AICC terms", "categories", List.of("venue")), 200);
         call(PATCH, "/inquiries/" + classroomInquiry + "/accept", client, null, 200);
         String receiptAt = signBothAndUploadReceipt(classroomInquiry);
-        JsonNode event = call(POST, "/inquiries/" + classroomInquiry + "/agreement/receipt/verify",
+        JsonNode event = call(POST, "/inquiries/" + classroomInquiry + "/booking-agreement/receipt/verify",
                 coordinator, Map.of("receiptUploadedAt", receiptAt), 200);
         assertThat(event.path("venueId").asLong()).isEqualTo(room05.getId());
         assertThat(bookings.findByVenueId(room05.getId()))
@@ -136,7 +137,7 @@ class BookingAvailabilityIntegrationTest {
                         "terms", "Banquet terms", "categories", List.of("venue")), 200);
         call(PATCH, "/inquiries/" + banquetInquiry + "/accept", client, null, 200);
         String banquetReceipt = signBothAndUploadReceipt(banquetInquiry);
-        call(POST, "/inquiries/" + banquetInquiry + "/agreement/receipt/verify",
+        call(POST, "/inquiries/" + banquetInquiry + "/booking-agreement/receipt/verify",
                 coordinator, Map.of("receiptUploadedAt", banquetReceipt), 200);
         assertThat(bookings.findByVenueId(room03.getId()))
                 .extracting(VenueBooking::getBookingDate)
@@ -153,22 +154,22 @@ class BookingAvailabilityIntegrationTest {
         call(POST, "/inquiries/" + firstInquiry + "/proposal", coordinator,
                 Map.of("venue", room03.getName(), "venueId", room03.getId(), "price", 50000,
                         "terms", "First contract", "categories", List.of("venue")), 200);
-        call(PATCH, "/inquiries/" + firstInquiry + "/accept", client, null, 200);
-        signBoth(firstInquiry);
-
         long secondInquiry = createInquiry(overlappingDate, 100, "BANQUET");
         call(POST, "/inquiries/" + secondInquiry + "/proposal", coordinator,
                 Map.of("venue", room03.getName(), "venueId", room03.getId(), "price", 50000,
                         "terms", "Competing contract", "categories", List.of("venue")), 200);
+
+        call(PATCH, "/inquiries/" + firstInquiry + "/accept", client, null, 200);
+        signBoth(firstInquiry);
         call(PATCH, "/inquiries/" + secondInquiry + "/accept", client, null, 200);
 
         // Agreement view warns about the overlapping hold, and the second signature is rejected.
-        JsonNode secondView = call(GET, "/inquiries/" + secondInquiry + "/agreement", client, null, 200);
+        JsonNode secondView = call(GET, "/inquiries/" + secondInquiry + "/booking-agreement", client, null, 200);
         assertThat(secondView.path("availabilityWarning").asText()).contains("hold");
         String secondRev = secondView.path("revision").asText();
-        call(POST, "/inquiries/" + secondInquiry + "/agreement/signature", client,
+        call(POST, "/inquiries/" + secondInquiry + "/booking-agreement/signature", client,
                 Map.of("name", "Client", "revision", secondRev, "consent", true), 200);
-        call(POST, "/inquiries/" + secondInquiry + "/agreement/signature", coordinator,
+        call(POST, "/inquiries/" + secondInquiry + "/booking-agreement/signature", coordinator,
                 Map.of("name", "Coordinator", "revision", secondRev, "consent", true), 409);
 
         // Once the first inquiry's hold expires, the second inquiry can sign, upload, and book.
@@ -176,7 +177,7 @@ class BookingAvailabilityIntegrationTest {
         heldRows.forEach(row -> row.setExpiresAt(LocalDateTime.now().minusMinutes(5)));
         bookings.saveAllAndFlush(heldRows);
 
-        call(POST, "/inquiries/" + secondInquiry + "/agreement/signature", coordinator,
+        call(POST, "/inquiries/" + secondInquiry + "/booking-agreement/signature", coordinator,
                 Map.of("name", "Coordinator", "revision", secondRev, "consent", true), 200);
 
         // Adding an admin blackout on the second event's teardown day blocks final booking atomically.
@@ -184,7 +185,7 @@ class BookingAvailabilityIntegrationTest {
         JsonNode blackout = call(POST, "/venues/" + room03.getId() + "/unavailable-dates", admin,
                 Map.of("date", teardownDay.toString(), "reason", "Maintenance"), 201);
         String receiptAt = uploadReceipt(secondInquiry);
-        JsonNode blockedBooking = call(POST, "/inquiries/" + secondInquiry + "/agreement/receipt/verify",
+        JsonNode blockedBooking = call(POST, "/inquiries/" + secondInquiry + "/booking-agreement/receipt/verify",
                 coordinator, Map.of("receiptUploadedAt", receiptAt), 400);
         assertThat(blockedBooking.path("code").asText()).isEqualTo("VENUE_UNAVAILABLE");
         assertThat(events.findByInquiryId(secondInquiry)).isEmpty();
@@ -193,7 +194,7 @@ class BookingAvailabilityIntegrationTest {
         // Removing the blackout allows final booking to succeed.
         call(HttpMethod.DELETE, "/venues/" + room03.getId() + "/unavailable-dates/" + blackout.path("id").asLong(),
                 admin, null, 204);
-        call(POST, "/inquiries/" + secondInquiry + "/agreement/receipt/verify",
+        call(POST, "/inquiries/" + secondInquiry + "/booking-agreement/receipt/verify",
                 coordinator, Map.of("receiptUploadedAt", receiptAt), 200);
         assertThat(events.findByInquiryId(secondInquiry)).isPresent();
     }
@@ -211,10 +212,10 @@ class BookingAvailabilityIntegrationTest {
     }
 
     private void signBoth(long inquiryId) throws Exception {
-        String revision = call(GET, "/inquiries/" + inquiryId + "/agreement", client, null, 200).path("revision").asText();
-        call(POST, "/inquiries/" + inquiryId + "/agreement/signature", client,
+        String revision = call(GET, "/inquiries/" + inquiryId + "/booking-agreement", client, null, 200).path("revision").asText();
+        call(POST, "/inquiries/" + inquiryId + "/booking-agreement/signature", client,
                 Map.of("name", "Client", "revision", revision, "consent", true), 200);
-        call(POST, "/inquiries/" + inquiryId + "/agreement/signature", coordinator,
+        call(POST, "/inquiries/" + inquiryId + "/booking-agreement/signature", coordinator,
                 Map.of("name", "Coordinator", "revision", revision, "consent", true), 200);
     }
 
@@ -226,7 +227,7 @@ class BookingAvailabilityIntegrationTest {
     private String uploadReceipt(long inquiryId) throws Exception {
         var file = new MockMultipartFile("receipt", "receipt.pdf", "application/pdf",
                 "%PDF-1.4 capstone receipt fixture".getBytes(StandardCharsets.UTF_8));
-        var result = http.perform(MockMvcRequestBuilders.multipart("/api/v1/inquiries/" + inquiryId + "/agreement/receipt")
+        var result = http.perform(MockMvcRequestBuilders.multipart("/api/v1/inquiries/" + inquiryId + "/booking-agreement/receipt")
                         .file(file)
                         .header("Authorization", "Bearer " + jwt.generateJwtToken(client.getUsername(), "CLIENT")))
                 .andExpect(status().isOk())

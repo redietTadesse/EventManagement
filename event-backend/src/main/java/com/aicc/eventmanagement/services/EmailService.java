@@ -82,6 +82,11 @@ public class EmailService {
                 !notice.accountSecurity());
     }
 
+    public void sendTestEmail(String recipient) {
+        sendEmail(recipient, "AICC email delivery test",
+                "This is a test email requested from the AICC Event Portal.");
+    }
+
     private static String workflowTemplate(String extension) {
         try (var stream = new ClassPathResource("email/workflow." + extension).getInputStream()) {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);

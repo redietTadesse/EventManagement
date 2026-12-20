@@ -14,6 +14,7 @@ import { ROLE_DASHBOARDS } from '../utils/roles';
 import Brand from './Brand';
 import BookingWalkthrough from './BookingWalkthrough';
 import EventPlanForm from './EventPlanForm';
+import api from '../api/axios';
 
 const venueProfile = 'https://portal.iccaworld.org/member-suppliers/detail/?id=18b7dac1-0a00-f111-8407-000d3a648fcc';
 const photoSource = 'https://www.ena.et/web/eng/w/eng_6075186';
@@ -49,6 +50,74 @@ const questions = [
 const shell = 'mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12';
 const sectionTitle = 'font-sans font-semibold text-4xl leading-tight tracking-tight text-brand-ink sm:text-5xl';
 const subtleLink = 'inline-flex items-center gap-2 text-sm font-semibold text-indigo-800 hover:underline';
+
+function LocalEmailTest() {
+  const [availability, setAvailability] = useState({ checked: false, enabled: false, error: '' });
+  const [recipient, setRecipient] = useState('');
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [sendError, setSendError] = useState('');
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let active = true;
+    api.get('/email-test/status')
+      .then(({ data }) => {
+        if (active) setAvailability({ checked: true, enabled: data.enabled === true, error: '' });
+      })
+      .catch(() => {
+        if (active) setAvailability({ checked: true, enabled: false, error: 'Email test is unavailable.' });
+      });
+    return () => { active = false; };
+  }, []);
+
+  if (!import.meta.env.DEV) return null;
+
+  async function sendTestEmail(event) {
+    event.preventDefault();
+    setSending(true);
+    setMessage('');
+    setSendError('');
+    try {
+      const { data } = await api.post('/email-test', { recipient: recipient.trim() });
+      setMessage(data.message);
+      setRecipient('');
+    } catch (failure) {
+      setSendError(failure.response?.data?.message || 'Could not request the test email.');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const unavailableMessage = availability.error
+    || (!availability.checked ? 'Checking email test availability…'
+      : !availability.enabled ? 'Enable APP_EMAIL_ENABLED and APP_EMAIL_PUBLIC_TEST_ENABLED in the backend to send.' : '');
+
+  return <section aria-label="Local email test" className="border-t border-brand-border bg-brand-wash">
+    <div className={`${shell} py-5`}>
+      <>
+        <form onSubmit={sendTestEmail} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-60 flex-1">
+            <label htmlFor="public-email-test-recipient" className="mb-1 block text-xs font-medium text-slate-700">Local email test · active account email</label>
+            <input id="public-email-test-recipient" type="email" required maxLength={254}
+              value={recipient} onChange={event => setRecipient(event.target.value)}
+              placeholder="registered-user@example.com"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+          </div>
+          <button type="submit" disabled={sending || !availability.enabled}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
+            {sending ? 'Sending…' : 'Send test email'}
+          </button>
+        </form>
+        <p role={unavailableMessage ? 'status' : undefined} className="mt-1 text-xs text-slate-500">
+          {unavailableMessage || 'For local testing only. A test is attempted only for an active registered account.'}
+        </p>
+        {message && <p role="status" className="mt-2 text-xs text-emerald-700">{message}</p>}
+        {sendError && <p role="alert" className="mt-2 text-xs text-rose-700">{sendError}</p>}
+      </>
+    </div>
+  </section>;
+}
 
 export default function LandingPage() {
   const { state: { currentUser, loading } } = useApp();
@@ -208,6 +277,7 @@ export default function LandingPage() {
 
     </main>
 
+    <LocalEmailTest />
     <footer className="bg-brand-ink text-slate-200">
       <div className={`${shell} flex flex-wrap items-center justify-between gap-5 py-7`}>
         <Brand light />

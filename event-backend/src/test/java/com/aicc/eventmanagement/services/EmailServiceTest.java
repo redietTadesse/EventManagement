@@ -46,6 +46,16 @@ class EmailServiceTest {
     }
 
     @Test
+    void sendsTestEmailToTheRequestedRecipient() {
+        service.sendTestEmail("another@example.test");
+
+        assertThat(sender.message.getTo()).containsExactly("another@example.test");
+        assertThat(sender.message.getSubject()).isEqualTo("AICC email delivery test");
+        assertThat(service.getEmailLog()).anyMatch(line -> line.contains("TO: another@example.test")
+                && line.contains("ACCEPTED_BY_MAIL_SERVER"));
+    }
+
+    @Test
     void authenticationFailureIsVisibleAndNeverReportedAsSent() {
         sender.failure = new MailAuthenticationException("sensitive server response");
         send();
