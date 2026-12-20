@@ -110,6 +110,7 @@ export default function VendorDashboard() {
       <span>Insurance {insuranceExpired ? 'expired' : 'valid through'} <strong>{formatDate(insuranceExpiryDate)}</strong></span>
       {insuranceExpired && <span>Contact AICC to update your record.</span>}
     </div>}
+    <FaydaVerification />
     <section className="desk-sheet">
       <header className="desk-heading"><div><h2>Assignment inbox</h2><p>Offers are ordered by response deadline. Accepted work is ordered by event date.</p></div><Link className="btn-outline" to="/vendor/assignments">All assignments</Link></header>
       {assignmentsError ? <p className="desk-notice">Your assignment list is unavailable.</p> : <div className="plan-library">
@@ -127,6 +128,5 @@ export default function VendorDashboard() {
           : <div className="plan-blank"><h3>{view === 'offers' ? 'No offers awaiting your response' : 'No upcoming commitments'}</h3><Link to="/vendor/open" className="btn-outline">Explore open requests</Link></div>}
       </div>}
     </section>
-    <FaydaVerification/>
   </div></Layout>;
 }

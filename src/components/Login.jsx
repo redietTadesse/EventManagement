@@ -137,7 +137,7 @@ export default function Login() {
 
       setError(
         (response && typeof response === 'object'
-          ? response.message
+          ? response.details?.email || response.message
           : response) || 'Registration failed'
       );
     } finally {
@@ -441,6 +441,7 @@ export default function Login() {
                   type="email"
                   name="email"
                   autoComplete="email"
+                  maxLength={100}
                   className={inputClass}
                   value={form.email}
                   onChange={handleChange}

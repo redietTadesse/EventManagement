@@ -1285,6 +1285,23 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void clientSignupRejectsBlankMalformedAndOversizedEmailAddresses() throws Exception {
+        String username = "signup-" + run;
+        for (String email : List.of(" ", "not-an-email", "a".repeat(90) + "@example.test")) {
+            JsonNode invalid = publicPost("/api/auth/register", Map.of("username", username, "email", email,
+                    "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"), 400);
+            assertThat(invalid.path("details").path("email").asText()).isNotBlank();
+        }
+        assertThat(users.existsByUsername(username)).isFalse();
+        String email = username + "@example.test";
+        http.perform(MockMvcRequestBuilders.post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", username, "email", " " + email + " ",
+                        "password", "Fixture-only-password", "fullName", "AICC test client", "role", "CLIENT"))))
+                .andExpect(status().isOk());
+        assertThat(users.findByUsername(username).orElseThrow().getEmail()).isEqualTo(email);
+    }
+
+    @Test
     void passwordResetIsPrivateSingleUseAndEndsExistingSessions() throws Exception {
         String oldJwt = jwt.generateJwtToken(client.getUsername(), "CLIENT");
         JsonNode unknown = publicPost("/api/auth/forgot-password", Map.of("email", "missing-" + run + "@example.test"), 202);

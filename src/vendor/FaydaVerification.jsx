@@ -25,10 +25,10 @@ export default function FaydaVerification() {
     }
   }
 
-  if (status.loading) return null;
   return <section className="surface p-5" aria-label="Vendor identity verification">
     <h2 className="font-semibold">Fayda sandbox verification</h2>
-    {status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
+    {status.loading ? <p role="status" className="mt-2 text-sm">Checking verification status…</p>
+      : status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
       : status.data.verifiedAt ? <p className="mt-2 text-sm">Sandbox check completed on {new Date(status.data.verifiedAt).toLocaleDateString()}.</p>
       : status.data.enabled ? <>
         <p className="mt-2 text-sm">Optional identity check for vendors. Use a Fayda sandbox test identity.</p>

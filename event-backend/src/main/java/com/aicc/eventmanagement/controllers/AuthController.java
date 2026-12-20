@@ -10,6 +10,7 @@ import com.aicc.eventmanagement.payload.UserResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
 import com.aicc.eventmanagement.security.JwtUtils;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -61,7 +62,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<?> registerUser(@RequestBody SignupRequest signUpRequest) {
+    public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signUpRequest) {
         // Public self-registration may only create CLIENT accounts.
         // Vendor and Coordinator accounts are provisioned by administration (see db/admin_seed.sql).
         if (signUpRequest.getRole() != Role.CLIENT) {

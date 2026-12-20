@@ -185,6 +185,16 @@ function openWorkspace(role, data, path = '/' + role.toLowerCase() + '/dashboard
   render(h(App));
 }
 
+test('the vendor overview shows Fayda verification before the assignment inbox', async () => {
+  openWorkspace('VENDOR', {
+    '/vendors/me/fayda': { enabled: true, verifiedAt: null },
+  });
+  const verification = await screen.findByRole('region', { name: 'Vendor identity verification' });
+  const inbox = screen.getByRole('heading', { name: 'Assignment inbox' });
+  assert.ok(verification.compareDocumentPosition(inbox) & Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.ok(await within(verification).findByRole('button', { name: 'Verify with Fayda sandbox' }));
+});
+
 test('vendor Fayda callback consumes the matching browser attempt once', async () => {
   sessionStorage.setItem('aicc.fayda.sandbox', JSON.stringify({state:'matched', ticket:'signed-ticket'}));
   const writes = [];
