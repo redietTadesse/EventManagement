@@ -127,3 +127,144 @@
 .atlas-fit button {padding:.45rem .55rem;text-decoration:underline;text-underline-offset:.2rem;color:#ffddca}
 .fit-options {display:flex;align-items:center;flex-wrap:wrap;gap:.2rem}
 @media(prefers-reduced-motion:reduce){.atlas-fill i {transition:none}}
+
+/* ---------- Landing refresh: header, stats, sections, footer ---------- */
+html:has(.festival-site){scroll-behavior:smooth}
+.festival-site [id]{scroll-margin-top:6rem}
+
+/* Sticky glass header */
+.festival-site .public-header{position:sticky;top:0;z-index:60;backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);background:rgba(17,15,24,.78);border-bottom:1px solid #ffffff14}
+.festival-site .public-header-inner{min-height:68px}
+.festival-site .public-header nav{display:flex;gap:clamp(.9rem,2.4vw,1.9rem);font-size:.85rem}
+.festival-site .public-header nav a{position:relative;color:#d9d0e8;text-decoration:none;padding:.2rem 0;transition:color .2s}
+.festival-site .public-header nav a::after{content:'';position:absolute;left:0;right:100%;bottom:-3px;height:2px;border-radius:2px;background:linear-gradient(90deg,#c2a0ff,#ffc4ad);transition:right .28s ease}
+.festival-site .public-header nav a:hover{color:#fff}
+.festival-site .public-header nav a:hover::after{right:0}
+.public-header-actions{display:flex;align-items:center;gap:.8rem}
+.festival-site .appearance-choice select{border-color:#4a4260;background:#241e33;color:#f1eaf6}
+.festival-site .appearance-choice>svg{color:#cbb8e8}
+.festival-site .lp-cta{display:inline-flex;align-items:center;gap:.45rem;background:linear-gradient(100deg,#ffe1d1,#ffd0b9);color:#2a1638;border-radius:999px;padding:.6rem 1.15rem;font-size:.85rem;font-weight:700;text-decoration:none;box-shadow:0 8px 24px -8px #ffb08f66;transition:transform .2s,box-shadow .2s}
+.festival-site .lp-cta:hover{transform:translateY(-1px);box-shadow:0 12px 30px -8px #ffb08f88}
+
+/* Floating search panel */
+.festival-site .public-search{margin-top:-3.4rem;margin-bottom:3.4rem}
+.festival-site .public-search-panel{position:relative;border-radius:1.6rem;border:1px solid #f0e9f8;background:linear-gradient(180deg,#ffffff,#faf7fe);box-shadow:0 40px 90px -32px rgba(52,22,92,.38),0 1px 0 #ffffff inset;padding:clamp(1.4rem,3vw,2.3rem)}
+.festival-site .public-search-panel::before{content:'';position:absolute;inset:0 0 auto;height:4px;border-radius:1.6rem 1.6rem 0 0;background:linear-gradient(90deg,#7c5cd6,#c98bd0,#ffb08f)}
+.festival-site .public-search-heading h2{color:#241a38;font-weight:800;letter-spacing:-.03em}
+.festival-site .public-search-heading p{color:#7a6c8f}
+.festival-site .public-search-form label{color:#4c3f63;font-size:.78rem;letter-spacing:.02em}
+.festival-site .public-search-form :is(input,select){border-radius:.8rem;border-color:#ddd2ec;background:#fff;color:#241a38;transition:border-color .2s,box-shadow .2s}
+.festival-site .public-search-form :is(input,select):focus{border-color:#8f6fd8;box-shadow:0 0 0 3px #8f6fd822;outline:none}
+.festival-site .public-search-form .btn-primary{border-radius:.8rem;background:linear-gradient(100deg,#5b3d99,#7c5cd6);border:0;min-height:2.9rem;padding-inline:1.4rem;font-weight:700;box-shadow:0 14px 30px -12px #5b3d99aa;align-self:end}
+.festival-site .public-search-form .btn-primary:hover{background:linear-gradient(100deg,#4e3485,#6d4fc4)}
+@media(max-width:900px){.festival-site .public-search-form{grid-template-columns:repeat(2,minmax(0,1fr))}.festival-site .public-search-form .btn-primary{grid-column:1/-1}}
+
+/* Stats band */
+.lp-stats{border-block:1px solid #e7ddf1;background:linear-gradient(180deg,#faf7fe,#f2ecf9);padding-block:clamp(1.8rem,4vw,3rem)}
+.lp-stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.lp-stats-grid>div{padding:0 1.4rem;border-left:1px solid #e0d5ef}
+.lp-stats-grid>div:first-child{border-left:0;padding-left:0}
+.lp-stats-grid dt{font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-size:clamp(2rem,4.4vw,3.3rem);line-height:1;letter-spacing:-.04em;background:linear-gradient(100deg,#4c2f86,#9a5fc0 60%,#d4699a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lp-stats-grid dd{margin-top:.7rem}
+.lp-stats-grid dd strong{display:block;font-size:.82rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#3c2b57}
+.lp-stats-grid dd span{display:block;margin-top:.25rem;font-size:.78rem;line-height:1.5;color:#7d6f92}
+@media(max-width:900px){.lp-stats-grid{grid-template-columns:repeat(2,1fr);row-gap:1.8rem}.lp-stats-grid>div{padding-left:0;border-left:0}}
+@media(max-width:520px){.lp-stats-grid{grid-template-columns:1fr}}
+
+/* Programme guide — glass on midnight */
+.festival-site .programme-guide{background:radial-gradient(ellipse at 85% 10%,#4a2a6e55,transparent 55%),linear-gradient(160deg,#161221,#241a3d);color:#fff7ee;border-block:1px solid #ffffff12}
+.festival-site .programme-guide .atlas-label{color:#e3bdff}
+.festival-site .programme-guide h2{color:#fff8f1}
+.festival-site .programme-switch{display:flex;flex-wrap:wrap;gap:.5rem}
+.festival-site .programme-switch button{border:1px solid #6d5a8c;border-radius:999px;padding:.55rem 1rem;text-align:left;background:#ffffff0d;color:#efe6f8;font-size:.85rem;font-weight:600;transition:background .2s,color .2s,transform .2s}
+.festival-site .programme-switch button:hover{transform:translateY(-1px);border-color:#a98fd8}
+.festival-site .programme-switch button[aria-pressed=true]{background:linear-gradient(100deg,#ffd0b9,#ffc4ad);color:#2a1638;border-color:transparent}
+.festival-site .programme-guide article{background:#ffffff0c;border:1px solid #ffffff1c;border-radius:1.3rem;backdrop-filter:blur(8px);box-shadow:0 30px 70px -30px #00000088}
+.festival-site .programme-guide article h3{color:#fff8f1}
+.festival-site .programme-guide dt{color:#ffcfb7}
+.festival-site .programme-guide dd{color:#e6dcf2}
+.festival-site .programme-guide a{color:#ffcfb7}
+
+/* Booking band — dark with glass steps */
+.festival-site #booking{background:radial-gradient(ellipse at 12% 0%,#3a2560 0,transparent 55%),linear-gradient(165deg,#171221,#211838);color:#f4edfb;border-color:transparent}
+.festival-site #booking .eyebrow{color:#d9b8ff}
+.festival-site #booking h2{color:#fff8f1}
+.festival-site #booking .lp-band-head>p{color:#c9bce0}
+.festival-site #booking .lp-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.1rem;margin-top:2.4rem;padding:0;list-style:none}
+.festival-site #booking .lp-steps>li{position:relative;background:#ffffff0d;border:1px solid #ffffff1c;border-radius:1.2rem;padding:1.6rem 1.5rem 1.5rem;backdrop-filter:blur(8px);transition:transform .25s,border-color .25s,background .25s}
+.festival-site #booking .lp-steps>li:hover{transform:translateY(-4px);border-color:#ffffff38;background:#ffffff14}
+.festival-site #booking .lp-step-index{display:block;font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-size:2.6rem;line-height:1;letter-spacing:-.03em;background:linear-gradient(100deg,#c2a0ff,#ffc4ad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.festival-site #booking .lp-steps h3{margin-top:.9rem;font-size:1.05rem;font-weight:750;color:#fff8f1}
+.festival-site #booking .lp-steps p{margin-top:.5rem;font-size:.88rem;line-height:1.65;color:#cfc4e4}
+.festival-site #booking .subtleLink,.festival-site #booking a{color:#ffcfb7}
+.festival-site #booking a:hover{color:#ffe4d4}
+@media(max-width:900px){.festival-site #booking .lp-steps{grid-template-columns:1fr}}
+
+/* Venue space cards */
+.festival-site #venues .lp-heading-dark{color:#221a38}
+.festival-site #venues .lp-spaces{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.4rem;margin-top:2.6rem;padding:0;list-style:none}
+.festival-site #venues .lp-space{position:relative;display:flex;flex-direction:column;background:#fffdfb;border:1px solid #e7deef;border-radius:1.4rem;overflow:hidden;transition:transform .3s ease,box-shadow .3s ease,border-color .3s}
+.festival-site #venues .lp-space:hover{transform:translateY(-6px);border-color:#cdb9e8;box-shadow:0 34px 64px -26px rgba(64,28,110,.3)}
+.festival-site #venues .lp-space-banner{position:relative;height:9rem;display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;padding:1.1rem 1.4rem;color:#fff}
+.festival-site #venues .lp-space:nth-child(1) .lp-space-banner{background:linear-gradient(135deg,#4c2f86,#7c5cd6 55%,#a05fb8)}
+.festival-site #venues .lp-space:nth-child(2) .lp-space-banner{background:linear-gradient(135deg,#7a3d6e,#b85a86 55%,#e08a6d)}
+.festival-site #venues .lp-space:nth-child(3) .lp-space-banner{background:linear-gradient(135deg,#1f4a5c,#3d7a8c 55%,#7fb08a)}
+.festival-site #venues .lp-space-banner::after{content:'';position:absolute;inset:0;background-image:radial-gradient(circle at 85% 15%,#ffffff2e,transparent 45%)}
+.festival-site #venues .lp-space-banner span{position:relative;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#ffffffd9}
+.festival-site #venues .lp-space-icon{position:absolute;top:1rem;right:1rem;width:4.6rem;height:4.6rem;color:#ffffff2e}
+.festival-site #venues .lp-space-body{display:flex;flex:1;flex-direction:column;padding:1.5rem 1.5rem 1.6rem}
+.festival-site #venues .lp-space-body h3{font-size:1.3rem;font-weight:800;letter-spacing:-.02em;color:#241a38}
+.festival-site #venues .lp-space-body>p{margin-top:.6rem;font-size:.9rem;line-height:1.65;color:#5f5375;flex:1}
+.festival-site #venues .lp-space-tags{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1.1rem;padding:0;list-style:none}
+.festival-site #venues .lp-space-tags li{border-radius:999px;background:#f3ecfa;color:#5b3d80;padding:.32rem .8rem;font-size:.72rem;font-weight:700;letter-spacing:.04em}
+.festival-site #venues .lp-space-arrow{position:absolute;top:1rem;left:1.4rem;width:1.4rem;height:1.4rem;color:#241a38;opacity:0;transform:translate(-6px,6px);transition:opacity .25s,transform .25s}
+.festival-site #venues .lp-space:hover .lp-space-arrow{opacity:.55;transform:none}
+.festival-site #venues .lp-amenities{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;margin-top:1.6rem;padding:0;background:#e2d6ef;border:1px solid #e2d6ef;border-radius:1.2rem;overflow:hidden;list-style:none}
+.festival-site #venues .lp-amenities>div{background:linear-gradient(150deg,#2c2145,#3c2c5e);padding:1.4rem 1.6rem}
+.festival-site #venues .lp-amenities dt{font-size:.95rem;font-weight:750;color:#fff4ea}
+.festival-site #venues .lp-amenities dd{margin-top:.4rem;font-size:.85rem;line-height:1.6;color:#cfc2e6}
+.festival-site #venues .lp-link-accent{color:#6d3fb8}
+@media(max-width:900px){.festival-site #venues .lp-spaces{grid-template-columns:1fr}.festival-site #venues .lp-amenities{grid-template-columns:1fr}}
+
+/* Organizer library polish */
+.festival-site .organizer-library{background:radial-gradient(ellipse at 80% 0%,#3a2058 0,transparent 55%),#171220}
+.festival-site .library-filters button{border-radius:999px;border-color:#5f4d78;color:#e4d8f4;background:#ffffff0a;transition:background .2s,color .2s,transform .2s}
+.festival-site .library-filters button:hover{transform:translateY(-1px)}
+.festival-site .library-grid article{border-radius:1.1rem}
+.festival-site .library-grid article small{color:#ffcfb7;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.festival-site .library-grid article p{color:#cfc4e2}
+
+/* Panorama with scrim caption */
+.festival-site .venue-panorama figcaption{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding:3.2rem 5vw 1.1rem;background:linear-gradient(transparent,#0d0a14cc);color:#f2ecfa}
+.festival-site .venue-panorama figcaption a{color:#ffd9c4}
+
+/* Visit: contact card + FAQ */
+.festival-site #visit .lp-contact{background:radial-gradient(ellipse at 90% 0%,#46306e 0,transparent 60%),linear-gradient(160deg,#1e1733,#2c2048);border-radius:1.6rem;padding:clamp(1.6rem,3.5vw,2.6rem);color:#fff7ee;box-shadow:0 40px 80px -35px #2a165588;align-self:start}
+.festival-site #visit .lp-contact .atlas-label{color:#ffcfb7}
+.festival-site #visit .lp-contact h2{color:#fff8f1}
+.festival-site #visit .lp-btn-ghost{display:inline-flex;align-items:center;gap:.45rem;border:1px solid #ffffff33;color:#f2e9fb;border-radius:999px;padding:.6rem 1.15rem;font-size:.85rem;font-weight:700;text-decoration:none;transition:background .2s,border-color .2s}
+.festival-site #visit .lp-btn-ghost:hover{background:#ffffff12;border-color:#ffffff55}
+.festival-site #visit .lp-faq-title{font-size:clamp(1.5rem,2.6vw,2.1rem);font-weight:800;letter-spacing:-.03em;color:#221a38}
+.festival-site #visit .lp-faq{display:grid;gap:.7rem;margin-top:1.2rem}
+.festival-site #visit .lp-faq-item{background:#fffdfb;border:1px solid #e7deef;border-radius:1rem;overflow:hidden;transition:border-color .25s,box-shadow .25s}
+.festival-site #visit .lp-faq-item:hover{border-color:#cbb6e6;box-shadow:0 14px 34px -18px rgba(64,28,110,.25)}
+.festival-site #visit .lp-faq-item[open]{border-color:#b9a0de}
+.festival-site #visit .lp-faq-item summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.2rem;font-size:.92rem;font-weight:700;color:#2c2145;list-style:none}
+.festival-site #visit .lp-faq-item summary::-webkit-details-marker{display:none}
+.festival-site #visit .lp-faq-item summary svg{color:#7c5cd6;transition:transform .25s}
+.festival-site #visit .lp-faq-item[open] summary svg{transform:rotate(45deg)}
+.festival-site #visit .lp-faq-item p{padding:0 1.2rem 1.1rem;font-size:.88rem;line-height:1.7;color:#5f5375}
+
+/* Footer */
+.festival-site .lp-footer{background:radial-gradient(ellipse at 15% 0%,#3a2058 0,transparent 55%),#14111d;color:#cfc6dd}
+.festival-site .lp-footer-inner{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:2.5rem;padding-block:clamp(2.6rem,6vw,4rem)}
+.festival-site .lp-footer-brand p{margin-top:1rem;max-width:34ch;font-size:.88rem;line-height:1.7;color:#a99cc4}
+.festival-site .lp-footer-links{display:flex;flex-direction:column;gap:.6rem;align-self:start}
+.festival-site .lp-footer-links a{color:#cfc6dd;text-decoration:none;font-size:.9rem;font-weight:600;transition:color .2s}
+.festival-site .lp-footer-links a:hover{color:#ffcfb7}
+.festival-site .lp-footer-contact{display:flex;flex-direction:column;gap:.6rem;align-self:start;font-size:.9rem}
+.festival-site .lp-footer-contact a{color:#ffcfb7;text-decoration:none;font-weight:600}
+.festival-site .lp-footer-contact a:hover{text-decoration:underline}
+.festival-site .lp-footer-contact span{color:#a99cc4}
+.festival-site .lp-footer-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.6rem;border-top:1px solid #ffffff14;padding-block:1.2rem;font-size:.78rem;color:#8d80a8}
+@media(max-width:900px){.festival-site .lp-footer-inner{grid-template-columns:1fr;gap:2rem}}
