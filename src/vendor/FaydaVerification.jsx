@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import useApiResource from '../hooks/useApiResource';
 import Layout from '../components/Layout';
 
 const path = '/vendors/me/fayda';
 const attemptKey = 'aicc.fayda.sandbox';
+const applicationAttemptKey = 'aicc.fayda.application.attempt';
+const applicationCompletionKey = 'aicc.fayda.application.completion';
+const applicationMessageKey = 'aicc.fayda.application.message';
 
 export function useFaydaStatus(shouldLoad = true) {
   return useApiResource(shouldLoad ? path : null);
@@ -37,10 +40,12 @@ export default function FaydaVerification({ status }) {
       : <>
         <p className="mt-2 text-sm">{restricted
           ? 'Complete the Fayda sandbox check to receive, claim, and accept new assignments in this environment. You can still manage existing commitments.'
-          : 'Optional identity check for vendors using a Fayda sandbox test identity.'}</p>
+         : 'Optional identity check for vendors using a Fayda sandbox test identity. AICC does not ask you to enter your Fayda number here.'}</p>
         {status.data.enabled
           ? <button type="button" disabled={starting} className="btn-outline mt-4" onClick={start}>{starting ? 'Opening Fayda…' : 'Verify with Fayda sandbox'}</button>
-          : <p className="mt-2 text-sm">The sandbox check is currently unavailable.</p>}
+         : <p className="mt-2 text-sm">{restricted
+           ? 'The required sandbox check is unavailable until Fayda is configured on this server.'
+           : 'The optional sandbox check is unavailable until Fayda is configured on this server.'}</p>}
       </>}
     {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
   </section>;
@@ -48,12 +53,39 @@ export default function FaydaVerification({ status }) {
 
 export function FaydaCallback() {
   const { search } = useLocation();
+  const navigate = useNavigate();
   const request = useRef(null);
   const [outcome, setOutcome] = useState('');
 
   useEffect(() => {
     if (!request.current) {
       request.current = Promise.resolve().then(async () => {
+        let applicationAttempt = null;
+        try {
+          applicationAttempt = JSON.parse(sessionStorage.getItem(applicationAttemptKey) || 'null');
+        } catch {
+          sessionStorage.removeItem(applicationAttemptKey);
+        }
+        if (applicationAttempt) {
+          sessionStorage.removeItem(applicationAttemptKey);
+          const response = new URLSearchParams(search);
+          if (!response.has('error') && response.get('code') && response.get('state') === applicationAttempt.state) {
+            sessionStorage.setItem(applicationCompletionKey, JSON.stringify({
+              code: response.get('code'),
+              state: applicationAttempt.state,
+              ticket: applicationAttempt.ticket,
+              email: applicationAttempt.email,
+            }));
+            sessionStorage.setItem(applicationMessageKey, 'Fayda returned successfully. Submit to finish verification.');
+          } else {
+            sessionStorage.removeItem(applicationCompletionKey);
+            sessionStorage.setItem(applicationMessageKey, 'Fayda verification was cancelled or could not be completed. You can try again or submit without it.');
+          }
+          window.history.replaceState(window.history.state, '', window.location.pathname);
+          navigate('/vendor-application', { replace: true });
+          return 'application';
+        }
+
         const attempt = JSON.parse(sessionStorage.getItem(attemptKey) || 'null');
         sessionStorage.removeItem(attemptKey);
         window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -63,15 +95,16 @@ export function FaydaCallback() {
         }
         const { data } = await api.post(path + '/complete', { ...attempt, code: response.get('code') });
         if (!data.verifiedAt) throw new Error('Missing Fayda verification record');
+        return 'success';
       });
     }
     let active = true;
     request.current.then(
-      () => { if (active) setOutcome('success'); },
+      result => { if (active && result !== 'application') setOutcome('success'); },
       () => { if (active) setOutcome('failed'); },
     );
     return () => { active = false; };
-  }, [search]);
+  }, [search, navigate]);
 
   return <Layout title="Fayda verification"><section className="surface p-6">
     <h1 className="text-xl font-semibold">Fayda sandbox verification</h1>

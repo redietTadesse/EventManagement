@@ -3,6 +3,7 @@ package com.aicc.eventmanagement.payload;
 import com.aicc.eventmanagement.entities.VendorApplication;
 import com.aicc.eventmanagement.enums.VendorApplicationStatus;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 /**
@@ -23,7 +24,8 @@ public record VendorApplicationResponse(
         String reviewNote,
         LocalDateTime reviewedAt,
         Long vendorId,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Instant faydaSandboxVerifiedAt) {
 
     public static VendorApplicationResponse from(VendorApplication a) {
         return new VendorApplicationResponse(
@@ -41,6 +43,7 @@ public record VendorApplicationResponse(
                 a.getReviewNote(),
                 a.getReviewedAt(),
                 a.getVendorId(),
-                a.getCreatedAt());
+                a.getCreatedAt(),
+                a.getFaydaSandboxVerifiedAt());
     }
 }

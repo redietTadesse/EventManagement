@@ -7,7 +7,11 @@ import com.aicc.eventmanagement.payload.VendorApplicationResponse;
 import com.aicc.eventmanagement.payload.VendorApplyRequest;
 import com.aicc.eventmanagement.payload.VendorApplyResponse;
 import com.aicc.eventmanagement.services.VendorApplicationService;
+import com.aicc.eventmanagement.services.FaydaSandboxService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,7 +19,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Accepts vendor applications and lets administrators review them. Only application submission is public;
@@ -27,11 +33,25 @@ import java.util.List;
 public class VendorApplicationController {
 
     private final VendorApplicationService applicationService;
+    private final FaydaSandboxService fayda;
 
-    /** Accepts a public application; other application details are available to administrators only. */
+    public record FaydaStartRequest(@NotBlank @Email @Size(max = 100) String email) {}
+
+    @PostMapping("/fayda/start")
+    public FaydaSandboxService.Journey startFayda(@Valid @RequestBody FaydaStartRequest request) {
+        return fayda.begin(request.email().trim().toLowerCase(Locale.ROOT));
+    }
+
+    /** Accepts public applications; Fayda start is public, while review endpoints require an administrator. */
     @PostMapping
     public ResponseEntity<VendorApplyResponse> apply(@Valid @RequestBody VendorApplyRequest request) {
-        VendorApplication saved = applicationService.submit(request);
+        Instant faydaVerifiedAt = null;
+        if (request.getFayda() != null) {
+            fayda.verify(request.getEmail().trim().toLowerCase(Locale.ROOT),
+                    request.getFayda().code(), request.getFayda().state(), request.getFayda().ticket());
+            faydaVerifiedAt = Instant.now();
+        }
+        VendorApplication saved = applicationService.submit(request, faydaVerifiedAt);
         return ResponseEntity.ok(new VendorApplyResponse(
                 "Application received. Bring your business documents to the AICC office for verification. "
                         + "You can sign in once an administrator approves your application.",
