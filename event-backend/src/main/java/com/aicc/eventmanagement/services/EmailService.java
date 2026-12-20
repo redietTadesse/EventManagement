@@ -71,6 +71,7 @@ public class EmailService {
         return RestClient.builder().requestFactory(factory).build();
     }
 
+    /** Sends an email request published by NotificationService. */
     public void sendWorkflowNotification(NotificationService.EmailRequested notice) {
         String url = notice.path() == null ? "" : frontendUrl.replaceAll("/+$", "") + notice.path();
         String textLink = url.isEmpty() ? "" : "\n\nOpen in AICC: " + url;
@@ -111,7 +112,8 @@ public class EmailService {
                 int status = e.getStatusCode().value();
                 if (status == 429 && pauseBeforeRetry(attempt)) continue;
                 recordDelivery(status == 401 || status == 403 ? "FAILED_AUTHENTICATION" : "FAILED_DELIVERY", to, subject);
-                log.error("Resend rejected '{}' with HTTP {}", subject, status);
+                log.error("Resend rejected '{}' with HTTP {}{}", subject, status,
+                        (status == 401 || status == 403) ? " (check RESEND_API_KEY and APP_EMAIL_FROM domain)" : "");
                 return true;
             } catch (RestClientException e) {
                 recordDelivery("FAILED_DELIVERY", to, subject);
@@ -143,6 +145,7 @@ public class EmailService {
     /**
      * 1. New Inquiry → Coordinator gets notified
      */
+    /** Notifies coordinators that a client submitted an inquiry. */
     public void sendNewInquiryNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "📋 New Event Inquiry: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
 
@@ -178,6 +181,7 @@ public class EmailService {
     /**
      * 2. Proposal Sent → Client gets notified (HTML with direct action links)
      */
+    /** Sends the proposal decision link to the client. */
     public void sendProposalNotification(Inquiry inquiry, String clientEmail) {
         String subject = "📝 Your Event Proposal is Ready – AICC";
 
@@ -266,6 +270,7 @@ public class EmailService {
     /**
      * 3. Proposal Accepted → Coordinator gets notified
      */
+    /** Notifies the coordinator when the client accepts a proposal. */
     public void sendProposalAcceptedNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "✅ Proposal Accepted: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
 
@@ -296,6 +301,7 @@ public class EmailService {
         sendEmail(coordinatorEmail, subject, body);
     }
 
+    /** Forwards a client's proposal change request to the coordinator. */
     public void sendProposalChangeRequestedNotification(Inquiry inquiry, String coordinatorEmail) {
         String subject = "✏️ Proposal change requested: " + (inquiry.getEventName() != null ? inquiry.getEventName() : inquiry.getEventType());
         String body = String.format("""
@@ -322,6 +328,7 @@ public class EmailService {
     /**
      * 4. Event Created → Vendors get assignment notifications
      */
+    /** Notifies a vendor that an event assignment is awaiting its response. */
     public void sendVendorAssignmentNotification(VendorAssignment assignment) {
         Vendor vendor = assignment.getVendor();
         Event event = assignment.getEvent();
@@ -370,6 +377,7 @@ public class EmailService {
     /**
      * 5 & 6. Assignment Accepted/Declined → Coordinator gets notified
      */
+    /** Reports a vendor's acceptance or decline to the event coordinator. */
     public void sendVendorResponseNotification(VendorAssignment assignment) {
         Event event = assignment.getEvent();
         String coordinatorEmail = "coordinator@aicc.et";
@@ -412,6 +420,7 @@ public class EmailService {
     /**
      * 7. Pending Assignment Reminder → Vendor gets reminder
      */
+    /** Reminds a vendor while its assignment offer remains pending. */
     public void sendPendingAssignmentReminder(VendorAssignment assignment) {
         Vendor vendor = assignment.getVendor();
 
@@ -447,6 +456,7 @@ public class EmailService {
     /**
      * 8. Event Confirmed → Client & Vendors get notified
      */
+    /** Notifies event participants when vendor sourcing confirms the event. */
     public void sendEventConfirmedNotification(Event event) {
         Inquiry inquiry = event.getInquiry();
 
@@ -488,6 +498,7 @@ public class EmailService {
     /**
      * 9. Event Completed → Client gets feedback request
      */
+    /** Sends completion notices after the event lifecycle closes. */
     public void sendEventCompletedNotification(Event event) {
         Inquiry inquiry = event.getInquiry();
 
@@ -590,7 +601,7 @@ public class EmailService {
                 ? recipientOverride : to;
 
         String logEntry = String.format("TO: %s | SUBJECT: %s | TYPE: HTML", actualRecipient, subject);
-        emailLog.add(logEntry);
+        recordDelivery("ATTEMPTING", actualRecipient, subject);
         log.info("📧 {}", logEntry);
 
         if (!emailEnabled) {

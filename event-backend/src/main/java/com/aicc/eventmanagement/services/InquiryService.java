@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/** Handles new inquiries, proposal decisions, and booking accepted inquiries as events. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -90,6 +91,7 @@ public class InquiryService {
         return canonical;
     }
 
+    /** Validates requested venue and vendor fit, records preferences, and starts the inquiry lifecycle. */
     public Inquiry createInquiry(CreateInquiryRequest request) {
         validateInquiryDates(request.getEventDate(), request.getEndDate());
         var fit = venueService.explainVenueFit(request.getEventDate(), request.getEndDate(),
@@ -199,6 +201,7 @@ public class InquiryService {
         return inquiryRepository.findByFilters(status, clientId, eventType, clientName, startDate, endDate);
     }
 
+    /** Updates editable inquiry details while keeping accepted terms and availability consistent. */
     @Transactional
     public Inquiry updateInquiry(Long id, UpdateInquiryRequest request) {
         log.info("Updating inquiry {}", id);
@@ -239,6 +242,7 @@ public class InquiryService {
         inquiryRepository.delete(inquiry);
     }
 
+    /** Applies a permitted lifecycle transition and publishes the corresponding workflow events. */
     @Transactional
     public Inquiry updateInquiryStatus(Long id, EventStatus newStatus, Role userRole) {
         if (newStatus == EventStatus.EVENT_CREATED) {
@@ -257,6 +261,7 @@ public class InquiryService {
         return saved;
     }
 
+    /** Creates checklist, venue, and vendor commitments before linking the accepted inquiry to its event. */
     @Transactional
     public Event convertToEvent(Long inquiryId, ConvertToEventRequest request) {
         Inquiry inquiry = lockInquiry(inquiryId);
@@ -316,6 +321,7 @@ public class InquiryService {
         return savedEvent;
     }
 
+    /** Previews current venue fit and ranked sourcing options without creating an event or assignments. */
     @Transactional(readOnly = true)
     public ConversionPreviewResponse previewConversion(Long inquiryId) {
         Inquiry inquiry = getInquiryById(inquiryId);
@@ -481,6 +487,7 @@ public class InquiryService {
         return sendProposal(id, request, userRole, null);
     }
 
+    /** Saves the first proposal and advances the inquiry from submitted to proposal sent. */
     @Transactional
     public Inquiry sendProposal(Long id, SendProposalRequest request, Role userRole, String username) {
         Inquiry inquiry = username == null ? getInquiryById(id) : coordinatorAssignmentService.pickUpForProposal(id, username);
@@ -522,6 +529,7 @@ public class InquiryService {
         return acceptProposal(id, finalCategories, userRole, null);
     }
 
+    /** Records the client's decision on the current proposal and sends transition notices. */
     @Transactional
     public Inquiry acceptProposal(Long id, List<String> finalCategories, Role userRole, Integer version) {
         Inquiry inquiry = lockInquiry(id);
@@ -579,6 +587,7 @@ public class InquiryService {
         return saved;
     }
 
+    /** Revises an unbooked proposal, saves the old copy, and releases holds for old terms. */
     @Transactional
     public Inquiry updateProposal(Long id, UpdateProposalRequest request, Role userRole) {
         Inquiry inquiry = lockInquiry(id);
@@ -599,7 +608,7 @@ public class InquiryService {
 
         var revision = new com.aicc.eventmanagement.entities.ProposalRevision();
         revision.setInquiryId(id); revision.setRevisionNumber(inquiry.getProposalVersion());
-        revision.setProposalJson(inquiry.getProposal()); revision.setCreatedAt(LocalDateTime.now());
+        revision.setProposalJson(inquiry.getProposal() == null ? "null" : inquiry.getProposal()); revision.setCreatedAt(LocalDateTime.now());
         var agreement = bookingAgreements.findById(id).orElse(null);
         if (agreement != null) {
             if (agreement.getVerifiedAt() != null) throw new BusinessException("Use the event change process for a booked event.", "ALREADY_BOOKED");
@@ -729,6 +738,7 @@ public class InquiryService {
         }
     }
 
+    /** Updates venue and vendor preferences while the inquiry is still open for proposal decisions. */
     public Inquiry updatePreferences(Long id, Long venueId, List<Long> vendorIds) {
         Inquiry inquiry = inquiryForPreferences(id);
         setPreferredVenue(inquiry, venueId);
@@ -745,6 +755,7 @@ public class InquiryService {
         return inquiry;
     }
 
+    /** Records a client's vendor selections after validating category and vendor activity. */
     @Transactional
     public Inquiry recordVendorPreference(Long inquiryId, VendorPreferenceRequest request, Role userRole) {
         Inquiry inquiry = inquiryForPreferences(inquiryId);
@@ -817,6 +828,7 @@ public class InquiryService {
                 .orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
     }
 
+    /** Derives milestone completion from proposal, venue booking, vendor assignments, and event status. */
     @Transactional(readOnly = true)
     public TimelineResponse getTimeline(Long inquiryId) {
         Inquiry inquiry = getInquiryById(inquiryId);

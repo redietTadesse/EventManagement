@@ -40,6 +40,7 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+/** Manages venues, checks date and capacity fit, and tracks holds, bookings, and blocked dates. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -51,6 +52,7 @@ public class VenueService {
     private final VenueUnavailableDateRepository unavailableDateRepository;
     private final jakarta.persistence.EntityManager entityManager;
 
+    /** Performs a fresh locking read after the venue lock to avoid stale repeatable-read state. */
     private java.util.Optional<VenueBooking> currentBookingForUpdate(Long venueId, LocalDate date) {
         // MySQL REPEATABLE READ must use a current locking read after waiting for the
         // venue lock. Refresh also replaces any older managed copy loaded by a preview.
@@ -72,6 +74,7 @@ public class VenueService {
     private static final List<EventStatus> DEAD_STATUSES = List.of(
             EventStatus.CANCELLED, EventStatus.PROPOSAL_REJECTED, EventStatus.CLOSED);
 
+    /** Creates an active venue with validated seating capacities and booking buffers. */
     @Transactional
     public Venue create(CreateVenueRequest request) {
         String name = request.getName().trim();
@@ -103,6 +106,7 @@ public class VenueService {
         return venueRepository.findAll();
     }
 
+    /** Updates venue configuration while preventing changes that conflict with future commitments. */
     @Transactional
     public Venue update(Long id, UpdateVenueRequest request) {
         log.info("Updating venue {}", id);
@@ -155,6 +159,7 @@ public class VenueService {
         return venueRepository.save(venue);
     }
 
+    /** Removes a venue only when it has no booking, event, or blackout history. */
     @Transactional
     public void delete(Long id) {
         log.info("Deleting venue {}", id);
@@ -200,6 +205,7 @@ public class VenueService {
         return seats != null && (attendees == null || seats >= attendees);
     }
 
+    /** Explains fit and blocking dates for each venue using the event's buffered booking window. */
     @Transactional(readOnly = true)
     public List<VenueFitResponse> explainVenueFit(LocalDate start, LocalDate end, Integer attendees,
             Long exclude, String type, String setup) {
@@ -262,6 +268,7 @@ public class VenueService {
                 venue.getId(), blockStart, blockEnd, DEAD_STATUSES, excludedEventId) == 0;
     }
 
+    /** Replaces an event's venue rows within the same transaction as its new reservation. */
     @Transactional
     public List<VenueBooking> rescheduleVenueBookingsForEvent(
             Long venueId, Long eventId, LocalDate startDate, LocalDate endDate) {
@@ -316,11 +323,13 @@ public class VenueService {
                 venue.getSetupBufferDays(), venue.getTeardownBufferDays());
     }
 
+    /** Returns day-by-day availability after considering setup and teardown buffers. */
     @Transactional(readOnly = true)
     public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees, String eventType) {
         return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> true);
     }
 
+    /** Builds a venue-by-day grid from bulk-loaded bookings and legacy event reservations. */
     @Transactional(readOnly = true)
     public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
                                                         String eventType, String setup) {
@@ -410,9 +419,16 @@ public class VenueService {
     @Transactional(readOnly = true)
     public Optional<VenueFitResponse> explainSingleVenueFit(
             Long venueId, LocalDate start, LocalDate end, Integer attendees, String eventType) {
+        return explainSingleVenueFit(venueId, start, end, attendees, eventType, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<VenueFitResponse> explainSingleVenueFit(
+            Long venueId, LocalDate start, LocalDate end, Integer attendees, String eventType, String setup) {
         validateAvailabilityRange(start, end, attendees);
+        boolean checkLayout = setup != null && !setup.isBlank() && !"UNDECIDED".equals(setup);
         return venueRepository.findById(venueId).map(venue ->
-                explainVenues(List.of(venue), start, end, attendees, null, eventType, null, false).get(0));
+                explainVenues(List.of(venue), start, end, attendees, null, eventType, setup, checkLayout).get(0));
     }
 
     private List<VenueFitResponse> explainVenues(List<Venue> venues, LocalDate start, LocalDate end,
@@ -654,6 +670,7 @@ public class VenueService {
      * nothing is written, so a coordinator never ends up with a partial hold they
      * didn't ask for.
      */
+    /** Creates a temporary coordinator hold across each date in the requested interval. */
     @Transactional
     public List<VenueBooking> holdVenue(Long venueId, LocalDate startDate, int days, String heldBy) {
         return holdVenue(venueId, startDate, days, heldBy, null);
@@ -736,6 +753,7 @@ public class VenueService {
     }
 
     /** Releases one held date. Confirmed bookings are not touched by this path. */
+    /** Releases a temporary hold by its booking identifier. */
     @Transactional
     public void releaseHold(Long bookingId) {
         VenueBooking booking = venueBookingRepository.findById(bookingId)
@@ -755,6 +773,7 @@ public class VenueService {
     }
 
 
+    /** Books every date in the event's buffered venue window, relying on database uniqueness to prevent overlap. */
     @Transactional
     public List<VenueBooking> bookVenue(Long venueId, Long eventId, LocalDate startDate, LocalDate endDate) {
         Venue venue = getByIdForUpdate(venueId);
@@ -822,6 +841,8 @@ public class VenueService {
                             throw new BusinessException("The venue is held for another booking on " + bookingDate, "VENUE_HELD");
                         existing.setEvent(event);
                         existing.setStatus(VenueBooking.BookingStatus.CONFIRMED);
+                        existing.setHeldBy(null);
+                        existing.setExpiresAt(null);
                         return existing;
                     })
                     .orElseGet(() -> VenueBooking.builder()
@@ -842,6 +863,7 @@ public class VenueService {
         }
     }
 
+    /** Holds the signed contract's buffered dates through its payment deadline. */
     @Transactional
     public void holdForContract(Long inquiryId, Long venueId, LocalDate from, LocalDate through, java.time.Instant deadline) {
         int days = Math.toIntExact(java.time.temporal.ChronoUnit.DAYS.between(from, through) + 1);
@@ -856,6 +878,7 @@ public class VenueService {
                 .count() == java.time.temporal.ChronoUnit.DAYS.between(from, through) + 1;
     }
 
+    /** Releases an inquiry's unverified contract holds when its proposal terms change. */
     @Transactional
     public void releaseContractHolds(Long inquiryId) {
         var rows = venueBookingRepository.findAll().stream().filter(row -> ("contract:" + inquiryId).equals(row.getHeldBy())
@@ -864,6 +887,7 @@ public class VenueService {
         venueBookingRepository.saveAll(rows);
     }
 
+    /** Cancels one reservation row without deleting its booking history. */
     @Transactional
     public void cancelVenueBooking(Long bookingId) {
         VenueBooking booking = venueBookingRepository.findById(bookingId)
@@ -876,6 +900,7 @@ public class VenueService {
     }
 
 
+    /** Cancels all venue booking rows belonging to an event. */
     @Transactional
     public void cancelVenueBookingsForEvent(Long eventId) {
         List<VenueBooking> bookings = venueBookingRepository.findByEventId(eventId);
@@ -892,6 +917,7 @@ public class VenueService {
     }
 
 
+    /** Lists booking history for a venue. */
     @Transactional(readOnly = true)
     public List<VenueBookingResponse> getVenueBookings(Long venueId) {
         getById(venueId); // 404 if the venue doesn't exist
@@ -907,6 +933,7 @@ public class VenueService {
         return unavailableDateRepository.findByVenueIdOrderByUnavailableDateAsc(venueId);
     }
 
+    /** Adds an administrator blackout date unless it conflicts with a protected booking. */
     @Transactional
     public VenueUnavailableDate addUnavailableDate(Long venueId, VenueUnavailableDateRequest request) {
         Venue venue = getByIdForUpdate(venueId);
@@ -935,6 +962,7 @@ public class VenueService {
                 .build());
     }
 
+    /** Removes a blackout date belonging to the specified venue. */
     @Transactional
     public void removeUnavailableDate(Long venueId, Long unavailableDateId) {
         VenueUnavailableDate blockedDate = unavailableDateRepository.findByIdAndVenueId(unavailableDateId, venueId)
