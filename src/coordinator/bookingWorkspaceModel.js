@@ -1,3 +1,8 @@
+export function canCloseInquiry(inquiry, currentUserId) {
+  return inquiry?.status === 'INQUIRY_SUBMITTED' && !inquiry?.event
+    && inquiry?.coordinator != null && String(inquiry.coordinator.id) === String(currentUserId);
+}
+
 export function proposalTerms(inquiry) {
   try {
     const value = typeof inquiry?.proposal === 'string' ? JSON.parse(inquiry.proposal) : inquiry?.proposal;

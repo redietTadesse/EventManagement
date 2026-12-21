@@ -34,6 +34,7 @@ class InquiryFlowIntegrationTest {
     private VenueRepository venues;
 
     @Autowired private com.aicc.eventmanagement.repositories.VendorRepository vendors;
+    @Autowired private com.aicc.eventmanagement.repositories.InquiryRepository inquiries;
     @Autowired private com.aicc.eventmanagement.repositories.VenueBookingRepository bookings;
     @Autowired private com.aicc.eventmanagement.repositories.VendorAssignmentRepository offers;
     @Autowired private jakarta.persistence.EntityManager entityManager;
@@ -53,6 +54,26 @@ class InquiryFlowIntegrationTest {
                 .expectedAttendees(200)
                 .requirements("Projector, catering")
                 .build();
+    }
+
+    @Test
+    void rejectsAttendanceBeyondActiveVenueCapacityBeforeSaving() {
+        venue.setLayoutCapacities("{\"THEATRE\":250}");
+        venues.save(venue);
+        venues.save(Venue.builder().name("Inactive large venue").capacity(8000).active(false).build());
+        createRequest.setTableSetup("THEATRE");
+        long initialInquiries = inquiries.count();
+
+        for (int attendees : List.of(7000, 251)) {
+            createRequest.setExpectedAttendees(attendees);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> inquiryService.createInquiry(createRequest))
+                    .isInstanceOf(com.aicc.eventmanagement.exceptions.BusinessException.class)
+                    .hasMessageContaining("The limit is 250");
+        }
+        assertThat(inquiries.count()).isEqualTo(initialInquiries);
+
+        createRequest.setExpectedAttendees(250);
+        assertThat(inquiryService.createInquiry(createRequest).getId()).isNotNull();
     }
 
     @Test

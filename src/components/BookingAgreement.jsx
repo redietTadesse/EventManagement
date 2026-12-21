@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import AgreementRecord from './AgreementRecord';
 import api from '../api/axios';
@@ -74,8 +74,9 @@ function ContractSignatureForm({ savedName, busy, onSign }) {
   </form>;
 }
 
-export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }) {
+export default function BookingAgreement({ inquiryId, onBooked, onStatusChange, onRevise }) {
   const path = `/inquiries/${inquiryId}/booking-agreement`;
+  const revisionNoteId = useId();
   const [contract, setContract] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [printCopy, setPrintCopy] = useState(null);
@@ -159,6 +160,7 @@ export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }
   const awaitingReview = contract?.state === 'AWAITING_REVIEW' && contract.canManage;
   const canUpload = contract?.client && ['AWAITING_RECEIPT', 'RECEIPT_REJECTED'].includes(contract.state);
   const booked = contract?.state === 'BOOKED';
+  const canRevise = onRevise && contract?.canManage && !booked;
   const milestones = [
     ['Client signed', Boolean(contract?.clientSignedAt)],
     ['Coordinator signed', Boolean(contract?.coordinatorSignedAt)],
@@ -194,10 +196,19 @@ export default function BookingAgreement({ inquiryId, onBooked, onStatusChange }
           <strong>{new Date(contract.paymentDueAt).toLocaleString()}</strong>.
           {' '}{contract.paymentHoldActive ? 'The hold covers setup, event days, and takedown.' : 'There is no active payment hold. Venue availability must be checked.'} Upload payment and allow time for receipt review before this deadline. After it ends, availability must be checked again.
         </p>}
+        {canRevise && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 p-4">
+          <button type="button" className="btn-outline" disabled={busy} aria-describedby={revisionNoteId} onClick={onRevise}>Revise proposal</button>
+          <p id={revisionNoteId} className="flex-1 basis-64 text-sm text-slate-600">
+            Sending revised terms releases any current venue hold. The client must accept the new proposal and both sides must sign again.
+            {contract.receiptUploadedAt && ' The uploaded receipt stays with the previous agreement.'}
+            {' '}
+            If the client already paid, agree how to handle that payment before sending the revision.
+          </p>
+        </div>}
         <AgreementRecord contract={contract}/>
         {printCopy && createPortal(<div className="aicc-contract-copy"><AgreementRecord contract={printCopy}/></div>, document.body)}
         {contract.state !== 'BOOKED' && <p className="text-sm text-slate-600">
-          An accepted proposal is tentative. Both signatures create a seven-day hold. The booking becomes final after the assigned coordinator verifies payment.
+          Accepting the proposal does not book the venue yet. Once you and AICC have signed and your payment is confirmed, your venue is reserved.
         </p>}
         {contract.availabilityWarning && <p role="alert" className="rounded bg-amber-50 p-3 text-amber-900">
           {contract.availabilityWarning}{' '}

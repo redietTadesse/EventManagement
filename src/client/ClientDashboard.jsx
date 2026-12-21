@@ -8,6 +8,7 @@ import { useApp } from '../context/AppContext';
 import useApiResource from '../hooks/useApiResource';
 import { formatEventDate } from '../coordinator/eventDetailModel';
 import { statusLabel } from '../utils/status';
+import { formatInquiryName } from '../utils/helpers';
 
 const closed = ['CANCELLED','CLOSED','COMPLETED','PROPOSAL_REJECTED'];
 
@@ -41,7 +42,7 @@ export default function ClientDashboard() {
     {loading ? <p role="status" className="desk-notice">Loading your plans…</p> : !firstVisit && <section className="plan-library" aria-label="Your plans">
       <div className="plan-shelf"><div className="desk-switch">{[[false,'Active'],[true,'Past']].map(([past,label]) => <button key={label} aria-pressed={showHistory === past} onClick={() => {setShowHistory(past);setLimit(8);}}>{label} <span>{plans.filter(p => closed.includes(status(p)) === past).length}</span></button>)}</div>
         <ul>{list.slice(0, limit).map(p => <li key={p.key}><button className="shelf-item" aria-pressed={selected?.key === p.key} onClick={() => setSelection(p.key)}>
-          <span>{statusLabel(status(p))}</span><strong>{p.event?.name || p.inquiry.eventName || p.inquiry.eventType}</strong><small><CalendarDaysIcon/>{formatEventDate(p.event?.eventDate || p.inquiry.eventDate)}</small>
+          <span>{statusLabel(status(p))}</span><strong>{p.event?.name || formatInquiryName(p.inquiry.eventName || p.inquiry.eventType, p.inquiry.id)}</strong><small><CalendarDaysIcon/>{formatEventDate(p.event?.eventDate || p.inquiry.eventDate)}</small>
         </button></li>)}</ul>{list.length > limit && <button className="lane-more" onClick={() => setLimit(limit + 8)}>Show more plans</button>}
       </div>
       {selected ? <ClientPlanBrief key={selected.key} inquiry={selected.inquiry} event={selected.event}/> : <div className="plan-blank"><h2>{failed ? 'Your plan list is incomplete' : showHistory ? 'No past plans yet' : 'No active plans'}</h2><Link className="btn-outline" to="/client/inquiries">See my inquiries</Link></div>}

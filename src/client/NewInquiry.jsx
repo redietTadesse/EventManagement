@@ -190,7 +190,7 @@ export default function NewInquiry() {
         </section>
         <section className="inquiry-form-section" id="request-dates">
           <div className="inquiry-section-heading"><span>02</span><div><h2>Choose your dates</h2><p>We check space for your event, including the required setup and takedown days.</p></div></div>
-          <TentativeVenueRequests start={form.eventDate} end={form.endDate || form.eventDate} />
+          <TentativeVenueRequests start={form.eventDate} end={form.endDate || form.eventDate} venueId={preferredVenueId} />
           <InquiryDateCalendar key={planRevision} preferredVenueId={preferredVenueId} tableSetup={form.tableSetup} seatingInputId={seatingInputId} eventType={form.eventType} start={form.eventDate} end={form.endDate} attendees={form.expectedAttendees}
             onChange={(eventDate, endDate) => setForm(previous => ({ ...previous, eventDate, endDate }))}>
             <details className="room-recovery"><summary>Find another room or nearby dates</summary>

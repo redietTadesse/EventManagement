@@ -45,11 +45,13 @@ public class InquiryBusinessController {
     public record Tentative(Long venueId, LocalDate from, LocalDate through) {}
     /** Shows accepted proposals without events as tentative dates, unless a live contract hold already covers them. */
     @GetMapping("/venues/tentative") @PreAuthorize("hasAnyRole('CLIENT','COORDINATOR','ADMIN')")
-    public List<Tentative> tentative(@RequestParam LocalDate start, @RequestParam LocalDate end) {
+    public List<Tentative> tentative(@RequestParam LocalDate start, @RequestParam LocalDate end,
+            @RequestParam(required = false) Long excludeInquiryId, @AuthenticationPrincipal UserDetails user) {
         if (end.isBefore(start) || end.isAfter(start.plusDays(366))) throw new BusinessException("Choose a range up to one year.","INVALID_DATE_RANGE");
+        if (excludeInquiryId != null) access.requireInquiryAccess(excludeInquiryId, user.getUsername());
         List<Tentative> result=new ArrayList<>();
         for(var inquiry:inquiries.findByStatus(EventStatus.PROPOSAL_ACCEPTED)) {
-            if(inquiry.getEvent()!=null)continue;
+            if (inquiry.getEvent() != null || inquiry.getId().equals(excludeInquiryId)) continue;
             try {
                 Long venueId=json.readTree(inquiry.getProposal()).path("venueId").asLong();
                 var venue=venues.getById(venueId);
