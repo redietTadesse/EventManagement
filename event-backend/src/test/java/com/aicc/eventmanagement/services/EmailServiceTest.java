@@ -47,6 +47,7 @@ class EmailServiceTest {
 
     @Test
     void sendsTestEmailToTheRequestedRecipient() {
+        ReflectionTestUtils.setField(service, "recipientOverride", "override@example.test");
         service.sendTestEmail("another@example.test");
 
         assertThat(sender.message.getTo()).containsExactly("another@example.test");

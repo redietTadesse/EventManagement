@@ -50,11 +50,20 @@ public class VendorApplication {
     @Column(name = "fayda_sandbox_verified_at")
     private Instant faydaSandboxVerifiedAt;
 
+    private Instant emailVerifiedAt;
+
+    @JsonIgnore
+    @Column(length = 64, unique = true)
+    private String emailVerificationTokenHash;
+
+    @JsonIgnore
+    private Instant emailVerificationExpiresAt;
+
     @Column(nullable = false, length = 60)
     private String username;
 
     @JsonIgnore
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Enumerated(EnumType.STRING)

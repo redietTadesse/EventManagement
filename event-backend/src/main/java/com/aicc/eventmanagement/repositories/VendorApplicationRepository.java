@@ -20,6 +20,12 @@ public interface VendorApplicationRepository extends JpaRepository<VendorApplica
     @Query("select application from VendorApplication application where application.id = :id")
     Optional<VendorApplication> findByIdForUpdate(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<VendorApplication> findByEmailVerificationTokenHash(String tokenHash);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<VendorApplication> findFirstByEmailIgnoreCaseAndStatusOrderByIdDesc(String email, VendorApplicationStatus status);
+
     List<VendorApplication> findByStatusOrderByCreatedAtAsc(VendorApplicationStatus status);
 
     List<VendorApplication> findAllByOrderByCreatedAtDesc();

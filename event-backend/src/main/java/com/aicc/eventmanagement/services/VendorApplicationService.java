@@ -18,9 +18,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.ApplicationEventPublisher;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 
 /** Handles public vendor applications and the administrator approval or rejection flow. */
@@ -29,11 +37,17 @@ import java.util.List;
 @Slf4j
 public class VendorApplicationService {
 
+    private static final Duration EMAIL_LINK_LIFETIME = Duration.ofHours(24);
+    private static final Duration RESEND_COOLDOWN = Duration.ofMinutes(5);
+
     private final VendorApplicationRepository applicationRepository;
     private final UserRepository userRepository;
     private final VendorRepository vendorRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notifications;
+    private final PasswordRecoveryService passwordRecovery;
+    private final ApplicationEventPublisher events;
+    private final SecureRandom random = new SecureRandom();
 
     /** Stores the application and optional Fayda completion time. No user or vendor exists yet. */
     @Transactional
@@ -58,20 +72,67 @@ public class VendorApplicationService {
                 .website(req.getWebsite() == null || req.getWebsite().isBlank() ? null : req.getWebsite().trim())
                 .establishedYear(req.getEstablishedYear())
                 .username(uniqueUsernameFromEmail(email))
-                .passwordHash(passwordEncoder.encode(req.getPassword()))
                 .faydaSandboxVerifiedAt(faydaVerifiedAt)
                 .status(VendorApplicationStatus.PENDING)
                 .build();
 
-        VendorApplication saved = applicationRepository.save(application);
-        notifications.requestEmail(email, "We received your vendor application",
-                "The AICC team will review your application and email you with a decision.", null);
+        sendVerificationLink(application, Instant.now());
+        return applicationRepository.save(application);
+    }
+
+    @Transactional
+    public void resendEmailVerification(String email) {
+        var application = applicationRepository.findFirstByEmailIgnoreCaseAndStatusOrderByIdDesc(
+                email.strip(), VendorApplicationStatus.PENDING).orElse(null);
+        if (application == null || application.getEmailVerifiedAt() != null) return;
+        Instant now = Instant.now();
+        Instant expiresAt = application.getEmailVerificationExpiresAt();
+        if (expiresAt != null && expiresAt.isAfter(now.plus(EMAIL_LINK_LIFETIME.minus(RESEND_COOLDOWN)))) return;
+        sendVerificationLink(application, now);
+    }
+
+    @Transactional
+    public void verifyEmail(String token, String password) {
+        var application = applicationRepository.findByEmailVerificationTokenHash(hashToken(token))
+                .orElseThrow(this::invalidEmailLink);
+        Instant now = Instant.now();
+        if (application.getStatus() != VendorApplicationStatus.PENDING
+                || application.getEmailVerifiedAt() != null
+                || !application.getEmailVerificationExpiresAt().isAfter(now)) {
+            throw invalidEmailLink();
+        }
+        application.setPasswordHash(passwordEncoder.encode(password));
+        application.setEmailVerifiedAt(now);
+        application.setEmailVerificationTokenHash(null);
+        application.setEmailVerificationExpiresAt(null);
         for (User admin : userRepository.findByRoleOrderByUsernameAsc(Role.ADMIN)) {
-            notifications.notifyUser(admin.getId(), Destination.ADMIN_VENDOR_APPLICATIONS, saved.getId(),
+            notifications.notifyUser(admin.getId(), Destination.ADMIN_VENDOR_APPLICATIONS, application.getId(),
                     "New vendor application", "Open vendor applications to review the new submission.");
         }
-        log.info("Vendor application {} received for company={}", saved.getId(), saved.getCompanyName());
-        return saved;
+    }
+
+    private void sendVerificationLink(VendorApplication application, Instant now) {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        application.setEmailVerificationTokenHash(hashToken(token));
+        application.setEmailVerificationExpiresAt(now.plus(EMAIL_LINK_LIFETIME));
+        events.publishEvent(new NotificationService.EmailRequested(application.getEmail(), "Verify your AICC vendor email",
+                "Open the link to confirm your email and set the password for your vendor application. "
+                        + "The link works once and expires in 24 hours. If you did not apply, ignore this email.",
+                "/vendor-application/verify-email#token=" + token, true));
+    }
+
+    private BusinessException invalidEmailLink() {
+        return new BusinessException("This email verification link is invalid or expired. Request a new link.", "INVALID_VENDOR_EMAIL_LINK");
+    }
+
+    private static String hashToken(String token) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     /** Lists applications, optionally restricted to one review status. */
@@ -94,6 +155,9 @@ public class VendorApplicationService {
     @Transactional
     public VendorApplication approve(Long id, String note, String adminUsername) {
         VendorApplication application = lockPending(id);
+        if (application.getEmailVerifiedAt() == null) {
+            throw new BusinessException("The applicant must verify their email before approval.", "VENDOR_EMAIL_UNVERIFIED");
+        }
 
         if (Boolean.TRUE.equals(userRepository.existsByEmail(application.getEmail()))) {
             throw new BusinessException(
@@ -143,8 +207,7 @@ public class VendorApplicationService {
         application.setStatus(VendorApplicationStatus.APPROVED);
         application.setVendorId(vendor.getId());
         markReviewed(application, note, adminUsername);
-        notifications.requestEmail(application.getEmail(), "Your vendor application was approved",
-                "You can now sign in to the vendor portal with the username " + username + ".", "/login/vendor");
+        passwordRecovery.sendVendorSetupLink(user, "Your vendor application was approved");
 
         log.info("Vendor application {} approved by {} -> vendor {} username {}",
                 id, adminUsername, vendor.getId(), username);

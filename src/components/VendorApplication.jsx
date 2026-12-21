@@ -38,7 +38,8 @@ export default function VendorApplication() {
   }, []);
 
   const [formData, setFormData] = useState(() => {
-    const draft = readSessionJson(faydaDraftKey);
+    const draft = readSessionJson(faydaDraftKey) || {};
+    delete draft.password;
     const completion = readSessionJson(faydaCompletionKey);
     return {
       companyName: '',
@@ -50,7 +51,6 @@ export default function VendorApplication() {
       website: '',
       establishedYear: '',
       ...draft,
-      password: '',
     };
   });
 
@@ -74,7 +74,7 @@ export default function VendorApplication() {
     sessionStorage.removeItem(faydaMessageKey);
     try {
       const { data } = await api.post('/vendor-applications/fayda/start', { email: formData.email.trim() });
-      sessionStorage.setItem(faydaDraftKey, JSON.stringify({ ...formData, password: '' }));
+      sessionStorage.setItem(faydaDraftKey, JSON.stringify(formData));
       sessionStorage.setItem(faydaAttemptKey, JSON.stringify({
         state: data.state,
         ticket: data.ticket,
@@ -154,6 +154,7 @@ export default function VendorApplication() {
           >
             Return to Home
           </Link>
+          <Link to="/vendor-application/verify-email" className="ml-4 text-sm text-indigo-700">Resend verification email</Link>
         </div>
       </div>
     );
@@ -217,10 +218,11 @@ export default function VendorApplication() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="vendor-application-email" className="block text-sm font-medium text-gray-700 mb-1">
                       Email *
                     </label>
                     <input
+                      id="vendor-application-email"
                       type="email"
                       name="email"
                       required
@@ -251,9 +253,8 @@ export default function VendorApplication() {
 
                 <section className="rounded-lg border border-slate-200 bg-slate-50 p-4" aria-label="Optional Fayda verification">
                   <h4 className="font-medium text-slate-800">Optional Fayda identity check</h4>
-                  <p className="mt-1 text-sm text-slate-600">
-                    Verify through the Fayda sandbox before submitting. Admins can see whether the check was completed.
-                    AICC does not ask you to enter your Fayda number here.
+                  <p id="vendor-application-fayda-help" className="mt-1 text-sm text-slate-600">
+                    Enter your application email above before opening Fayda. AICC uses it to link the sandbox check to your application. Admins can see whether the check was completed.
                   </p>
                   {faydaCompletion && normalizeEmail(formData.email) === faydaCompletion.email ? (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -273,6 +274,7 @@ export default function VendorApplication() {
                   ) : (
                     <button
                       type="button"
+                      aria-describedby="vendor-application-fayda-help"
                       disabled={faydaStarting || loading}
                       className="btn-outline mt-3"
                       onClick={startFayda}
@@ -283,21 +285,10 @@ export default function VendorApplication() {
                   {faydaMessage && <p role="status" className="mt-2 text-sm text-slate-700">{faydaMessage}</p>}
                 </section>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Account password *
-                  </label>
-                  <input
-                    type="password"
-                    name="password"
-                    required
-                    minLength={6}
-                    value={formData.password}
-                    onChange={handleChange}
-                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Used to sign in after an admin activates you"
-                  />
-                </div>
+                <p className="text-sm text-slate-600">
+                  After submitting, you’ll get an email link to verify your address and choose your password.
+                  {' '}<Link to="/vendor-application/verify-email" className="text-indigo-700 underline">Resend verification email</Link>
+                </p>
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">

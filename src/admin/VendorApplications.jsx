@@ -67,7 +67,7 @@ export default function VendorApplications() {
             );
             setToast(
                 review.action === 'approve'
-                    ? `${res.data.companyName} is now a vendor. They sign in with the username "${res.data.username}".`
+                    ? `${res.data.companyName} is now a vendor. The account setup email includes their username and a password setup link.`
                     : `${res.data.companyName}'s application was rejected.`
             );
             closeReview();
@@ -156,7 +156,7 @@ export default function VendorApplications() {
                                                 ? 'bg-emerald-100 text-emerald-700'
                                                 : 'bg-slate-100 text-slate-600'
                                     }`}>
-                                        {application.status === 'PENDING' ? 'Awaiting verification' : formatCategory(application.status)}
+                                        {application.status === 'PENDING' ? (application.emailVerifiedAt ? 'Ready for review' : 'Awaiting email verification') : formatCategory(application.status)}
                                     </span>
                                 </div>
 
@@ -205,7 +205,8 @@ export default function VendorApplications() {
                                         <button
                                             type="button"
                                             onClick={() => openReview(application.id, 'approve')}
-                                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                                            disabled={!application.emailVerifiedAt}
+                                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
                                         >
                                             Add as vendor
                                         </button>

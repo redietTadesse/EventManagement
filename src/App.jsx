@@ -11,6 +11,7 @@ import Login from './components/Login';
 import { AppearanceController } from './components/Appearance';
 const PasswordRecovery = lazy(() => import('./components/PasswordRecovery'));
 const VendorApplication = lazy(() => import('./components/VendorApplication'));
+const VendorEmailVerification = lazy(() => import('./vendor/VendorEmailVerification'));
 
 const ClientDashboard = lazy(() => import('./client/ClientDashboard'));
 const NewInquiry = lazy(() => import('./client/NewInquiry'));
@@ -36,6 +37,7 @@ const CoordinatorVendors = lazy(() => import('./coordinator/CoordinatorVendors')
 const IncidentReviewPanel = lazy(() => import('./coordinator/IncidentReviewPanel'));
 
 const VendorDashboard = lazy(() => import('./vendor/VendorDashboard'));
+const VendorFaydaPage = lazy(() => import('./vendor/FaydaVerification').then(module => ({ default: module.VendorFaydaPage })));
 const FaydaCallback = lazy(() => import('./vendor/FaydaVerification').then(module => ({ default: module.FaydaCallback })));
 const MyAssignments = lazy(() => import('./vendor/MyAssignments'));
 const AssignmentDetail = lazy(() => import('./vendor/AssignmentDetail'));
@@ -58,6 +60,7 @@ function AppRoutes() {
       <Route path="/reset-password" element={<PasswordRecovery reset />} />
       <Route path="/login/:portal?" element={<Login />} />
       <Route path="/vendor-application" element={<VendorApplication />} />
+      <Route path="/vendor-application/verify-email" element={<VendorEmailVerification />} />
       <Route path="/vendor/fayda/callback" element={<FaydaCallback />} />
       <Route path="/callback" element={<FaydaCallback />} />
 
@@ -90,6 +93,7 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute allowedRoles={['VENDOR']} />}>
         <Route path="/vendor/dashboard" element={<VendorDashboard />} />
+        <Route path="/vendor/fayda" element={<VendorFaydaPage />} />
         <Route path="/vendor/assignments" element={<MyAssignments />} />
         <Route path="/vendor/assignments/:id" element={<AssignmentDetail />} />
         <Route path="/vendor/open" element={<OpenAssignments />} />

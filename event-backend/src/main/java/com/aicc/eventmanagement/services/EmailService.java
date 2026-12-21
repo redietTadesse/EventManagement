@@ -3,12 +3,12 @@ package com.aicc.eventmanagement.services;
 import com.aicc.eventmanagement.entities.*;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.lang.Nullable;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.SimpleMailMessage;
@@ -31,7 +31,6 @@ import java.util.Map;
 
 /** Sends workflow email notifications and maintains the development email log. */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class EmailService {
     private static final String WORKFLOW_HTML = workflowTemplate("html");
@@ -40,6 +39,10 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
     private final RestClient emailApi = createEmailApi();
+
+    public EmailService(@Nullable JavaMailSender mailSender) {
+        this.mailSender = mailSender;
+    }
 
     @Value("${app.email.from:noreply@aicc.et}")
     private String fromEmail;
@@ -84,7 +87,7 @@ public class EmailService {
 
     public void sendTestEmail(String recipient) {
         sendEmail(recipient, "AICC email delivery test",
-                "This is a test email requested from the AICC Event Portal.");
+                "This is a test email requested from the AICC Event Portal.", null, false);
     }
 
     private static String workflowTemplate(String extension) {
@@ -571,6 +574,7 @@ public class EmailService {
         }
 
         if (sendThroughEmailApi(actualRecipient, subject, body, htmlBody)) return;
+        if (!smtpAvailable(actualRecipient, subject)) return;
 
         try {
             SimpleMailMessage message = new SimpleMailMessage();
@@ -616,6 +620,7 @@ public class EmailService {
         }
 
         if (sendThroughEmailApi(actualRecipient, subject, null, htmlBody)) return;
+        if (!smtpAvailable(actualRecipient, subject)) return;
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -639,6 +644,13 @@ public class EmailService {
                     actualRecipient, subject);
             log.error("Failed to send HTML email to {}: {}", actualRecipient, e.getMessage());
         }
+    }
+
+    private boolean smtpAvailable(String recipient, String subject) {
+        if (mailSender != null) return true;
+        recordDelivery("FAILED_DELIVERY", recipient, subject);
+        log.warn("No email transport configured for '{}'", subject);
+        return false;
     }
 
     // ============ TESTING / DEMO SUPPORT ============

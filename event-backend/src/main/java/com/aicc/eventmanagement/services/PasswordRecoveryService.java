@@ -1,6 +1,7 @@
 package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.PasswordRecovery;
+import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.repositories.PasswordRecoveryRepository;
 import com.aicc.eventmanagement.repositories.UserRepository;
@@ -45,14 +46,26 @@ public class PasswordRecoveryService {
         Instant now = Instant.now();
         var recovery = recoveries.findForUpdate(user.getId()).orElseGet(PasswordRecovery::new);
         if (recovery.getRequestedAt() != null && recovery.getRequestedAt().plus(Duration.ofMinutes(5)).isAfter(now)) return;
+        issueLink(user, recovery, now, "Reset your AICC password",
+                "A password reset was requested for your AICC account. If you did not request this, ignore this email; your password has not changed.");
+    }
+
+    /** Issues a setup link while the newly created vendor account is still in its creation transaction. */
+    void sendVendorSetupLink(User user, String title) {
+        issueLink(user, new PasswordRecovery(), Instant.now(), title,
+                "Your vendor account is ready. Your username is " + user.getUsername() + ". "
+                        + "Open the link below to choose your password, then sign in through the vendor portal. "
+                        + "If the link expires, use Forgot password on the vendor sign-in page.");
+    }
+
+    private void issueLink(User user, PasswordRecovery recovery, Instant now, String title, String message) {
         byte[] bytes = new byte[32]; random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         recovery.setUserId(user.getId()); recovery.setTokenHash(hash(token));
         recovery.setRequestedAt(now); recovery.setExpiresAt(now.plus(Duration.ofMinutes(30)));
         recoveries.save(recovery);
-        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Reset your AICC password",
-                "A password reset was requested for your AICC account. This link expires in 30 minutes and can be used once."
-                        + " If you did not request this, ignore this email; your password has not changed.",
+        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), title,
+                message + " This link expires in 30 minutes and can be used once.",
                 "/reset-password#token=" + token, true));
     }
 
