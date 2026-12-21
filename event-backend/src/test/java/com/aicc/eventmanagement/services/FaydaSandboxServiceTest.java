@@ -111,7 +111,7 @@ class FaydaSandboxServiceTest {
             ReflectionTestUtils.setField(service, "redirectUri", "https://portal.example.test/callback");
             ReflectionTestUtils.setField(service, "authorizeUri", "https://esignet.ida.fayda.et/authorize");
             ReflectionTestUtils.setField(service, "tokenUri", "https://esignet.ida.fayda.et/v1/esignet/oauth/v2/token");
-            ReflectionTestUtils.setField(service, "issuer", "https://esignet.ida.fayda.et");
+            ReflectionTestUtils.setField(service, "issuer", "https://esignet.ida.fayda.et/v1/esignet");
             ReflectionTestUtils.setField(service, "jwksUri", "https://esignet.ida.fayda.et/.well-known/jwks.json");
             ReflectionTestUtils.setField(service, "acrValues", "mosip:idp:acr:generated-code");
             ReflectionTestUtils.setField(service, "assertionAudience", "");
@@ -124,7 +124,7 @@ class FaydaSandboxServiceTest {
             boolean sandboxFormat = encodedJwk.equals(clientJwkJson);
             if (!sandboxFormat) idTokenBuilder.header().keyId("idp-key-1");
             String idToken = idTokenBuilder
-                    .issuer("https://esignet.ida.fayda.et")
+                    .issuer("https://esignet.ida.fayda.et/v1/esignet")
                     .subject("fayda-subject-123")
                     .audience().add("sandbox-client").and()
                     .claim("nonce", nonce)

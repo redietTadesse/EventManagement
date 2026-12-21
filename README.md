@@ -53,7 +53,7 @@ Fayda verification is optional during vendor application. Applicants can verify 
 - `FAYDA_PRIVATE_JWK`: standard Base64-encoded JSON for the sandbox client's RSA private JWK.
 - `FAYDA_REDIRECT_URI`: the exact callback URL registered with Fayda, normally `http://localhost:5173/vendor/fayda/callback` for local development.
 
-The service defaults `FAYDA_ISSUER` and `FAYDA_JWKS_URI` to Fayda's sandbox endpoints. Keep the client key on the backend and do not commit it. Applications store only the verification completion time; the Fayda identifier and ID token are not retained.
+The public sandbox signs ID tokens with issuer `https://esignet.ida.fayda.et/v1/esignet`, which the backend uses as its default. For an assigned partner environment, use the exact issuer and signing-key endpoint specified by Fayda. Keep the client key on the backend and out of Git. Applications store only the verification completion time.
 
 For a local demo with [Fayda's published sandbox Test Client 1](https://partner.fayda.et/docs), put the client ID and Base64 JWK in the ignored `event-backend/.env.fayda.demo` file and set `FAYDA_REDIRECT_URI=http://localhost:3000/callback`. Start Spring Boot from `event-backend` with `SPRING_CONFIG_IMPORT=optional:file:./.env.fayda.demo[.properties]`, `APP_FRONTEND_URL=http://localhost:3000`, and `CORS_ALLOWED_ORIGINS=http://localhost:3000`. Run the frontend with `npm run dev -- --port 3000 --strictPort`. Use a published test identity from the sandbox docs for the browser check.
 

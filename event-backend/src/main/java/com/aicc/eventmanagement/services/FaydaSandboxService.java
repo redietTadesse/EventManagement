@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class FaydaSandboxService {
     private static final String HOST = "https://esignet.ida.fayda.et";
+    private static final String SANDBOX_ISSUER = HOST + "/v1/esignet";
     private static final String TOKEN_ENDPOINT = HOST + "/v1/esignet/oauth/v2/token";
     private static final String PURPOSE = "aicc-fayda-sandbox-verification";
     // The public sandbox currently returns PS256 ID tokens even though discovery advertises RS256.
@@ -55,7 +56,7 @@ public class FaydaSandboxService {
     @Value("${FAYDA_REDIRECT_URI:}") private String redirectUri;
     @Value("${FAYDA_AUTHORIZE_URI:" + HOST + "/authorize}") private String authorizeUri;
     @Value("${FAYDA_TOKEN_URI:" + TOKEN_ENDPOINT + "}") private String tokenUri;
-    @Value("${FAYDA_ISSUER:" + HOST + "}") private String issuer;
+    @Value("${FAYDA_ISSUER:" + SANDBOX_ISSUER + "}") private String issuer;
     @Value("${FAYDA_JWKS_URI:" + HOST + "/.well-known/jwks.json}") private String jwksUri;
     @Value("${FAYDA_ACR_VALUES:mosip:idp:acr:generated-code}") private String acrValues;
     @Value("${FAYDA_ASSERTION_AUDIENCE:}") private String assertionAudience;
