@@ -34,6 +34,7 @@ const result = await build({ stdin: { contents: `
  export { default as Recovery } from './src/components/VendorRecoveryDesk.jsx';
  export { default as ClientVenues } from './src/client/ClientVenues.jsx';
  export { default as InquiryDetail } from './src/coordinator/InquiryDetail.jsx';
+ export { default as ClientInquiryDetail } from './src/client/ClientInquiryDetail.jsx';
  export { default as BookingChecks } from './src/components/ConversionPreviewModal.jsx';
  export { default as BookingAgreement } from './src/components/BookingAgreement.jsx';
  export { default as App } from './src/App.jsx';
@@ -42,7 +43,7 @@ const result = await build({ stdin: { contents: `
  export { default as api, authApi } from './src/api/axios.js';
 `, resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node', packages: 'external', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'import.meta.env': '{}' } });
 await writeFile(bundle, result.outputFiles[0].text);
-const { Composer, Recovery, ClientVenues, InquiryDetail, BookingChecks, BookingAgreement, AppProvider, ToastProvider, App, api, authApi } = await import(pathToFileURL(bundle));
+const { Composer, Recovery, ClientVenues, InquiryDetail, ClientInquiryDetail, BookingChecks, BookingAgreement, AppProvider, ToastProvider, App, api, authApi } = await import(pathToFileURL(bundle));
 const { BrowserRouter, MemoryRouter, Routes, Route, useLocation } = await import('react-router-dom');
 const h = React.createElement;
 const nextYear = new Date().getFullYear() + 1;
@@ -98,6 +99,17 @@ test('proposal builder compares actual seating capacities and sends the reviewed
   assert.deepEqual(sent[0].categories, []);
   assert.equal(sent[0].expectedVersion, 3);
   assert.equal(JSON.parse(sent[0].venueDetails).capacity, 200);
+});
+
+test('the proposal editor excludes the current inquiry from tentative venue warnings', async () => {
+  const requests = [];
+  api.defaults.adapter = async config => {
+    if (config.url === '/venues/tentative') requests.push(config.params);
+    return componentAdapter(config);
+  };
+  mountComposer();
+  await waitFor(() => assert.equal(requests[0]?.excludeInquiryId, inquiry.id));
+  assert.equal(screen.queryByText('Other proposals in progress for these dates'), null);
 });
 
 test('editing attendance invalidates the old room selection and blocks sending after a failed availability refresh', async () => {
@@ -244,6 +256,19 @@ test('the vendor overview shows Fayda verification before the assignment inbox',
   assert.ok(await within(verification).findByRole('button', { name: 'Verify with Fayda sandbox' }));
 });
 
+test('vendors can open the Fayda verification page from workspace navigation', async () => {
+  const user = userEvent.setup();
+  openWorkspace('VENDOR', {
+    '/vendors/me/fayda': { enabled: true, verifiedAt: null },
+  });
+  const navigation = await screen.findByRole('navigation', { name: 'Workspace navigation' });
+  await user.click(within(navigation).getByRole('link', { name: 'Fayda verification' }));
+
+  assert.equal(window.location.pathname, '/vendor/fayda');
+  assert.ok(await screen.findByRole('heading', { name: 'Fayda sandbox verification', level: 1 }));
+  assert.ok(await screen.findByRole('button', { name: 'Verify with Fayda sandbox' }));
+});
+
 test('vendor Fayda callback consumes the matching browser attempt once', async () => {
   sessionStorage.setItem('aicc.fayda.sandbox', JSON.stringify({state:'matched', ticket:'signed-ticket'}));
   const writes = [];
@@ -280,9 +305,31 @@ test('application Fayda callback returns to the form without retaining its passw
   openWorkspace('VENDOR', {}, '/vendor/fayda/callback?state=matched&code=example-code', () => { writes++; return {}; });
   await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
   assert.equal(document.querySelector('input[name="companyName"]').value, 'Example Services');
-  assert.equal(document.querySelector('input[name="password"]').value, '');
+  assert.equal(document.querySelector('input[name="password"]'), null);
   assert.equal(JSON.parse(sessionStorage.getItem('aicc.fayda.application.completion')).code, 'example-code');
   assert.equal(writes, 0);
+});
+
+test('vendor email verification confirms the password before sending the token', async () => {
+  const user = userEvent.setup();
+  const token = 'a'.repeat(43);
+  const writes = [];
+  openWorkspace('VENDOR', {}, `/vendor-application/verify-email#token=${token}`, config => {
+    writes.push([config.url, JSON.parse(config.data)]);
+    return { message: 'Email verified. AICC can now review your application.' };
+  });
+  await user.type(await screen.findByLabelText('Choose a password'), 'A strong vendor password');
+  const confirmation = screen.getByLabelText('Confirm password');
+  await user.type(confirmation, 'A different password');
+  await user.click(screen.getByRole('button', { name: 'Verify email and save password' }));
+  assert.match(screen.getByRole('alert').textContent, /same password/);
+  assert.deepEqual(writes, []);
+  await user.clear(confirmation);
+  await user.type(confirmation, 'A strong vendor password');
+  await user.click(screen.getByRole('button', { name: 'Verify email and save password' }));
+  await screen.findByText('Email verified. AICC can now review your application.');
+  assert.deepEqual(writes, [['/vendor-applications/verify-email', { token, password: 'A strong vendor password' }]]);
+  assert.equal(window.location.hash, '');
 });
 
 test('vendor application submits returned Fayda proof only when the email still matches', async () => {
@@ -308,7 +355,6 @@ test('vendor application submits returned Fayda proof only when the email still 
     return { message: 'Application received.', companyName: 'Example Services', username: 'applicant' };
   });
   await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
-  await user.type(document.querySelector('input[name="password"]'), 'new-password');
   await user.click(screen.getByRole('button', { name: 'Submit Application' }));
   await screen.findByText('Application Submitted!');
   assert.deepEqual(applicationPayload.fayda, {
@@ -350,7 +396,6 @@ test('vendor application does not attach Fayda proof after the applicant changes
   const email = document.querySelector('input[name="email"]');
   await user.clear(email);
   await user.type(email, 'another@example.test');
-  await user.type(document.querySelector('input[name="password"]'), 'new-password');
   await user.click(screen.getByRole('button', { name: 'Submit Application' }));
   await screen.findByText('Application Submitted!');
   assert.equal(applicationPayload.fayda, undefined);
@@ -405,6 +450,19 @@ test('the coordinator follows two overlapping proposals to their room and sees t
   await user.click(await screen.findByRole('button', { name:'Room A, ' + shared + ', Held, two proposals' }));
   assert.equal(screen.getByLabelText('Start date').value, shared);
   assert.equal(screen.queryByRole('link', {name:'Room B'}), null);
+});
+
+test('the inquiry directory distinguishes matching event names by their displayed IDs', async () => {
+  const user = userEvent.setup();
+  openWorkspace('COORDINATOR', {
+    '/inquiries': [{ ...inquiry, id: 7 }, { ...inquiry, id: 1007 }],
+  }, '/coordinator/inquiries');
+  const results = await screen.findByRole('region', { name: 'Client inquiry results' });
+  assert.ok((await within(results).findAllByText('Forum · #007')).length);
+  assert.ok(within(results).getAllByText('Forum · #1007').length);
+  await user.type(screen.getByRole('searchbox', { name: 'Search event name, client or inquiry number' }), '#007');
+  assert.ok(within(results).getAllByText('Forum · #007').length);
+  assert.equal(within(results).queryByText('Forum · #1007'), null);
 });
 
 test('the client sees the receipt decision, opens the agreement, and finds the converted event once in history', async () => {
@@ -577,6 +635,36 @@ test('a client previews a layout, can inspect room availability and sends nonbin
   assert.equal(writes[0][1].preferredVenueId,12);
   assert.deepEqual(writes[0][1].preferredVendorIds,[44]);
   assert.equal(writes[0][1].tableSetup,'THEATRE');
+});
+
+test('the inquiry calendar highlights tentative dates for the selected venue', async () => {
+  const user = userEvent.setup();
+  const roomBDate = nextYear + '-06-16';
+  openWorkspace('CLIENT', {
+    '/venues': venues.map(room => ({ ...room, active: true })),
+    '/venues/tentative': [
+      { venueId: 12, from: date, through: date },
+      { venueId: 14, from: roomBDate, through: roomBDate },
+    ],
+    '/venues/availability/calendar': [date, roomBDate].map(day => ({ date: day, available: true })),
+    '/venues/availability/reasons': [{ venueId: 12, name: 'Room A', available: true }],
+  }, `/client/new-inquiry?preferredVenueId=12&date=${date}&endDate=${roomBDate}`);
+
+  assert.ok((await screen.findByRole('button', { name: `${date}, Tentative proposal` })).classList.contains('bg-amber-100'));
+  assert.ok(screen.getByRole('button', { name: `${roomBDate}, Venue available` }));
+  assert.ok(await screen.findByText(`Room A: ${date} to ${date}`));
+  assert.equal(screen.queryByText(`Room B: ${roomBDate} to ${roomBDate}`), null);
+
+  const venueChoice = screen.getByRole('combobox', { name: 'Preferred venue' });
+  await user.selectOptions(venueChoice, '14');
+  assert.ok(screen.getByRole('button', { name: `${date}, Venue available` }));
+  assert.ok(screen.getByRole('button', { name: `${roomBDate}, Tentative proposal` }));
+  assert.equal(screen.queryByText(`Room A: ${date} to ${date}`), null);
+  assert.ok(screen.getByText(`Room B: ${roomBDate} to ${roomBDate}`));
+
+  await user.selectOptions(venueChoice, '');
+  assert.ok(screen.getByRole('button', { name: `${date}, Tentative proposal` }));
+  assert.ok(screen.getByRole('button', { name: `${roomBDate}, Tentative proposal` }));
 });
 
 test('a prefilled inquiry range can be changed on the calendar even when a date has no available venue', async () => {
@@ -795,6 +883,28 @@ test('the booking desk shows the actual receipt decision and keeps other coordin
   assert.equal(screen.queryByRole('button', {name:'Claim this work'}), null);
 });
 
+test('the handling coordinator can open the proposal editor from a signed contract', async () => {
+  const user = userEvent.setup();
+  openWorkspace('COORDINATOR', {
+    '/inquiries/17': { ...inquiry, status: 'PROPOSAL_ACCEPTED', coordinator: { id: 4, name: 'Demo user' } },
+    '/inquiries/17/booking-agreement': {
+      state: 'AWAITING_REVIEW', canManage: true, coordinatorSignedAt: date, clientSignedAt: date,
+      receiptUploadedAt: date, terms: { eventName: 'Forum', venue: 'Room A', totalEtb: 6000 },
+    },
+  }, '/coordinator/inquiries/17?section=agreement');
+
+  const contract = await screen.findByRole('region', { name: 'Booking contract' });
+  const revise = await within(contract).findByRole('button', { name: 'Revise proposal' });
+  const note = document.getElementById(revise.getAttribute('aria-describedby'));
+  assert.match(note.textContent, /release.*venue hold/);
+  assert.match(note.textContent, /receipt stays with the previous agreement/);
+  await user.click(revise);
+  assert.equal(window.location.search, '?section=proposal');
+  const editor = screen.getByRole('tabpanel', { name: 'Proposal & versions' });
+  assert.ok(within(editor).getByRole('heading', { name: 'Shape the next proposal.' }));
+  assert.equal(within(editor).getByRole('textbox', { name: 'Event name' }).value, 'Forum');
+});
+
 test('a competing claim refreshes the desk with the winning owner', async () => {
   const user = userEvent.setup();
   const request = { ...inquiry, status:'INQUIRY_SUBMITTED', proposal:null };
@@ -1002,4 +1112,107 @@ test('booked agreements display saved receipt sources and older receipts show No
     assert.ok(screen.getByRole('button', {name:'Download receipt'}));
     cleanup();
   }
+});
+
+test('a client can keep or close an unreplied inquiry and sees the terminal result', async () => {
+  const user = userEvent.setup();
+  const submitted = { ...inquiry, clientId: 4, status: 'INQUIRY_SUBMITTED', proposal: null };
+  const writes = [];
+  openWorkspace('CLIENT', {
+    '/inquiries/17': submitted,
+    '/inquiries/17/timeline': {},
+    '/inquiries/17/availability-watch': { status: 'NOT_ELIGIBLE' },
+    '/venues': venues.map(room => ({ ...room, active: true })),
+    '/vendors/preference-options': [],
+  }, '/client/inquiries/17', config => {
+    writes.push([config.method, config.url, config.params]);
+    return { ...submitted, status: 'CLOSED' };
+  });
+  await user.click(await screen.findByRole('button', { name: 'Close inquiry' }));
+  let dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('button', { name: 'Keep inquiry' }));
+  assert.equal(writes.length, 0);
+  assert.ok(screen.getByRole('button', { name: 'Close inquiry' }));
+  await user.click(screen.getByRole('button', { name: 'Close inquiry' }));
+  dialog = await screen.findByRole('dialog');
+  await user.click(within(dialog).getByRole('button', { name: 'Close inquiry' }));
+  await waitFor(() => assert.equal(writes.length, 1));
+  assert.deepEqual(writes[0], ['patch', '/inquiries/17/status', { status: 'CLOSED' }]);
+  assert.ok(await screen.findByRole('heading', { name: 'Request closed' }));
+  assert.ok(screen.getByText(/Your inquiry is closed/));
+  assert.equal(screen.queryByRole('button', { name: 'Close inquiry' }), null);
+  assert.equal(screen.queryByText('Change venue and vendor preferences'), null);
+  assert.equal(screen.queryByRole('region', { name: 'Availability waiting list' }), null);
+});
+
+test('closing is not offered to a client after a proposal is sent or the inquiry is closed', async () => {
+  for (const status of ['PROPOSAL_SENT', 'CLOSED']) {
+    openWorkspace('CLIENT', {
+      '/inquiries/17': { ...inquiry, clientId: 4, status },
+      '/inquiries/17/timeline': {},
+      '/inquiries/17/availability-watch': { status: 'CLOSED' },
+      '/venues': venues.map(room => ({ ...room, active: true })),
+      '/vendors/preference-options': [],
+    }, '/client/inquiries/17');
+    await screen.findByText(status === 'PROPOSAL_SENT' ? 'Your response is needed' : 'Request closed');
+    assert.equal(screen.queryByRole('button', { name: 'Close inquiry' }), null);
+    cleanup();
+  }
+});
+
+test('the assigned coordinator can close an inquiry after confirming the terminal notice', async () => {
+  const user = userEvent.setup();
+  const request = { ...inquiry, proposal: null, status: 'INQUIRY_SUBMITTED', coordinator: { id: 4, name: 'Demo user', active: true } };
+  const writes = [];
+  openWorkspace('COORDINATOR', {
+    '/inquiries/17': request,
+    '/venues/available': [venues[1]],
+    '/vendors/service-categories': ['av'],
+    '/inquiries/17/coordinator': { version: 1, coordinator: request.coordinator, history: [] },
+  }, '/coordinator/inquiries/17?section=request', config => {
+    writes.push([config.method, config.url, config.params]);
+    return { ...request, status: 'CLOSED' };
+  });
+  await user.click(await screen.findByRole('button', { name: 'Close inquiry' }));
+  const dialog = await screen.findByRole('dialog');
+  assert.match(dialog.textContent, /cannot be reopened/);
+  await user.click(within(dialog).getByRole('button', { name: 'Close inquiry' }));
+  await waitFor(() => assert.equal(writes.length, 1));
+  assert.deepEqual(writes[0], ['patch', '/inquiries/17/status', { status: 'CLOSED' }]);
+  assert.ok(await screen.findByRole('heading', { name: 'This request has ended' }));
+  assert.equal(screen.queryByRole('button', { name: 'Close inquiry' }), null);
+  assert.equal(screen.queryByRole('button', { name: 'Edit requirements' }), null);
+  assert.equal(screen.queryByRole('button', { name: 'Prepare proposal' }), null);
+});
+
+test('another coordinator can review but not close someone else\'s inquiry', async () => {
+  const request = { ...inquiry, proposal: null, status: 'INQUIRY_SUBMITTED', coordinator: { id: 8, name: 'Other lead', active: true } };
+  openWorkspace('COORDINATOR', {
+    '/inquiries/17': request,
+    '/venues/available': [venues[1]],
+    '/vendors/service-categories': ['av'],
+    '/inquiries/17/coordinator': { version: 1, coordinator: request.coordinator, history: [] },
+  }, '/coordinator/inquiries/17?section=request');
+  assert.ok(await screen.findByText(/Other lead is handling this request/));
+  assert.equal(screen.queryByRole('button', { name: 'Close inquiry' }), null);
+});
+
+test('a failed close keeps the inquiry open and shows the server message', async () => {
+  const user = userEvent.setup();
+  const request = { ...inquiry, proposal: null, status: 'INQUIRY_SUBMITTED', coordinator: { id: 4, name: 'Demo user', active: true } };
+  const message = 'The inquiry changed before it could be closed.';
+  openWorkspace('COORDINATOR', {
+    '/inquiries/17': request,
+    '/venues/available': [venues[1]],
+    '/vendors/service-categories': ['av'],
+    '/inquiries/17/coordinator': { version: 1, coordinator: request.coordinator, history: [] },
+  }, '/coordinator/inquiries/17?section=request', () => {
+    throw Object.assign(new Error(message), { response: { status: 409, data: { message } } });
+  });
+  await user.click(await screen.findByRole('button', { name: 'Close inquiry' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close inquiry' }));
+  assert.ok(await screen.findByRole('alert'));
+  assert.match(screen.getByRole('alert').textContent, /changed before it could be closed/);
+  assert.ok(screen.getByRole('button', { name: 'Close inquiry' }));
+  assert.equal(screen.queryByRole('dialog'), null);
 });
