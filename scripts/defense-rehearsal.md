@@ -1,12 +1,12 @@
 # AICC defense rehearsal
 
-All `[Defense]` records are fictional. The seed targets the migrated MySQL `aicc_defense` schema. It adds scenarios and leaves their outcomes in place when rerun.
+All `[Defense]` records are fictional. The seed targets the migrated MySQL `aicc_events` schema. It adds scenarios and leaves their outcomes in place when rerun.
 
 ## Load the rehearsal data
 
 1. Check out this branch of AICC.
 2. Start the backend once with the `defense` profile and `APP_EMAIL_ENABLED=false`. This runs Flyway and sets the defense role passwords.
-3. Connect to `aicc_defense` as the dedicated defense database user. Run `scripts/defense-rehearsal-seed.sql` in MySQL Workbench or with the MySQL client's `SOURCE` command. The script prints the scenario names, inquiry IDs, event IDs, and vendor review and workload counts.
+3. Connect to `aicc_events` as the dedicated defense database user. Run `scripts/defense-rehearsal-seed.sql` in MySQL Workbench or with the MySQL client's `SOURCE` command. The script prints the scenario names, inquiry IDs, event IDs, and vendor review and workload counts.
 
 ## Open the scenario for each demo step
 

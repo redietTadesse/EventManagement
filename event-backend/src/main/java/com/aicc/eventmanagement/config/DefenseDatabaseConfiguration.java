@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * Sets up the dedicated database and demo accounts used for a defense run.
  *
- * <p>This setup refuses to run against any schema other than {@code aicc_defense}. It applies
+ * <p>This setup refuses to run against any schema other than {@code aicc_events}. It applies
  * the account changes together, so a failed update cannot leave only some demo accounts ready.
  */
 @Configuration(proxyBeanMethods = false)
@@ -47,8 +47,8 @@ public class DefenseDatabaseConfiguration {
             var dataSource = flyway.getConfiguration().getDataSource();
             try (var connection = dataSource.getConnection()) {
                 if (!"MySQL".equals(connection.getMetaData().getDatabaseProductName())
-                        || !"aicc_defense".equals(connection.getCatalog())) {
-                    throw new IllegalStateException("The defense profile requires the dedicated MySQL schema aicc_defense.");
+                        || !"aicc_events".equals(connection.getCatalog())) {
+                    throw new IllegalStateException("The defense profile requires the dedicated MySQL schema aicc_events.");
                 }
                 flyway.migrate();
                 secureAccounts(connection, passwords, encoder);

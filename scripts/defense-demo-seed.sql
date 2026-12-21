@@ -1,5 +1,5 @@
 -- Run manually against the dedicated defense database, using the defense database user.
-USE aicc_defense;
+USE aicc_events;
 
 -- Use the existing role accounts and names that identify sample records.
 SET @demo_client = (SELECT id FROM users WHERE username = 'test_client1');

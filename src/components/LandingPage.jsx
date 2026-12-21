@@ -46,10 +46,10 @@ const amenities = [
 
 const questions = [
   ['What if my guests fit in theatre seating but need desks?', 'Choose classroom in the room guide and enter your attendance. The guide calculates the seat shortfall and can suggest a room that fits everyone with desks.'],
-  ['Can two clients inquire about the same dates?', 'Yes. Inquiries and tentative proposals can overlap. Once both parties sign a contract, its seven-day payment hold protects the venue window while payment is arranged.'],
+  ['Can two clients inquire about the same dates?', 'Yes. Inquiries and proposals can overlap. Once both parties sign the agreement, the venue is held for seven days while payment is arranged.'],
   ['What should I include if I need external services?', 'List the services, your preferred vendors and any setup requirements in the inquiry. A preference guides the coordinator. A vendor commitment is recorded when an offer is accepted.'],
   ['Can I check dates before submitting an inquiry?', 'Yes. Sign in to the client workspace to see active venues that fit your dates, event type, and expected attendance.'],
-  ['When is my venue reserved?', 'Acceptance marks the proposal as tentative. Both signatures start a seven-day payment hold. Your coordinator checks the receipt to book the room.'],
+  ['When is my venue reserved?', 'Accepting a proposal does not book the venue yet. You and AICC sign the agreement, the venue is held for seven days while you pay, and your coordinator confirms the booking once payment is verified.'],
   ['Can I change the proposal?', 'You can request revisions from your inquiry page while reviewing a proposal. Your coordinator can update it for another review.'],
 ];
 
@@ -58,34 +58,33 @@ const sectionTitle = 'font-sans font-semibold text-4xl leading-tight tracking-ti
 const subtleLink = 'inline-flex items-center gap-2 text-sm font-semibold hover:underline';
 
 function LocalEmailTest() {
-  const [availability, setAvailability] = useState({ checked: false, enabled: false, error: '' });
+  const { state: { currentUser } } = useApp();
+  const [enabled, setEnabled] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState('');
   const [sendError, setSendError] = useState('');
 
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     let active = true;
     api.get('/email-test/status')
-      .then(({ data }) => {
-        if (active) setAvailability({ checked: true, enabled: data.enabled === true, error: '' });
-      })
-      .catch(() => {
-        if (active) setAvailability({ checked: true, enabled: false, error: 'Email test is unavailable.' });
-      });
+      .then(({ data }) => { if (active) setEnabled(data.enabled === true); })
+      .catch(() => {});
     return () => { active = false; };
   }, []);
 
-  if (!import.meta.env.DEV) return null;
+  if (!enabled) return null;
+
+  const target = currentUser?.email || recipient.trim();
 
   async function sendTestEmail(event) {
     event.preventDefault();
+    if (!target) return;
     setSending(true);
     setMessage('');
     setSendError('');
     try {
-      const { data } = await api.post('/email-test', { recipient: recipient.trim() });
+      const { data } = await api.post('/email-test', { recipient: target });
       setMessage(data.message);
       setRecipient('');
     } catch (failure) {
@@ -95,34 +94,23 @@ function LocalEmailTest() {
     }
   }
 
-  const unavailableMessage = availability.error
-    || (!availability.checked ? 'Checking email test availability…'
-      : !availability.enabled ? 'Enable APP_EMAIL_ENABLED and APP_EMAIL_PUBLIC_TEST_ENABLED in the backend to send.' : '');
-
-  return <section aria-label="Local email test" className="border-t border-brand-border bg-brand-wash">
-    <div className={`${shell} py-5`}>
-      <>
-        <form onSubmit={sendTestEmail} className="flex flex-wrap items-end gap-2">
-          <div className="min-w-60 flex-1">
-            <label htmlFor="public-email-test-recipient" className="mb-1 block text-xs font-medium text-slate-700">Local email test · active account email</label>
-            <input id="public-email-test-recipient" type="email" required maxLength={254}
-              value={recipient} onChange={event => setRecipient(event.target.value)}
-              placeholder="registered-user@example.com"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="submit" disabled={sending || !availability.enabled}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
-            {sending ? 'Sending…' : 'Send test email'}
-          </button>
-        </form>
-        <p role={unavailableMessage ? 'status' : undefined} className="mt-1 text-xs text-slate-500">
-          {unavailableMessage || 'For local testing only. A test is attempted only for an active registered account.'}
-        </p>
-        {message && <p role="status" className="mt-2 text-xs text-emerald-700">{message}</p>}
-        {sendError && <p role="alert" className="mt-2 text-xs text-rose-700">{sendError}</p>}
-      </>
+  return <div className="border-t border-brand-border bg-brand-wash">
+    <div className={`${shell} flex flex-wrap items-center gap-3 py-4`}>
+      <form onSubmit={sendTestEmail} className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-slate-600">Email test</span>
+        {!currentUser?.email && <input type="email" required maxLength={254} value={recipient}
+          onChange={event => setRecipient(event.target.value)}
+          placeholder="registered-user@example.com" aria-label="Test email recipient"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />}
+        <button type="submit" disabled={sending || !target}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          {sending ? 'Sending…' : currentUser?.email ? `Send to ${currentUser.email}` : 'Send test email'}
+        </button>
+      </form>
+      {message && <p role="status" className="text-xs text-emerald-700">{message}</p>}
+      {sendError && <p role="alert" className="text-xs text-rose-700">{sendError}</p>}
     </div>
-  </section>;
+  </div>;
 }
 
 export default function LandingPage() {
