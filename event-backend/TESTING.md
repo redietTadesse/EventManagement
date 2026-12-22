@@ -75,7 +75,7 @@ VITE_API_URL=http://localhost:5173/api/v1 npm run dev
 
 ## Adding migrations
 
-`spring.flyway.validate-on-migrate` is false, so Flyway does not warn about a migration that arrives with a lower version than one already applied: it is silently skipped. Always number a new migration above the highest existing version (V55 at the time of writing).
+`spring.flyway.validate-on-migrate` is false, so Flyway does not warn about a migration that arrives with a lower version than one already applied: it is silently skipped. Always number a new migration above the highest existing version (V57 at the time of writing).
 
 ## Isolated browser walkthrough
 
