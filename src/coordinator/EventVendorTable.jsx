@@ -57,7 +57,7 @@ function ServiceRow({ row, alternatives, excluded, loading, error, highlighted, 
                 <div className="mt-2 grid gap-2 sm:grid-cols-3">
                   <ScoreBar label="Quality" subtitle="Client reviews" value={selected.qualityScore} color="bg-indigo-500" />
                   <ScoreBar label="Load" subtitle="Current active events" value={selected.workloadScore} color="bg-amber-500" />
-                  <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={selected.rotationScore} color="bg-sky-500" />
+                  <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={selected.rotationScore} color="bg-brand-peach" />
                 </div>
               </> : <p>A ranking score is not recorded for this selection.</p>}
               {snapshot?.actor?.username && <div className="rounded-md bg-amber-50 p-2.5 text-amber-900"><p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-amber-700">Recorded actor</p><p>Assigned by {snapshot.actor.username}.</p></div>}
@@ -78,7 +78,7 @@ function ServiceRow({ row, alternatives, excluded, loading, error, highlighted, 
           <button type="button" onClick={() => setReviewing(value => !value)} aria-expanded={reviewing} className="font-medium text-indigo-700 hover:underline">{reviewing ? 'Hide alternatives' : 'Review alternatives'}</button>
           {row.state === 'pending' && canAssign && <p className="text-xs text-amber-800">{row.manual ? 'Coordinator follow-up offer' : 'Automatic follow-up after decline or expiry'}</p>}
           {row.attempts.length > 1 && <button type="button" onClick={() => onHistory(row.category)} className="block text-xs text-slate-600 underline">{row.attempts.length - 1} previous {row.attempts.length === 2 ? 'attempt' : 'attempts'}</button>}
-          {feedback && <p role={feedback.type === 'error' ? 'alert' : 'status'} className={`text-xs ${feedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{feedback.message}</p>}
+          {feedback && <p role={feedback.type === 'error' ? 'alert' : 'status'} className={`text-xs ${feedback.type === 'error' ? 'text-rose-700' : 'text-indigo-700'}`}>{feedback.message}</p>}
         </div>
       </div>
       {row.attempts.length>0&&<div className="border-t border-slate-100 bg-slate-50/70 px-4 py-4 md:px-5">
@@ -103,9 +103,9 @@ function ServiceRow({ row, alternatives, excluded, loading, error, highlighted, 
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <ScoreBar label="Quality" subtitle="Client reviews" value={vendor.qualityScore} color="bg-indigo-500" />
             <ScoreBar label="Load" subtitle="Current active events" value={vendor.workloadScore} color="bg-amber-500" />
-            <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={vendor.rotationScore} color="bg-sky-500" />
+            <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={vendor.rotationScore} color="bg-brand-peach" />
           </div>
-          <p className="mt-1 text-xs text-emerald-700">{vendor.eligibilityExplanation}</p>
+          <p className="mt-1 text-xs text-indigo-700">{vendor.eligibilityExplanation}</p>
         </div>)}
         {excluded.length > 0 && <details className="text-xs"><summary className="cursor-pointer font-semibold text-rose-800">{excluded.length} excluded {excluded.length === 1 ? 'vendor' : 'vendors'} and reasons</summary><ul className="mt-2 space-y-2">{excluded.map((vendor, index) => <li key={vendor.vendorId || index}><span className="font-medium">{vendor.companyName}</span> — {vendor.reason}</li>)}</ul></details>}
         {assignable && <button type="button" disabled={loading || Boolean(error) || !alternatives.length} onClick={() => onAssign(row)} className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">Assign vendor</button>}

@@ -25,7 +25,7 @@ export default function EventReadinessWidget({ eventId, refreshKey = 0 }) {
   if (!readiness) return <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-400">Loading preparation progress…</div>;
 
   const percentage = Math.max(0, Math.min(100, readiness.readinessPercentage || 0));
-  const barColor = percentage >= 80 ? 'bg-emerald-500' : percentage >= 50 ? 'bg-amber-500' : 'bg-rose-500';
+  const barColor = percentage >= 80 ? 'bg-indigo-500' : percentage >= 50 ? 'bg-amber-500' : 'bg-rose-500';
 
   return (
     <section className="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Preparation progress">
@@ -42,7 +42,7 @@ export default function EventReadinessWidget({ eventId, refreshKey = 0 }) {
       <div className="grid gap-3 text-sm sm:grid-cols-3">
         <div className="rounded-lg bg-slate-50 p-3">
           <p className="text-slate-500">Venue</p>
-          <p className={`mt-1 font-semibold ${readiness.venueConfirmed ? 'text-emerald-700' : 'text-amber-700'}`}>
+          <p className={`mt-1 font-semibold ${readiness.venueConfirmed ? 'text-indigo-700' : 'text-amber-700'}`}>
             {readiness.venueConfirmed ? 'Assigned' : 'Not assigned'}
           </p>
         </div>

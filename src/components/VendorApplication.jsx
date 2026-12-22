@@ -137,7 +137,7 @@ export default function VendorApplication() {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
         <div className="max-w-md w-full bg-white rounded-xl shadow-lg p-8 text-center">
-          <CheckCircleIcon className="h-16 w-16 text-green-500 mx-auto mb-4" />
+          <CheckCircleIcon className="h-16 w-16 text-indigo-500 mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Application Submitted!</h2>
           <p className="text-gray-600 mb-6">
             {submitted.message ||
@@ -258,7 +258,7 @@ export default function VendorApplication() {
                   </p>
                   {faydaCompletion && normalizeEmail(formData.email) === faydaCompletion.email ? (
                     <div className="mt-3 flex flex-wrap items-center gap-3">
-                      <p role="status" className="text-sm text-emerald-700">Fayda returned successfully. Submit to finish verification.</p>
+                      <p role="status" className="text-sm text-indigo-700">Fayda returned successfully. Submit to finish verification.</p>
                       <button
                         type="button"
                         className="text-sm text-slate-600 underline"

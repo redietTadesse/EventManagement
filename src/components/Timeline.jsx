@@ -1,10 +1,10 @@
 import React from 'react';
 
-const actorColor = {
-  System: 'text-navy',
-  Client: 'text-green',
-  Vendor: 'text-amber',
-  Coordinator: 'text-rose',
+const actorStyles = {
+  System: { text: 'text-indigo-800', bg: 'bg-indigo-100' },
+  Client: { text: 'text-indigo-700', bg: 'bg-indigo-100' },
+  Vendor: { text: 'text-amber-700', bg: 'bg-amber-100' },
+  Coordinator: { text: 'text-rose-700', bg: 'bg-rose-100' },
 };
 
 const Timeline = ({ entries }) => (
@@ -18,13 +18,13 @@ const Timeline = ({ entries }) => (
             )}
             <div className="relative flex space-x-3">
               <div>
-                <span className={`h-8 w-8 rounded-full flex items-center justify-center ring-8 ring-white bg-${entry.actor === 'System' ? 'navy' : entry.actor === 'Client' ? 'green' : entry.actor === 'Vendor' ? 'amber' : 'rose'}/10`}>
+                <span className={`h-8 w-8 rounded-full flex items-center justify-center ring-8 ring-white ${(actorStyles[entry.actor] || actorStyles.System).bg}`}>
                   <span className="text-xs font-bold">{entry.actor[0]}</span>
                 </span>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="text-sm text-slate-500">
-                  <span className={`font-medium ${actorColor[entry.actor] || 'text-slate-700'}`}>
+                  <span className={`font-medium ${(actorStyles[entry.actor] || actorStyles.System).text}`}>
                     {entry.actor}
                   </span>
                   {' '}

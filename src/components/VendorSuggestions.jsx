@@ -96,13 +96,13 @@ export default function VendorSuggestions({
         };
 
         return (
-          <article key={vendorId} className={`rounded-xl border p-4 ${selected ? 'border-indigo-500 bg-indigo-50/50' : index === 0 ? 'border-emerald-300 bg-white' : 'border-slate-200 bg-white'}`}>
+          <article key={vendorId} className={`rounded-xl border p-4 ${selected ? 'border-indigo-500 bg-indigo-50/50' : index === 0 ? 'border-indigo-300 bg-white' : 'border-slate-200 bg-white'}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="mb-2 flex items-center gap-2">
                   <h5 className="font-semibold text-slate-800">{suggestion.companyName || 'Unknown vendor'}</h5>
                   {clientPreferences?.includes(vendorId) && <strong className="client-room-pick">Requested by client</strong>}
-                  {index === 0 && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700">Top match</span>}
+                  {index === 0 && <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-700">Top match</span>}
                 </div>
                 <div className="mb-2 flex items-center gap-2">
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
@@ -111,7 +111,7 @@ export default function VendorSuggestions({
                   <span className="text-xs font-semibold text-slate-700">{Math.round(score)}%</span>
                 </div>
                 {suggestion.reasoning && <p className="text-xs text-slate-600">{suggestion.reasoning}</p>}
-                {suggestion.eligibilityExplanation && <p className="mt-1 text-xs text-emerald-700">{suggestion.eligibilityExplanation}</p>}
+                {suggestion.eligibilityExplanation && <p className="mt-1 text-xs text-indigo-700">{suggestion.eligibilityExplanation}</p>}
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span>Quality: {Math.round(suggestion.qualityScore || 0)}%</span>
                   <span>Workload: {Math.round(suggestion.workloadScore || 0)}%</span>

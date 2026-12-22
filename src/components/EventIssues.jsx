@@ -58,7 +58,7 @@ function IssueCard({ issue, staff, people, readOnly, onChanged }) {
       <p className="text-xs text-slate-500">Reported by {issue.reportedBy.name} · {new Date(issue.createdAt).toLocaleString()}</p>
       {issue.assignmentId && <p className="text-sm text-slate-600">Vendor assignment #{issue.assignmentId} · {issue.vendorName}</p>}
       {issue.checklistId && <p className="text-sm text-slate-600">Preparation task · {issue.taskName}</p>}
-      {resolved && <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+      {resolved && <div className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">
         <p className="font-medium">Verified by {issue.resolvedBy?.name} · {new Date(issue.resolvedAt).toLocaleString()}</p>
         <p className="mt-1 whitespace-pre-wrap break-words">{issue.resolutionNote}</p>
       </div>}

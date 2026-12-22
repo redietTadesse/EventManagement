@@ -4,11 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        navy: '#1e293b',
-        ice:  '#e0f2fe',
-        green: { DEFAULT: '#059669' },
+        navy: '#25192f',
+        ice:  '#f0e7f8',
+        green: { DEFAULT: '#754c90' },
         amber: { DEFAULT: '#b45309' },
-        rose:  { DEFAULT: '#e11d48' },
+        rose:  { DEFAULT: '#be123c' },
       },
     },
   },

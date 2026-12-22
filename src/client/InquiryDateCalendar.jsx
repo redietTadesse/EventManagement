@@ -5,7 +5,7 @@ import { hasNoRecordedSetupCapacity, VenueAvailabilityReasons, VenueDayExplanati
 
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dayStyle = {
-  available: 'bg-emerald-100 text-emerald-900',
+  available: 'bg-indigo-100 text-indigo-900',
   tentative: 'bg-amber-100 text-amber-950',
   unavailable: 'bg-slate-200 text-slate-600 line-through',
   unknown: 'bg-white text-slate-700 border border-dashed border-slate-300',

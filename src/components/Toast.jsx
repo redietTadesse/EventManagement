@@ -7,11 +7,11 @@ export default function Toast({ message, type = 'success', onClose, duration = 3
   }, [duration, onClose]);
 
   const bgColor = {
-    success: 'bg-green-500',
-    error: 'bg-red-500',
-    warning: 'bg-yellow-500',
-    info: 'bg-blue-500',
-  }[type] || 'bg-gray-500';
+    success: 'bg-indigo-600',
+    error: 'bg-rose-600',
+    warning: 'bg-amber-600',
+    info: 'bg-brand-action',
+  }[type] || 'bg-slate-600';
 
   return (
     <div className={`fixed top-4 right-4 ${bgColor} text-white px-6 py-3 rounded-lg shadow-lg z-50 flex items-center gap-3 animate-slide-in`}>

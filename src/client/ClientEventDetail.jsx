@@ -204,11 +204,11 @@ export default function ClientEventDetail() {
           </div>
           <div className="bg-white rounded-xl shadow p-4">
             <p className="text-sm text-gray-500">Accepted</p>
-            <p className="text-2xl font-bold text-green-600">{acceptedAssignments.length}</p>
+            <p className="text-2xl font-bold text-indigo-600">{acceptedAssignments.length}</p>
           </div>
           <div className="bg-white rounded-xl shadow p-4">
             <p className="text-sm text-gray-500">Completed</p>
-            <p className="text-2xl font-bold text-blue-600">{completedAssignments.length}</p>
+            <p className="text-2xl font-bold text-indigo-600">{completedAssignments.length}</p>
           </div>
         </div>
 
@@ -252,8 +252,8 @@ export default function ClientEventDetail() {
         )}
 
         {assignments.length === 0 && eventData.status === 'EVENT_CREATED' && (
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-            <p className="text-sm text-blue-800">
+          <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+            <p className="text-sm text-indigo-800">
               <strong>Note:</strong> Vendors are being assigned to this event. Check back later to see vendor assignments.
             </p>
           </div>

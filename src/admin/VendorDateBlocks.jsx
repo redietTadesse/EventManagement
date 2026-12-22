@@ -42,7 +42,7 @@ export default function VendorDateBlocks({ vendorId }) {
       </label>
       <button className="btn-primary" disabled={saving || dates.loading || !date}>Block date</button>
     </form>
-    {message && <p role="status" className="mt-3 text-sm text-emerald-800">{message}</p>}
+    {message && <p role="status" className="mt-3 text-sm text-indigo-800">{message}</p>}
     {error && <p role="alert" className="mt-3 text-sm text-rose-800">{error}</p>}
     {dates.loading ? <p role="status" className="mt-4 text-sm text-slate-600">Loading blocked dates…</p>
       : dates.error ? <p role="alert" className="mt-4 text-sm text-rose-800">{dates.error}{' '}

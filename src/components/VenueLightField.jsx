@@ -13,7 +13,7 @@ export default function VenueLightField() {
     function draw() {
       ctx.clearRect(0,0,width,height);
       const gradient = ctx.createLinearGradient(0,0,width,height*.6);
-      gradient.addColorStop(0,'#6259ff'); gradient.addColorStop(.39,'#af6bff');
+      gradient.addColorStop(0,'#b381d7'); gradient.addColorStop(.39,'#af6bff');
       gradient.addColorStop(.62,'#ff89ab'); gradient.addColorStop(.81,'#ffbb92'); gradient.addColorStop(1,'#fccbb2');
       ctx.strokeStyle = gradient;
       for (let i=0; i<62; i++) {

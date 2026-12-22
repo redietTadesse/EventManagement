@@ -68,7 +68,7 @@ export default function VenueDetail() {
           <h1 className="text-2xl font-bold text-gray-800">{venue?.name}</h1>
           <span className={`px-3 py-1 rounded-full text-sm font-medium ${
             venue?.active 
-              ? 'bg-green-100 text-green-800' 
+              ? 'bg-indigo-100 text-indigo-800' 
               : 'bg-gray-100 text-gray-800'
           }`}>
             {venue?.active ? 'Active' : 'Inactive'}
@@ -134,7 +134,7 @@ export default function VenueDetail() {
         <div className="grid grid-cols-2 gap-4">
           <div className="bg-white rounded-xl shadow p-4">
             <p className="text-sm text-gray-500">Confirmed Bookings</p>
-            <p className="text-2xl font-bold text-green-600">{activeBookings.length}</p>
+            <p className="text-2xl font-bold text-indigo-600">{activeBookings.length}</p>
           </div>
           <div className="bg-white rounded-xl shadow p-4">
             <p className="text-sm text-gray-500">Cancelled Bookings</p>
@@ -164,7 +164,7 @@ export default function VenueDetail() {
                     </div>
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       booking.status === 'CONFIRMED'
-                        ? 'bg-green-100 text-green-800'
+                        ? 'bg-indigo-100 text-indigo-800'
                         : 'bg-red-100 text-red-800'
                     }`}>
                       {booking.status}

@@ -81,7 +81,7 @@ export default function IncidentReviewPanel() {
           <div role={feedback.type === 'error' ? 'alert' : 'status'}
             className={`rounded-lg border p-3 text-sm ${feedback.type === 'error'
               ? 'border-rose-200 bg-rose-50 text-rose-700'
-              : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+              : 'border-indigo-200 bg-indigo-50 text-indigo-700'}`}>
             {feedback.message}
           </div>
         )}
@@ -159,7 +159,7 @@ export default function IncidentReviewPanel() {
                       type="button"
                       onClick={() => setConfirmReport(report)}
                       disabled={busy || isRejecting}
-                      className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                      className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
                     >
                       {busy && !isRejecting ? 'Saving…' : 'Confirm report'}
                     </button>

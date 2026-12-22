@@ -114,7 +114,7 @@ export default function VendorApplications() {
             </div>
 
             {toast && (
-                <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                <div role="status" className="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">
                     {toast}
                 </div>
             )}
@@ -153,7 +153,7 @@ export default function VendorApplications() {
                                         application.status === 'PENDING'
                                             ? 'bg-amber-100 text-amber-700'
                                             : application.status === 'APPROVED'
-                                                ? 'bg-emerald-100 text-emerald-700'
+                                                ? 'bg-indigo-100 text-indigo-700'
                                                 : 'bg-slate-100 text-slate-600'
                                     }`}>
                                         {application.status === 'PENDING' ? (application.emailVerifiedAt ? 'Ready for review' : 'Awaiting email verification') : formatCategory(application.status)}
@@ -206,7 +206,7 @@ export default function VendorApplications() {
                                             type="button"
                                             onClick={() => openReview(application.id, 'approve')}
                                             disabled={!application.emailVerifiedAt}
-                                            className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                                            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
                                         >
                                             Add as vendor
                                         </button>
@@ -250,7 +250,7 @@ export default function VendorApplications() {
                                                 onClick={() => submitReview(application)}
                                                 className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
                                                     review.action === 'approve'
-                                                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                                                        ? 'bg-indigo-600 hover:bg-indigo-700'
                                                         : 'bg-rose-600 hover:bg-rose-700'
                                                 }`}
                                             >

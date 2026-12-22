@@ -20,10 +20,10 @@ export function seatingModel(layout, seatsPerTable = layout === 'CABARET' ? 5 : 
   function chair(x,y,rotation=0) {
     centre = [x,y,0];
     for (const side of [-.19,.19]) {
-      box(x+side*Math.cos(rotation),y+side*Math.sin(rotation),.058,.4,0,.36,'#888786','#575e5b',rotation);
+      box(x+side*Math.cos(rotation),y+side*Math.sin(rotation),.058,.4,0,.36,'#888786','#5b565f',rotation);
     }
-    box(x,y,.57,.54,.35,.12,'#648886','#365f61',rotation);
-    box(x-.24*Math.sin(rotation),y+.24*Math.cos(rotation),.54,.09,.44,.43,'#82aaa1','#4e7978',rotation);
+    box(x,y,.57,.54,.35,.12,'#776488','#4d395e',rotation);
+    box(x-.24*Math.sin(rotation),y+.24*Math.cos(rotation),.54,.09,.44,.43,'#9781ab','#654e79',rotation);
   }
   function desk(x,y,w,d) {
     centre = [x,y,0];
@@ -39,8 +39,8 @@ export function seatingModel(layout, seatsPerTable = layout === 'CABARET' ? 5 : 
   }
   box(0,0,13,11,-.24,.24,'#e9dfca','#ae9982',0,0);
   centre = [0,-4.47,0];
-  box(0,-4.47,6.8,1.25,0,.32,'#536171','#344556');
-  box(0,-4.99,3.7,.1,.32,1.55,'#eef1ee','#c4d2d3');
+  box(0,-4.47,6.8,1.25,0,.32,'#645371','#473555');
+  box(0,-4.99,3.7,.1,.32,1.55,'#efeef1','#ccc4d3');
   if (layout === 'THEATRE' || layout === 'CLASSROOM') {
     for (const y of [-2.25,-.55,1.15,2.85]) {
       for (const x of [-4.55,-3.35,-2.15,2.15,3.35,4.55]) chair(x,y+.4);
@@ -59,10 +59,10 @@ export function seatingModel(layout, seatsPerTable = layout === 'CABARET' ? 5 : 
       for (const deg of angles) {
         const a = deg*Math.PI/180;
         const px=x-.78*Math.sin(a), py=y+.78*Math.cos(a);
-        disc(px,py,.165,.77,.025,'#fdfcfa','#9aaba8');
+        disc(px,py,.165,.77,.025,'#fdfcfa','#a399ac');
         box(px,py,.083,.17,.795,.012,'#ba7f67','#a76c54',a);
       }
-      disc(x,y,.15,.77,.14,'#507669','#405d55');
+      disc(x,y,.15,.77,.14,'#644f77','#4f3f5e');
       for (const deg of angles) {
         const a = deg*Math.PI/180;
         chair(x-1.39*Math.sin(a),y+1.39*Math.cos(a),a);

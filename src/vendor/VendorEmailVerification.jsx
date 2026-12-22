@@ -39,7 +39,7 @@ export default function VendorEmailVerification() {
   return <main className="flex min-h-screen items-center justify-center bg-brand-paper p-5">
     <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
       <h1 className="text-2xl font-semibold">{token ? 'Verify your vendor email' : 'Resend vendor verification email'}</h1>
-      {message ? <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-4 text-emerald-950">{message}</p> : (
+      {message ? <p role="status" className="mt-4 rounded-lg bg-indigo-50 p-4 text-indigo-950">{message}</p> : (
         <form onSubmit={submit} className="mt-5 space-y-4">
           {token ? <>
             <label className="grid gap-2 text-sm font-medium">
@@ -62,7 +62,7 @@ export default function VendorEmailVerification() {
           </button>
         </form>
       )}
-      <div className="mt-6 flex flex-wrap justify-between gap-3 text-sm font-semibold text-emerald-800">
+      <div className="mt-6 flex flex-wrap justify-between gap-3 text-sm font-semibold text-indigo-800">
         <Link to="/vendor-application">Back to vendor application</Link>
         {token && !message && <button type="button" disabled={busy} onClick={() => { setToken(''); setError(''); }}>
           Request a new link

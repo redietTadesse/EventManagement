@@ -18,23 +18,23 @@
 .booking-list-row>a {display:grid;place-items:center;align-self:center;min-width:44px;min-height:44px;color:var(--color-brand-action);border-radius:var(--radius-button)}
 .booking-list-row>a:hover {background:var(--color-brand-wash)}
 .booking-list-row>a svg {width:1rem;height:1rem}
-.booking-index button[aria-pressed=true] {background:var(--color-brand-wash);border-inline-start-color:#286a53}
-.booking-index strong {font-size:.92rem}.booking-index small,.booking-brief header p,.brief-facts dt,.booking-brief footer {font-size:.8rem;color:#4c655d}
+.booking-index button[aria-pressed=true] {background:var(--color-brand-wash);border-inline-start-color:#4a3260}
+.booking-index strong {font-size:.92rem}.booking-index small,.booking-brief header p,.brief-facts dt,.booking-brief footer {font-size:.8rem;color:#594c65}
 .booking-brief,.booking-empty {padding:clamp(.85rem,1.45vw,1.3rem);min-width:0;overflow-wrap:anywhere}
 .booking-brief header,.booking-brief footer {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem}
 .booking-brief h3,.booking-empty h3 {font-size:1.15rem;font-weight:650;line-height:1.25;margin:.2rem 0}
 .brief-facts {display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}
 .brief-facts dd {margin:.18rem 0 0;font-weight:600;font-size:.95rem}
 .brief-window {margin:.5rem 0;font-size:.86rem}
-.brief-decision {background:#153f37;color:#fff;border-radius:.6rem;padding:.8rem .9rem}
-.brief-decision h4 {font-size:1.1rem;font-weight:650}.brief-decision p {font-size:.88rem;line-height:1.55;margin:.35rem 0;color:#e1eee8}
-.brief-decision :is(a,button) {display:inline-flex;align-items:center;gap:.65rem;background:#fff7db;color:#243c33;font-weight:650;font-size:.85rem;padding:.65rem .9rem;margin:.55rem .5rem 0 0;border-radius:.35rem}
+.brief-decision {background:var(--color-brand-panel);color:#fff;border-radius:.6rem;padding:.8rem .9rem}
+.brief-decision h4 {font-size:1.1rem;font-weight:650}.brief-decision p {font-size:.88rem;line-height:1.55;margin:.35rem 0;color:#e8e1ee}
+.brief-decision :is(a,button) {display:inline-flex;align-items:center;gap:.65rem;background:var(--color-brand-peach);color:var(--color-brand-ink);font-weight:650;font-size:.85rem;padding:.65rem .9rem;margin:.55rem .5rem 0 0;border-radius:.35rem}
 .booking-brief svg {width:1rem;height:1rem}.booking-brief footer {margin-top:1rem}.booking-brief footer span {display:inline-flex;align-items:center;gap:.35rem}.booking-brief footer a {text-decoration:underline}
-.booking-desk :is(button,a,input,select):focus-visible {outline:3px solid #b07822;outline-offset:-3px}
+.booking-desk :is(button,a,input,select):focus-visible {outline:3px solid var(--color-brand-action);outline-offset:-3px}
 .booking-operations .operations-rail {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1rem}
 @media(max-width:720px) {
   .booking-split,.booking-operations .operations-rail {grid-template-columns:1fr}
-  .booking-index {border-right:0;border-bottom:1px solid #d6dfd8}
+  .booking-index {border-right:0;border-bottom:1px solid #dad6df}
   .booking-index ul {max-height:8.5rem}
   .booking-stages button {flex-basis:7.25rem}
 }

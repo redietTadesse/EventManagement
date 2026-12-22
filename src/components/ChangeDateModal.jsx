@@ -14,7 +14,7 @@ function DateResult({ result, selected, onSelect, disabled }) {
     <p className="eyebrow">Proposed start date</p>
     <h3 className="mt-1 text-lg font-semibold">{formatEventDate(date)}</h3>
     {error ? <p className="mt-2 text-sm text-rose-800">{error}</p> : <>
-      <p className={'mt-2 text-sm font-semibold ' + (blocked ? 'text-rose-800' : 'text-emerald-800')}>
+      <p className={'mt-2 text-sm font-semibold ' + (blocked ? 'text-rose-800' : 'text-indigo-800')}>
         {blocked ? 'Scheduling conflict' : 'No scheduling conflicts found'}
       </p>
       <p className="mt-2 text-sm text-slate-700">Venue: {impact.venueAvailable ? 'No conflict found' : 'Unavailable'}</p>
@@ -81,7 +81,7 @@ export default function ChangeDateModal({ onClose, eventId, currentDate, onDateC
           <div className="bg-brand-ink p-5 text-white sm:p-6">
             <p className="text-xs font-semibold uppercase tracking-widest text-brand-peach">Event operations</p>
             <Dialog.Title className="mt-2 text-2xl font-semibold">Compare rescheduling options</Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm text-emerald-50">
+            <Dialog.Description className="mt-2 text-sm text-indigo-50">
               Current start date: {formatEventDate(currentDate)}. Check the venue and vendors for up to two alternatives before choosing a new date.
             </Dialog.Description>
           </div>

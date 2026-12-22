@@ -8,13 +8,13 @@ const Button = ({ children, variant = 'primary', size = 'md', fullWidth = false,
     primary:
       'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm hover:shadow-md active:bg-indigo-800',
     outline:
-      'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50 hover:shadow-sm active:bg-gray-100',
+      'bg-white text-slate-700 border border-slate-200 hover:bg-brand-wash hover:border-indigo-200 hover:shadow-sm active:bg-indigo-100',
     success:
-      'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm hover:shadow-md active:bg-emerald-800',
+      'bg-indigo-700 text-white hover:bg-indigo-800 shadow-sm hover:shadow-md active:bg-indigo-900',
     danger:
       'bg-rose-600 text-white hover:bg-rose-700 shadow-sm hover:shadow-md active:bg-rose-800',
     ghost:
-      'text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg h-9 px-3',
+      'text-slate-600 hover:text-brand-ink hover:bg-brand-wash rounded-lg h-9 px-3',
   };
 
   const sizeClasses = {

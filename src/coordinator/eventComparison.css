@@ -125,7 +125,7 @@
 .readiness-check { display: flex; align-items: baseline; gap: .45rem; font-weight: 600; }
 .readiness-check small { display: block; font-weight: 400; color: var(--workspace-muted); }
 .readiness-dot { width: .48rem; height: .48rem; flex: none; border-radius: 50%; background: var(--color-slate-400); }
-.readiness-check[data-tone=ready] .readiness-dot { background: #23835d; }
+.readiness-check[data-tone=ready] .readiness-dot { background: #543571; }
 .readiness-check[data-tone=attention] .readiness-dot { background: #a65a14; }
 @media (max-width: 600px) {
   .readiness-matrix :is(th, td) { padding: .7rem; min-width: 8.75rem; }

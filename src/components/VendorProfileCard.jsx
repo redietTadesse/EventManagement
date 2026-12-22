@@ -20,7 +20,7 @@ const VendorProfileCard = ({ vendor, assignments, highlight }) => {
           <div className="flex items-center justify-between gap-2">
             <h4 className="font-semibold text-slate-800 truncate">{vendor.companyName}</h4>
             {highlight && (
-              <span className="badge badge-green flex-shrink-0 whitespace-nowrap">{highlight}</span>
+              <span className="badge badge-indigo flex-shrink-0 whitespace-nowrap">{highlight}</span>
             )}
           </div>
           <p className="text-sm text-slate-500 capitalize">{vendor.serviceCategory.replace('_', ' ')}</p>
@@ -46,7 +46,7 @@ const VendorProfileCard = ({ vendor, assignments, highlight }) => {
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between">
-        <span className={`text-xs font-medium ${vendor.isActive ? 'text-green' : 'text-rose'}`}>
+        <span className={`text-xs font-medium ${vendor.isActive ? 'text-indigo-700' : 'text-rose-700'}`}>
           {vendor.isActive ? '● Active' : '● Inactive'}
         </span>
         <Link to={`/vendor/${vendor.id}`} className="btn-outline text-xs py-1 px-3">

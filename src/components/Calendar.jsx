@@ -45,13 +45,13 @@ const MONTHS = [
 ];
 
 const EVENT_TYPE_COLORS = {
-  event: 'bg-emerald-500',
-  inquiry: 'bg-indigo-500',
+  event: 'bg-indigo-600',
+  inquiry: 'bg-brand-peach',
 };
 
 const EVENT_TYPE_BADGES = {
-  event: 'badge-green',
-  inquiry: 'badge-navy',
+  event: 'badge-indigo',
+  inquiry: 'badge-peach',
 };
 
 export default function Calendar() {
@@ -211,7 +211,7 @@ export default function Calendar() {
           </div>
           <div className="stat-card">
             <div className="text-sm text-slate-500">Confirmed</div>
-            <div className="text-2xl font-bold text-green-600 mt-1">{confirmedEvents}</div>
+            <div className="text-2xl font-bold text-indigo-600 mt-1">{confirmedEvents}</div>
           </div>
           <div className="stat-card">
             <div className="text-sm text-slate-500">Pending</div>
@@ -284,7 +284,7 @@ export default function Calendar() {
                   } else if (hasEvents) {
                     // Active dates (current month, has events)
                     cellClasses +=
-                      'bg-green-50 text-green-800 font-medium hover:bg-green-100 hover:shadow-sm ';
+                      'bg-indigo-50 text-indigo-800 font-medium hover:bg-indigo-100 hover:shadow-sm ';
                   } else {
                     // Non-active dates (current month, no events)
                     cellClasses += 'text-slate-600 bg-white hover:bg-slate-50 hover:shadow-sm ';
@@ -327,7 +327,7 @@ export default function Calendar() {
                     <span>Today</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <div className="w-3 h-3 rounded bg-green-500" />
+                    <div className="w-3 h-3 rounded bg-indigo-500" />
                     <span>Active Date (has events)</span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -387,7 +387,7 @@ export default function Calendar() {
                                 <span
                                   className={`badge ${
                                     event.status === 'confirmed'
-                                      ? 'badge-green'
+                                      ? 'badge-indigo'
                                       : 'badge-amber'
                                   }`}
                                 >

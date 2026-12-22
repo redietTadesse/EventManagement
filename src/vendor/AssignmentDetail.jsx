@@ -196,7 +196,7 @@ export default function AssignmentDetail() {
             <button
               onClick={handleAccept}
               disabled={submitting || restricted || (needsIdentityCheck && faydaStatus.loading)}
-              className="flex-1 bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 rounded-lg transition disabled:opacity-50"
+              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg transition disabled:opacity-50"
             >
               {submitting ? 'Processing…' : 'Accept assignment'}
             </button>

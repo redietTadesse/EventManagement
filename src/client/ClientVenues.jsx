@@ -69,15 +69,15 @@ function VenueResults({ query, plan, exploredRoom }) {
       {plan.date ? 'No active venue matches this selection. Keep your requirements and ask AICC about alternatives.'
         : 'No active venues match this search. Try adjusting your guest count.'}
       </p>}
-      <Link className="mt-3 block font-semibold text-emerald-800 underline" to={`/client/new-inquiry?${query}`}>Keep these requirements and ask AICC for alternatives</Link>
+      <Link className="mt-3 block font-semibold text-indigo-800 underline" to={`/client/new-inquiry?${query}`}>Keep these requirements and ask AICC for alternatives</Link>
     </div>}
     {compared.length > 0 && <div className="client-venue-compare"><div><strong>{compared.length} of 3 spaces selected</strong><p>Compare capacity, facilities and the full venue window.</p></div><div><button type="button" className="btn-outline" onClick={() => setCompared([])}>Clear</button><button type="button" className="btn-primary" onClick={() => setComparisonOpen(true)}>Compare spaces <ArrowRightIcon className="h-4 w-4" /></button></div></div>}
     <VenueComparisonDialog open={comparisonOpen} onClose={() => setComparisonOpen(false)} venues={venues.filter(venue => compared.includes(venue.id))} plan={{ ...plan, eventDate: plan.date, expectedAttendees: plan.attendees }} actionLabel="Continue with this space" onChoose={venue => navigate('/client/new-inquiry?' + query + '&' + new URLSearchParams({ preferredVenue: venue.name, preferredVenueId: venue.id }))} />
     {plan.date && !missingCapacity && <details open={!venues.length} className="disclosure-row"><summary>Why are other venues unavailable?</summary><div className="mt-4">
       {reasons.loading ? <p role="status" className="text-sm text-slate-600">Checking availability explanations…</p> : reasons.error ? <p role="alert" className="text-sm text-amber-900">Explanations could not be loaded. <button type="button" onClick={reasons.reload} className="underline">Try again</button></p> : <VenueAvailabilityReasons venues={reasons.data} tableSetup={plan.tableSetup} seatingInputId={seatingInputId} />}
     </div></details>}
-    {!missingCapacity && <details open={!venues.length} className="rounded-xl border border-emerald-200 bg-emerald-50/30 p-4">
-      <summary className="cursor-pointer text-sm font-semibold text-emerald-900">Find alternative venues or nearby dates</summary>
+    {!missingCapacity && <details open={!venues.length} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4">
+      <summary className="cursor-pointer text-sm font-semibold text-indigo-900">Find alternative venues or nearby dates</summary>
       <div className="mt-4"><AlternativeBookingPlans plan={plan} /></div>
     </details>}
   </section>;

@@ -54,7 +54,7 @@ export default function Coordinators() {
               {saving ? 'Creating…' : 'Create coordinator'}
             </button>
           </fieldset>
-          {notice && <p role="status" className="text-sm text-emerald-700">{notice}</p>}
+          {notice && <p role="status" className="text-sm text-indigo-700">{notice}</p>}
           {saveError && <p role="alert" className="text-sm text-rose-700">{saveError}</p>}
         </form>
         <section className="space-y-3 rounded-xl border bg-white p-6">

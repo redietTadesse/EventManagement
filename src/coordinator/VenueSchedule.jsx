@@ -11,9 +11,9 @@ import { proposalOverlaps } from './proposalOverlapModel';
 import { formatEventRange } from './eventDetailModel';
 
 const colors = {
-  free: 'bg-white text-slate-400 hover:bg-emerald-50',
+  free: 'bg-white text-slate-400 hover:bg-indigo-50',
   inactive: 'bg-slate-100 text-slate-400',
-  setup: 'bg-sky-100 text-sky-900 hover:bg-sky-200',
+  setup: 'bg-indigo-100 text-indigo-900 hover:bg-indigo-200',
   event: 'bg-indigo-600 text-white hover:bg-indigo-700',
   takedown: 'bg-violet-100 text-violet-900 hover:bg-violet-200',
   booked: 'bg-indigo-100 text-indigo-900 hover:bg-indigo-200',
@@ -156,7 +156,7 @@ export default function VenueSchedule() {
               <th scope="row" className="sticky left-0 z-10 border-b border-slate-200 bg-white p-4">
                 <Link to={'/coordinator/venues/' + row.venue.id} className="text-sm font-semibold hover:underline">{row.venue.name}</Link>
                 <p className="mt-1 text-xs font-normal text-slate-500">{row.venue.capacity ?? 'Unknown'} capacity · {row.venue.active ? 'Active' : 'Inactive'}</p>
-                {availability && <p className={'mt-2 text-xs font-medium ' + (availability.available ? 'text-emerald-700' : 'text-rose-700')}>{availability.available ? 'Fits this inquiry' : availability.reasons.join(' ')}</p>}
+                {availability && <p className={'mt-2 text-xs font-medium ' + (availability.available ? 'text-indigo-700' : 'text-rose-700')}>{availability.available ? 'Fits this inquiry' : availability.reasons.join(' ')}</p>}
               </th>
               {days.map(day => {
                 const cell = row.failed ? { kind: 'inactive', label: 'Unknown' } : venueDay(row.venue, day, row.bookings, row.blocked, data.events);

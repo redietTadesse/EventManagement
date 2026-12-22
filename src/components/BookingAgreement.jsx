@@ -186,7 +186,7 @@ export default function BookingAgreement({ inquiryId, onBooked, onStatusChange, 
         </div>
         <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Contract milestones">
           {milestones.map(([label, done]) => <li key={label}
-            className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium ${done ? 'border-emerald-100 bg-emerald-50 text-emerald-900' : 'border-slate-200 text-slate-600'}`}>
+            className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium ${done ? 'border-indigo-100 bg-indigo-50 text-indigo-900' : 'border-slate-200 text-slate-600'}`}>
             {done ? <CheckIcon className="h-4 w-4 shrink-0" aria-hidden="true" /> : <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-slate-300" aria-hidden="true" />}
             <span>{label}<span className="sr-only">{done ? ', complete' : ', pending'}</span></span>
           </li>)}

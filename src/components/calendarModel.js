@@ -21,11 +21,11 @@ export function mapCalendarEvents(records) {
       continue;
     }
     const colors = {
-      CONFIRMED: ['#059669', '#047857'], COMPLETED: ['#059669', '#047857'],
+      CONFIRMED: ['#4f2576', '#3f1e5e'], COMPLETED: ['#4f2576', '#3f1e5e'],
       AWAITING_VENDORS: ['#D97706', '#B45309'], NEEDS_COORDINATOR: ['#E11D48', '#BE123C'],
-      CANCELLED: ['#64748B', '#475569'], CLOSED: ['#64748B', '#475569'],
+      CANCELLED: ['#7a658a', '#5a466a'], CLOSED: ['#7a658a', '#5a466a'],
     };
-    const [backgroundColor, borderColor] = colors[record.status] || ['#4F46E5', '#4338CA'];
+    const [backgroundColor, borderColor] = colors[record.status] || ['#9e67c4', '#8953af'];
     events.push({
       id: String(record.id),
       title: `${record.name || `Event #${record.id}`} (${record.venue || 'Venue not assigned'})`,

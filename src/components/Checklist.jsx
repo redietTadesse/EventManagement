@@ -6,7 +6,7 @@ const Checklist = ({ items }) => (
     {items.map(item => (
       <li key={item.id} className="flex items-start gap-2">
         {item.isComplete ? (
-          <CheckCircleIcon className="w-5 h-5 text-green mt-0.5" />
+          <CheckCircleIcon className="w-5 h-5 text-indigo-600 mt-0.5" />
         ) : (
           <XCircleIcon className="w-5 h-5 text-slate-300 mt-0.5" />
         )}

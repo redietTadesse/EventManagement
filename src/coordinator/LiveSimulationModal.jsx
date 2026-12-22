@@ -79,10 +79,9 @@ function Badge({ children, tone = 'slate' }) {
   const tones = {
     slate: 'border-slate-600 bg-slate-700/70 text-slate-300',
     indigo: 'border-indigo-400/30 bg-indigo-500/15 text-indigo-200',
-    sky: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
+    peach: 'border-brand-peach/40 bg-brand-peach/15 text-brand-peach',
     amber: 'border-amber-400/30 bg-amber-500/15 text-amber-200',
     rose: 'border-rose-400/40 bg-rose-500/15 text-rose-200',
-    emerald: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
   };
 
   return (
@@ -151,7 +150,7 @@ function LifecycleRail({ step }) {
                 <span
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-colors ${
                     completed
-                      ? 'bg-emerald-500 text-white'
+                      ? 'bg-indigo-500 text-white'
                       : current
                         ? 'bg-indigo-500 text-white ring-4 ring-indigo-500/15'
                         : 'bg-slate-700 text-slate-400'
@@ -162,7 +161,7 @@ function LifecycleRail({ step }) {
                 {index < SIMULATION_STAGES.length - 1 && (
                   <span
                     className={`mx-1 h-px flex-1 transition-colors sm:mx-2 ${
-                      completed ? 'bg-emerald-500/70' : 'bg-slate-700'
+                      completed ? 'bg-indigo-500/70' : 'bg-slate-700'
                     }`}
                   />
                 )}
@@ -185,7 +184,7 @@ function SystemAction({ children, done = false, active = false }) {
   return (
     <div className="flex items-start gap-3">
       <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-        done ? 'bg-emerald-500 text-white' : active ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400'
+        done ? 'bg-indigo-500 text-white' : active ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400'
       }`}>
         {done ? '✓' : active ? '•' : '○'}
       </span>
@@ -200,7 +199,7 @@ function VendorCard({ vendor, status = 'available' }) {
   const border = declined
     ? 'border-rose-400/50 bg-rose-500/10'
     : accepted
-      ? 'border-emerald-400/50 bg-emerald-500/10'
+      ? 'border-indigo-400/50 bg-indigo-500/10'
       : 'border-slate-700 bg-slate-900/30';
 
   return (
@@ -208,7 +207,7 @@ function VendorCard({ vendor, status = 'available' }) {
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-            declined ? 'bg-rose-500 text-white' : accepted ? 'bg-emerald-500 text-white' : 'bg-slate-700 text-slate-200'
+            declined ? 'bg-rose-500 text-white' : accepted ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-200'
           }`}>
             #{vendor.rank}
           </span>
@@ -226,11 +225,11 @@ function VendorCard({ vendor, status = 'available' }) {
       <div className="mt-4 space-y-3">
         <ScoreBar label="Quality" subtitle="Client reviews" value={vendor.quality} color="bg-indigo-400" />
         <ScoreBar label="Load" subtitle="Current active events" value={vendor.workload} color="bg-amber-400" />
-        <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={vendor.rotation} color="bg-sky-400" />
+        <ScoreBar label="Rotation" subtitle="Fair vendor rotation" value={vendor.rotation} color="bg-brand-peach" />
       </div>
 
       {declined && <div className="mt-4"><Badge tone="rose">Declined · schedule conflict</Badge></div>}
-      {accepted && <div className="mt-4"><Badge tone="emerald">Accepted · fallback offer</Badge></div>}
+      {accepted && <div className="mt-4"><Badge tone="indigo">Accepted · fallback offer</Badge></div>}
     </div>
   );
 }
@@ -239,7 +238,7 @@ function RankingWeights() {
   const weights = [
     { label: 'Quality', value: 50, color: 'bg-indigo-400' },
     { label: 'Load', value: 40, color: 'bg-amber-400' },
-    { label: 'Rotation', value: 10, color: 'bg-sky-400' },
+    { label: 'Rotation', value: 10, color: 'bg-brand-peach' },
   ];
 
   return (
@@ -321,31 +320,31 @@ function IntakeStage() {
         <Panel className="p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wide text-sky-300">Client inquiry</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Client inquiry</p>
               <h3 className="mt-2 text-xl font-bold text-white">{EVENT.name}</h3>
               <p className="mt-1 text-sm text-slate-400">Submitted by {EVENT.client}</p>
             </div>
-            <Badge tone="sky">INQUIRY_SUBMITTED</Badge>
+            <Badge tone="peach">INQUIRY_SUBMITTED</Badge>
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <CalendarDaysIcon className="h-4 w-4 text-sky-300" />
+              <CalendarDaysIcon className="h-4 w-4 text-indigo-300" />
               <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Event date</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">{EVENT.date}</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <UserGroupIcon className="h-4 w-4 text-sky-300" />
+              <UserGroupIcon className="h-4 w-4 text-indigo-300" />
               <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Attendees</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">{EVENT.attendees}</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <SparklesIcon className="h-4 w-4 text-sky-300" />
+              <SparklesIcon className="h-4 w-4 text-indigo-300" />
               <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Event type</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">Tech gala</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <CheckCircleIcon className="h-4 w-4 text-sky-300" />
+              <CheckCircleIcon className="h-4 w-4 text-indigo-300" />
               <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Requirements</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">3 services</p>
             </div>
@@ -356,7 +355,7 @@ function IntakeStage() {
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {SERVICES.map(service => (
                 <div key={service.name} className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/40 p-3">
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-[10px] font-bold text-sky-300">{service.shortName}</span>
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/15 text-[10px] font-bold text-indigo-300">{service.shortName}</span>
                   <span className="text-sm font-medium text-slate-200">{service.name}</span>
                 </div>
               ))}
@@ -414,7 +413,7 @@ function RankingStage() {
               <p className="text-xs font-semibold text-slate-300">Ranked vendor pool</p>
               <p className="mt-1 text-sm text-slate-500">Top candidates after eligibility filtering</p>
             </div>
-            <Badge tone="emerald">3 eligible shown</Badge>
+            <Badge tone="indigo">3 eligible shown</Badge>
           </div>
           <div className="mt-4 grid gap-3 xl:grid-cols-3">
             {VENDORS.map(vendor => <VendorCard key={vendor.name} vendor={vendor} />)}
@@ -428,7 +427,7 @@ function RankingStage() {
 function OfferRow({ service, vendor, status = 'pending', declined = false, accepted = false }) {
   return (
     <div className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
-      declined ? 'border-rose-400/40 bg-rose-500/10' : accepted ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-900/30'
+      declined ? 'border-rose-400/40 bg-rose-500/10' : accepted ? 'border-indigo-400/40 bg-indigo-500/10' : 'border-slate-700 bg-slate-900/30'
     }`}>
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-700 text-[10px] font-bold text-slate-200">{service.shortName}</span>
@@ -439,7 +438,7 @@ function OfferRow({ service, vendor, status = 'pending', declined = false, accep
       </div>
       <div className="flex items-center gap-3">
         <span className="hidden items-center gap-1 text-xs text-slate-500 sm:inline-flex"><ClockIcon className="h-3.5 w-3.5" />15 min window</span>
-        <Badge tone={declined ? 'rose' : accepted ? 'emerald' : 'amber'}>{status}</Badge>
+        <Badge tone={declined ? 'rose' : accepted ? 'indigo' : 'amber'}>{status}</Badge>
       </div>
     </div>
   );
@@ -534,7 +533,7 @@ function RecoveryStage() {
               <p className="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Decision snapshot</p>
               <h3 className="mt-2 text-lg font-bold text-white">Why Addis Security?</h3>
             </div>
-            <Badge tone="emerald">Recorded</Badge>
+            <Badge tone="indigo">Recorded</Badge>
           </div>
 
           <div className="mt-5 rounded-xl border border-indigo-400/20 bg-indigo-500/10 p-4">
@@ -546,7 +545,7 @@ function RecoveryStage() {
           <div className="mt-5 space-y-3">
             <ScoreBar label="Quality" subtitle="50% weight · client reviews" value={selectedVendor.quality} color="bg-indigo-400" />
             <ScoreBar label="Load" subtitle="40% weight · active workload" value={selectedVendor.workload} color="bg-amber-400" />
-            <ScoreBar label="Rotation" subtitle="10% weight · fair distribution" value={selectedVendor.rotation} color="bg-sky-400" />
+            <ScoreBar label="Rotation" subtitle="10% weight · fair distribution" value={selectedVendor.rotation} color="bg-indigo-400" />
           </div>
 
           <div className="mt-6 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4">
@@ -579,24 +578,24 @@ function ConfirmedStage({ onReplay }) {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <Panel className="flex flex-col items-center justify-center p-6 text-center sm:p-8">
-          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400 shadow-2xl shadow-emerald-950/40">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-400 shadow-2xl shadow-indigo-950/40">
             <CheckCircleIcon className="h-12 w-12" />
           </div>
-          <Badge tone="emerald">EVENT_CONFIRMED</Badge>
+          <Badge tone="indigo">EVENT_CONFIRMED</Badge>
           <h3 className="mt-4 text-3xl font-bold tracking-tight text-white">Tech Gala confirmed</h3>
           <p className="mt-3 max-w-md text-sm leading-6 text-slate-300">All 3 services locked. The coordinator was not required to intervene.</p>
 
           <div className="mt-7 grid w-full max-w-md grid-cols-3 gap-3">
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <p className="text-2xl font-bold text-emerald-300">3 / 3</p>
+              <p className="text-2xl font-bold text-indigo-300">3 / 3</p>
               <p className="mt-1 text-[10px] text-slate-500">services locked</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <p className="text-2xl font-bold text-emerald-300">0</p>
+              <p className="text-2xl font-bold text-indigo-300">0</p>
               <p className="mt-1 text-[10px] text-slate-500">interventions</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
-              <p className="text-2xl font-bold text-emerald-300">100%</p>
+              <p className="text-2xl font-bold text-indigo-300">100%</p>
               <p className="mt-1 text-[10px] text-slate-500">traceability</p>
             </div>
           </div>
@@ -604,7 +603,7 @@ function ConfirmedStage({ onReplay }) {
           <button
             type="button"
             onClick={onReplay}
-            className="mt-8 inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-5 py-3 text-sm font-bold text-emerald-300 transition hover:bg-emerald-500/20"
+            className="mt-8 inline-flex items-center gap-2 rounded-xl border border-indigo-400/40 bg-indigo-500/10 px-5 py-3 text-sm font-bold text-indigo-300 transition hover:bg-indigo-500/20"
           >
             <ArrowPathIcon className="h-5 w-5" />
             Replay from intake
@@ -624,7 +623,7 @@ function ConfirmedStage({ onReplay }) {
             {auditItems.map(([title, detail], index) => (
               <div key={title} className="flex gap-3">
                 <div className="flex flex-col items-center">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-300">✓</span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-500/20 text-xs font-bold text-indigo-300">✓</span>
                   {index < auditItems.length - 1 && <span className="mt-1 h-full min-h-5 w-px bg-slate-700" />}
                 </div>
                 <div className="pb-1">
@@ -744,7 +743,7 @@ export default function LiveSimulationModal({ isOpen, onClose }) {
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 transition-all duration-700"
+                className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-indigo-400 to-brand-peach transition-all duration-700"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -767,7 +766,7 @@ export default function LiveSimulationModal({ isOpen, onClose }) {
           {step > 0 && step < 5 ? (
             <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
               <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span className={`h-2 w-2 rounded-full ${isPlaying ? 'animate-pulse bg-emerald-400' : 'bg-amber-400'}`} />
+                <span className={`h-2 w-2 rounded-full ${isPlaying ? 'animate-pulse bg-indigo-400' : 'bg-amber-400'}`} />
                 {isPlaying ? 'Auto-playing · next stage in a few seconds' : 'Paused · review this stage at your pace'}
               </div>
               <div className="flex items-center gap-2">

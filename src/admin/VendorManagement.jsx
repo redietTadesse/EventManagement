@@ -119,7 +119,7 @@ export default function VendorManagement() {
                 </div>
             </div>
 
-            {toast && <div role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{toast}</div>}
+            {toast && <div role="status" className="mb-4 rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-700">{toast}</div>}
 
             {/* Filters */}
             <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200/60 p-4 mb-6 flex flex-wrap gap-3">
@@ -207,7 +207,7 @@ export default function VendorManagement() {
                                         </div>
                                     </div>
                                     <div className="flex flex-col items-end gap-1.5">
-                                        <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                        <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}`}>
                                             {vendor.isActive ? 'Active' : 'Inactive'}
                                         </span>
                                         <FaydaVerifiedBadge verifiedAt={vendor.faydaSandboxVerifiedAt} />
@@ -228,7 +228,7 @@ export default function VendorManagement() {
                                     </Link>
                                     <button
                                         onClick={() => handleToggleVendor(vendor.id)}
-                                        className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200'}`}
+                                        className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
                                     >
                                         {vendor.isActive ? 'Deactivate' : 'Activate'}
                                     </button>
@@ -296,7 +296,7 @@ function VendorCard({ vendor, onToggle }) {
                     </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                    <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                    <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'}`}>
                         {vendor.isActive ? 'Active' : 'Inactive'}
                     </span>
                     <FaydaVerifiedBadge verifiedAt={vendor.faydaSandboxVerifiedAt} />
@@ -316,7 +316,7 @@ function VendorCard({ vendor, onToggle }) {
                 <button
                     onClick={handleToggle}
                     disabled={toggling}
-                    className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200'}`}
+                    className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
                 >
                     {toggling ? '...' : vendor.isActive ? 'Deactivate' : 'Activate'}
                 </button>

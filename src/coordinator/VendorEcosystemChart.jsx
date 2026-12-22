@@ -3,7 +3,7 @@ const MAX_ACTIVE_LOAD = 10;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 function qualityColor(qualityScore) {
-  if (qualityScore >= 4.5) return 'bg-emerald-500';
+  if (qualityScore >= 4.5) return 'bg-indigo-500';
   if (qualityScore >= 3.5) return 'bg-amber-500';
   return 'bg-rose-500';
 }
@@ -38,7 +38,7 @@ export default function VendorEcosystemChart({ data = [] }) {
 
     <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-500" aria-label="Chart legend">
       <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-slate-400" />Bar Width = Active Workload</span>
-      <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Bar Color = Client Rating</span>
+      <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />Bar Color = Client Rating</span>
     </div>
   </section>;
 }

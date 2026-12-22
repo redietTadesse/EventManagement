@@ -72,10 +72,10 @@ export const ToastProvider = ({ children }) => {
 function ToastContainer({ toasts, onRemove }) {
   const getColorClass = (type) => {
     const colors = {
-      success: 'bg-emerald-500',
-      error: 'bg-rose-500',
-      warning: 'bg-amber-500',
-      info: 'bg-sky-500',
+      success: 'bg-indigo-600',
+      error: 'bg-rose-600',
+      warning: 'bg-amber-600',
+      info: 'bg-brand-action',
     };
     return colors[type] || 'bg-slate-500';
   };

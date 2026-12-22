@@ -629,7 +629,7 @@ useEffect(() => {
     <Layout title="Event workspace">
       <div className="space-y-6">
         <header className="booking-case-header event-case-header">
-          <button type="button" onClick={() => navigate('/coordinator/events')} className="mb-3 block text-sm text-emerald-100 hover:underline">← Events</button>
+          <button type="button" onClick={() => navigate('/coordinator/events')} className="mb-3 block text-sm text-indigo-100 hover:underline">← Events</button>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-3">
@@ -650,11 +650,11 @@ useEffect(() => {
                 {event.status === 'COMPLETED' && (
                   <button type="button" onClick={() => setShowReportModal(true)} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 hover:bg-rose-50">Report Incident</button>
                 )}
-                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('COMPLETED')} className="rounded-lg border border-emerald-300 px-3 py-2 text-sm text-emerald-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
+                {actions.complete && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('COMPLETED')} className="rounded-lg border border-indigo-300 px-3 py-2 text-sm text-indigo-700 disabled:opacity-50">{lifecycleSaving === 'COMPLETED' ? 'Completing…' : 'Complete event'}</button>}
                 {actions.cancel && <button type="button" disabled={Boolean(lifecycleSaving)} onClick={() => setLifecycleConfirm('CANCELLED')} className="rounded-lg border border-rose-300 px-3 py-2 text-sm text-rose-700 disabled:opacity-50">{lifecycleSaving === 'CANCELLED' ? 'Cancelling…' : 'Cancel event'}</button>}
               </div>
-              {lifecycleFeedback && <p role={lifecycleFeedback.type === 'error' ? 'alert' : 'status'} className={`text-sm ${lifecycleFeedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{lifecycleFeedback.message}</p>}
-              {dateFeedback && <p role="status" className="text-sm text-emerald-700">{dateFeedback}</p>}
+              {lifecycleFeedback && <p role={lifecycleFeedback.type === 'error' ? 'alert' : 'status'} className={`text-sm ${lifecycleFeedback.type === 'error' ? 'text-rose-700' : 'text-indigo-700'}`}>{lifecycleFeedback.message}</p>}
+              {dateFeedback && <p role="status" className="text-sm text-indigo-700">{dateFeedback}</p>}
               {refreshError && <p role="alert" className="text-sm text-amber-800">{refreshError}</p>}
             </div>
           </div>
@@ -696,7 +696,7 @@ useEffect(() => {
               onChanged={(coordinator) => setEvent((previous) => ({ ...previous, coordinator }))} />
             <ServiceCommitmentBoard rows={services} known={vendorsKnown} status={event.status}
               onReview={category => selectTab('vendors', category)} onHistory={category => selectTab('history', category)} onRefresh={handleRefreshOperations} />
-            <details className="surface p-4"><summary className="cursor-pointer text-sm font-semibold text-emerald-800">View the calculated readiness score</summary><div className="mt-4"><EventReadinessWidget eventId={id} refreshKey={readinessRefresh} /></div></details>
+            <details className="surface p-4"><summary className="cursor-pointer text-sm font-semibold text-indigo-800">View the calculated readiness score</summary><div className="mt-4"><EventReadinessWidget eventId={id} refreshKey={readinessRefresh} /></div></details>
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="font-semibold text-slate-900">Venue reservation</h2><p className="mt-1 text-sm text-slate-600">{event.venue || 'No venue assigned'} · {formatEventRange(event.date, event.endDate)}</p></div>
@@ -704,10 +704,10 @@ useEffect(() => {
               </div>
               {venueBookingsLoading && <p role="status" className="mt-3 text-sm text-slate-500">Checking reservation…</p>}
               {venueBookingsError && <p role="alert" className="mt-3 text-sm text-rose-700">{venueBookingsError} <button type="button" onClick={() => loadVenueBookings(event)} className="underline">Retry</button></p>}
-              {!venueBookingsLoading && !venueBookingsError && venueBookingsLoaded && <p className={`mt-3 text-sm font-medium ${reservation.complete ? 'text-emerald-700' : 'text-amber-800'}`}>
+              {!venueBookingsLoading && !venueBookingsError && venueBookingsLoaded && <p className={`mt-3 text-sm font-medium ${reservation.complete ? 'text-indigo-700' : 'text-amber-800'}`}>
                 {reservation.complete ? `Confirmed for all ${reservation.requiredDays} event ${reservation.requiredDays === 1 ? 'day' : 'days'}.` : event.status === 'CANCELLED' ? 'No active reservation; event cancelled.' : `${reservation.confirmedDates.length} of ${reservation.requiredDays ?? 'unknown'} event days have a confirmed booking.`}
               </p>}
-              {venueNotice && <p role="status" className="mt-3 text-sm text-emerald-700">{venueNotice}</p>}
+              {venueNotice && <p role="status" className="mt-3 text-sm text-indigo-700">{venueNotice}</p>}
               {venueOptionsExpanded && <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                 <p className="text-xs text-slate-500">Capacity and availability include configured setup and teardown buffers. This event is excluded from its own conflict check.</p>
                 {venueOptionsError && <p role="alert" className="text-sm text-rose-700">{venueOptionsError} <button type="button" onClick={() => loadVenueOptions(event)} className="underline">Retry</button></p>}
@@ -715,10 +715,10 @@ useEffect(() => {
                 {!venueOptionsLoading && !venueOptionsError && !venueOptions.length && <p className="text-sm text-slate-500">No venues are registered.</p>}
                 {[...venueOptions].sort((a, b) => Number(String(b.venueId) === String(event.venueId)) - Number(String(a.venueId) === String(event.venueId)) || Number(b.eligible) - Number(a.eligible)).map(option => {
                   const isCurrent = String(option.venueId) === String(event.venueId);
-                  return <div key={option.venueId} className={`rounded-lg border p-3 ${option.eligible ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50'}`}>
+                  return <div key={option.venueId} className={`rounded-lg border p-3 ${option.eligible ? 'border-indigo-200 bg-indigo-50/40' : 'border-slate-200 bg-slate-50'}`}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div><p className="text-sm font-semibold text-slate-800">{option.name}{isCurrent ? ' · Current venue' : ''}</p><p className="mt-1 text-xs text-slate-500">{option.capacity == null ? 'Capacity not configured' : `Capacity ${option.capacity}`}{event.expectedAttendees ? ` · ${event.expectedAttendees} attendees` : ''}{option.location ? ` · ${option.location}` : ''}</p><p className="mt-1 text-xs text-slate-500">Block window: {option.blockedFrom} to {option.blockedThrough}</p></div>
-                      <span className={`rounded-full px-2 py-1 text-xs font-medium ${option.eligible ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>{option.eligible ? 'Eligible' : 'Unavailable'}</span>
+                      <span className={`rounded-full px-2 py-1 text-xs font-medium ${option.eligible ? 'bg-indigo-100 text-indigo-800' : 'bg-rose-100 text-rose-800'}`}>{option.eligible ? 'Eligible' : 'Unavailable'}</span>
                     </div>
                     <ul className="mt-2 space-y-1 text-xs text-slate-600">{(option.explanation || []).map((reason, index) => <li key={index}>• {reason}</li>)}</ul>
                     {actions.reschedule && option.eligible && !isCurrent && <button type="button" disabled={assigningVenueId != null || Boolean(lifecycleSaving)} onClick={() => handleVenueAssign(option)} className="mt-3 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white disabled:opacity-50">{assigningVenueId === option.venueId ? 'Assigning…' : event.venueId ? 'Move event to this venue' : 'Assign this venue'}</button>}
@@ -778,12 +778,12 @@ useEffect(() => {
                     >Retry</button>
                   </div>
                 )}
-                {checklistNotice && <p className="mb-3 text-sm text-emerald-700" role="status">{checklistNotice}</p>}
+                {checklistNotice && <p className="mb-3 text-sm text-indigo-700" role="status">{checklistNotice}</p>}
 
                 {checklist.length > 0 && (
                   <div className="w-full bg-gray-200 rounded-full h-2 mb-4" aria-label="Checklist completion">
                     <div
-                      className="bg-emerald-500 h-2 rounded-full transition-all"
+                      className="bg-indigo-500 h-2 rounded-full transition-all"
                       style={{
                         width: `${(checklist.filter(c => c.isComplete).length / checklist.length) * 100}%`
                       }}
@@ -814,7 +814,7 @@ useEffect(() => {
                               disabled={readOnly || taskSavingId != null || (!item.isComplete && incompletePrerequisites.length > 0) || (item.isComplete && hasCompletedDependents)}
                               onChange={() => handleChecklistToggle(item)}
                               aria-label={`${item.isComplete ? 'Mark incomplete' : 'Mark complete'}: ${item.itemName}`}
-                              className="mt-1 w-4 h-4 text-emerald-600 rounded disabled:opacity-40"
+                              className="mt-1 w-4 h-4 text-indigo-600 rounded disabled:opacity-40"
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -822,7 +822,7 @@ useEffect(() => {
                                   {item.itemName}
                                 </span>
                                 <div className="flex items-center gap-2">
-                                  <span className={`rounded-full px-2 py-0.5 text-xs ${item.isComplete ? 'bg-emerald-50 text-emerald-700' : incompletePrerequisites.length ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>
+                                  <span className={`rounded-full px-2 py-0.5 text-xs ${item.isComplete ? 'bg-indigo-50 text-indigo-700' : incompletePrerequisites.length ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>
                                     {item.isComplete ? 'Complete' : incompletePrerequisites.length ? 'Blocked' : 'Pending'}
                                   </span>
                                   <button
@@ -857,7 +857,7 @@ useEffect(() => {
                           </div>
 
                           {taskFeedback?.id === item.id && (
-                            <p role={taskFeedback.type === 'error' ? 'alert' : 'status'} className={`mt-2 text-xs ${taskFeedback.type === 'error' ? 'text-rose-700' : 'text-emerald-700'}`}>{taskFeedback.message}</p>
+                            <p role={taskFeedback.type === 'error' ? 'alert' : 'status'} className={`mt-2 text-xs ${taskFeedback.type === 'error' ? 'text-rose-700' : 'text-indigo-700'}`}>{taskFeedback.message}</p>
                           )}
 
                           {isEditing && (

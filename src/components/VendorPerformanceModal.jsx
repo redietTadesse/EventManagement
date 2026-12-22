@@ -78,7 +78,7 @@ export default function VendorPerformanceModal({ vendorId, onClose }) {
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
-                  ['Completed', performance.completedAssignments, 'bg-emerald-50 text-emerald-700'],
+                  ['Completed', performance.completedAssignments, 'bg-indigo-50 text-indigo-700'],
                   ['Accepted', performance.acceptedAssignments, 'bg-indigo-50 text-indigo-700'],
                   ['Declined', performance.declinedAssignments, 'bg-rose-50 text-rose-700'],
                   ['Total reviews', performance.totalReviews, 'bg-amber-50 text-amber-700'],

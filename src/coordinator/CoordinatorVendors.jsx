@@ -114,7 +114,7 @@ export default function CoordinatorVendors() {
                     </div>
                   </div>
                 </div>
-                <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                <span className={`text-xs px-2 py-1 rounded-full ${vendor.isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-500'}`}>
                   {vendor.isActive ? 'Active' : 'Inactive'}
                 </span>
               </div>

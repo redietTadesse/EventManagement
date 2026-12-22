@@ -32,9 +32,9 @@ export function VenueAvailabilityReasons({ venues, dateLabel, tableSetup, seatin
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white text-sm">
-      <div className={`border-b border-slate-200 px-4 py-3 ${hasMatches ? 'bg-emerald-50' : 'bg-slate-50'}`}>
+      <div className={`border-b border-slate-200 px-4 py-3 ${hasMatches ? 'bg-indigo-50' : 'bg-slate-50'}`}>
         {dateLabel && <p className="text-xs font-medium text-slate-600">{dateLabel}</p>}
-        <p role="status" className={`font-semibold ${hasMatches ? 'text-emerald-900' : 'text-slate-900'}`}>{title}</p>
+        <p role="status" className={`font-semibold ${hasMatches ? 'text-indigo-900' : 'text-slate-900'}`}>{title}</p>
         {missingCapacity ? <>
           <p className="mt-1 text-slate-700">None of the active venues has a recorded seat limit for this layout.
             Choose another setup to check the same dates, or keep this setup in your inquiry and ask your coordinator to review it.</p>
@@ -48,7 +48,7 @@ export function VenueAvailabilityReasons({ venues, dateLabel, tableSetup, seatin
         <p className="mb-2 text-xs font-semibold text-slate-600">Available venues</p>
         <ul className="flex flex-wrap gap-2" aria-label="Available venues">
           {available.map(venue => <li key={venue.venueId}
-            className="rounded-lg bg-emerald-50 px-2.5 py-1 font-medium text-emerald-900">{venue.name}</li>)}
+            className="rounded-lg bg-indigo-50 px-2.5 py-1 font-medium text-indigo-900">{venue.name}</li>)}
         </ul>
       </div>}
       {exclusions.length > 0 && (

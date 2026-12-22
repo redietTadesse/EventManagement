@@ -50,7 +50,7 @@ export default function VendorDecisionHistory({ eventId, refreshKey = 0, expande
                 <span className="mr-3 uppercase">{cat.category}</span>
                 <span className="mr-3 font-normal text-slate-400">{cat.attempts.length} {cat.attempts.length === 1 ? 'attempt' : 'attempts'}</span>
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                  cat.state === 'RESOLVED' ? 'bg-emerald-500/20 text-emerald-400' :
+                  cat.state === 'RESOLVED' ? 'bg-indigo-500/20 text-indigo-400' :
                   cat.state === 'PENDING' ? 'bg-amber-500/20 text-amber-400' :
                   'bg-rose-500/20 text-rose-400'
                 }`}>
@@ -97,7 +97,7 @@ export default function VendorDecisionHistory({ eventId, refreshKey = 0, expande
                         )}
                         {(snapshot.considered || []).length > 0 && (
                           <div className="overflow-x-auto mt-2">
-                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-emerald-300">Suitable vendors, in recommended order</p>
+                            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-300">Suitable vendors, in recommended order</p>
                             <div className="space-y-1">
                               {snapshot.considered.map((candidate, index) => (
                                 <div key={`${candidate.vendorId || candidate.vendorName}-${index}`} className="rounded bg-slate-800/70 px-2 py-2 text-xs">

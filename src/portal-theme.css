@@ -9,9 +9,9 @@
   --aicc-line:var(--color-brand-border);
   --aicc-display:var(--venue-display);
   --workspace-surface:#fff;
-  --workspace-paper:#f8f7f5;
-  --workspace-edge:#e4dfdb;
-  --workspace-muted:#645b67;
+  --workspace-paper:#f7f4f9;
+  --workspace-edge:#e4dcea;
+  --workspace-muted:#6b5f78;
   --workspace-gutter:clamp(1rem,2.7vw,2.25rem);
   --workspace-sidebar-width:14.5rem;
 }

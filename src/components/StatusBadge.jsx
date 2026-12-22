@@ -6,7 +6,7 @@ const critical = new Set(['NEEDS_COORDINATOR', 'DECLINED', 'PROPOSAL_REJECTED'])
 const pending = new Set(['PENDING', 'AWAITING_VENDORS', 'PROPOSAL_SENT', 'INQUIRY_SUBMITTED', 'OPEN', 'IN_PROGRESS']);
 
 export default function StatusBadge({ status, size = 'md', showIcon = false }) {
-  const tone = success.has(status) ? 'bg-emerald-50 text-emerald-800 ring-emerald-600/15'
+  const tone = success.has(status) ? 'bg-indigo-50 text-indigo-800 ring-indigo-600/15'
     : critical.has(status) ? 'bg-rose-50 text-rose-800 ring-rose-600/15'
     : pending.has(status) ? 'bg-amber-50 text-amber-800 ring-amber-600/15'
     : 'bg-slate-100 text-slate-600 ring-slate-600/10';

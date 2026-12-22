@@ -107,7 +107,7 @@ function LocalEmailTest() {
           {sending ? 'Sending…' : currentUser?.email ? `Send to ${currentUser.email}` : 'Send test email'}
         </button>
       </form>
-      {message && <p role="status" className="text-xs text-emerald-700">{message}</p>}
+      {message && <p role="status" className="text-xs text-indigo-700">{message}</p>}
       {sendError && <p role="alert" className="text-xs text-rose-700">{sendError}</p>}
     </div>
   </div>;

@@ -50,7 +50,7 @@ export default function AvailabilityGrid() {
 
   const getCellColor = (status) => {
     if (status === 'FREE') {
-      return 'bg-green-100 hover:bg-green-200 border-green-300 cursor-pointer';
+      return 'bg-indigo-100 hover:bg-indigo-200 border-indigo-300 cursor-pointer';
     }
     if (status === 'PENDING') {
       return 'bg-yellow-100 hover:bg-yellow-200 border-yellow-300 cursor-pointer';
@@ -117,7 +117,7 @@ export default function AvailabilityGrid() {
           <div className="flex items-center gap-4">
             <div className="hidden md:flex space-x-4 text-xs font-medium">
               <div className="flex items-center">
-                <div className="w-3 h-3 bg-green-300 mr-1 rounded-sm"></div> Free
+                <div className="w-3 h-3 bg-indigo-300 mr-1 rounded-sm"></div> Free
               </div>
               <div className="flex items-center">
                 <div className="w-3 h-3 bg-yellow-300 mr-1 rounded-sm"></div> Pending
@@ -216,7 +216,7 @@ export default function AvailabilityGrid() {
                 <span
                   className={`ml-2 px-2 py-1 rounded text-xs font-bold ${
                     selectedCell.day.status === 'FREE'
-                      ? 'bg-green-100 text-green-700'
+                      ? 'bg-indigo-100 text-indigo-700'
                       : selectedCell.day.status === 'PENDING'
                         ? 'bg-yellow-100 text-yellow-700'
                         : 'bg-red-100 text-red-700'

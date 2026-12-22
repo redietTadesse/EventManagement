@@ -188,7 +188,7 @@ export default function Login() {
             } catch(error){localStorage.removeItem('token');throw error;}
           }}/>}
           {notice && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-4 rounded-xl mb-4 text-sm flex items-center gap-2">
+            <div className="bg-indigo-50 border border-indigo-200 text-indigo-700 p-4 rounded-xl mb-4 text-sm flex items-center gap-2">
               <svg
                 className="w-5 h-5 flex-shrink-0"
                 fill="none"

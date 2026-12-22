@@ -39,7 +39,7 @@ export default function VendorRatingForm({ assignment, onSaved }) {
     const rounded = Math.round(assignment.vendorRating);
     const isLow = Number(assignment.vendorRating) <= 2;
     return (
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+      <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
         <div className="flex items-start justify-between">
           <h4 className="font-bold text-gray-800 mb-1">{assignment.vendorName}</h4>
           <button
@@ -60,7 +60,7 @@ export default function VendorRatingForm({ assignment, onSaved }) {
         {assignment.vendorRatingComment && (
           <p className="mt-1 text-xs italic text-gray-600">"{assignment.vendorRatingComment}"</p>
         )}
-        <p className="mt-1 text-xs text-emerald-700">✓ Rated — you can change this any time</p>
+        <p className="mt-1 text-xs text-indigo-700">✓ Rated — you can change this any time</p>
         {isLow && (
           <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
             Low ratings are reviewed by your coordinator. If your comment mentions a

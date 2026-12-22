@@ -3,19 +3,19 @@ import useApiResource from '../hooks/useApiResource';
 import { formatDate, snakeToTitleCase } from '../utils/helpers';
 
 const stages = [
-  { title: 'New inquiries', source: 'inquiries', statuses: ['INQUIRY_SUBMITTED'], color: 'bg-sky-500',
+  { title: 'New inquiries', source: 'inquiries', statuses: ['INQUIRY_SUBMITTED'], color: 'bg-indigo-500',
     detail: 'Review requirements and prepare a proposal.' },
   { title: 'Proposal sent', source: 'inquiries', statuses: ['PROPOSAL_SENT'], color: 'bg-amber-500',
     detail: 'The client has yet to respond. Check older proposals for follow-up.' },
   { title: 'Contract and payment', source: 'inquiries', statuses: ['PROPOSAL_ACCEPTED'], color: 'bg-violet-500',
     detail: 'The proposal is accepted. Check signatures, receipt submission, and payment review.' },
-  { title: 'Event preparation', source: 'events', statuses: ['EVENT_CREATED', 'AWAITING_VENDORS'], color: 'bg-blue-600',
+  { title: 'Event preparation', source: 'events', statuses: ['EVENT_CREATED', 'AWAITING_VENDORS'], color: 'bg-indigo-600',
     detail: 'Track vendor responses and preparation tasks.' },
   { title: 'Needs attention', source: 'events', statuses: ['NEEDS_COORDINATOR'], color: 'bg-rose-500',
     detail: 'A coordinator needs to resolve a blocker before the event can progress.' },
-  { title: 'Confirmed', source: 'events', statuses: ['CONFIRMED'], color: 'bg-emerald-600',
+  { title: 'Confirmed', source: 'events', statuses: ['CONFIRMED'], color: 'bg-indigo-600',
     detail: 'Confirmed events are scheduled for delivery.' },
-  { title: 'Completed', source: 'events', statuses: ['COMPLETED'], color: 'bg-teal-700',
+  { title: 'Completed', source: 'events', statuses: ['COMPLETED'], color: 'bg-indigo-700',
     detail: 'These events have finished.' },
   { title: 'Closed or cancelled', source: 'both', statuses: ['PROPOSAL_REJECTED', 'CLOSED', 'CANCELLED'], color: 'bg-slate-500',
     detail: 'These requests or events ended without further work.' },

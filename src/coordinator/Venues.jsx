@@ -61,7 +61,7 @@ export default function Venues() {
                     <h3 className="text-lg font-semibold text-gray-800">{venue.name}</h3>
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       venue.active 
-                        ? 'bg-green-100 text-green-800' 
+                        ? 'bg-indigo-100 text-indigo-800' 
                         : 'bg-gray-100 text-gray-800'
                     }`}>
                       {venue.active ? 'Active' : 'Inactive'}

@@ -228,7 +228,7 @@ export default function AdminVenues() {
         </header>
 
         {pageError && <div role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{pageError}</div>}
-        {success && <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{success}</div>}
+        {success && <div role="status" className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-700">{success}</div>}
 
         {loading ? (
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Loading venues…</div>
@@ -263,7 +263,7 @@ export default function AdminVenues() {
                         {venue.hourlyRate == null ? 'Not set' : `ETB ${Number(venue.hourlyRate).toLocaleString()}/day`}
                       </td>
                       <td className="px-4 py-4">
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${venue.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${venue.active ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-600'}`}>
                           {venue.active ? 'Active' : 'Inactive'}
                         </span>
                       </td>

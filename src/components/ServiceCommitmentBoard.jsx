@@ -17,7 +17,7 @@ export default function ServiceCommitmentBoard({ rows, known, status, onReview, 
           <div className="commitment-services" aria-label="Choose a service">{rows.map(row => {
             const Icon = row.state === 'resolved' ? CheckCircleIcon : row.state === 'pending' ? ClockIcon : ExclamationTriangleIcon;
             return <button type="button" key={row.category} aria-pressed={selected.category === row.category} aria-controls="selected-service-commitment" onClick={() => setCategory(row.category)} className={`commitment-service ${selected.category === row.category ? 'is-selected' : ''}`}>
-              <Icon className={`h-5 w-5 shrink-0 ${row.state === 'resolved' ? 'text-emerald-700' : row.state === 'pending' ? 'text-amber-700' : 'text-slate-500'}`} aria-hidden="true" />
+              <Icon className={`h-5 w-5 shrink-0 ${row.state === 'resolved' ? 'text-indigo-700' : row.state === 'pending' ? 'text-amber-700' : 'text-slate-500'}`} aria-hidden="true" />
               <span><strong>{serviceLabel(row.category)}</strong><small>{stateLabel(row)}</small></span><ArrowRightIcon className="ml-auto h-4 w-4 shrink-0" aria-hidden="true" />
             </button>;
           })}</div>
@@ -34,9 +34,9 @@ export default function ServiceCommitmentBoard({ rows, known, status, onReview, 
             </li>)}</ol>
             {snapshot && <details className="commitment-evidence"><summary>Why was this vendor selected?</summary><p className="mt-3 text-sm text-slate-700">{snapshot.reasoning || 'The recorded decision includes the candidate checks below.'}</p>
               {candidate && <p className="mt-2 text-xs text-slate-600">{candidate.rank != null && `Recorded rank ${candidate.rank}. `}{candidate.score != null && `Recorded score ${candidate.score}%. `}Review the full history for candidate comparisons and exclusions.</p>}
-              <button type="button" className="mt-3 text-sm font-semibold text-emerald-800 underline" onClick={() => onHistory(selected.category)}>Open recorded ranking and exclusions</button>
+              <button type="button" className="mt-3 text-sm font-semibold text-indigo-800 underline" onClick={() => onHistory(selected.category)}>Open recorded ranking and exclusions</button>
             </details>}
-            <div className="commitment-actions">{!closed && <button type="button" className="btn-primary" onClick={() => onReview(selected.category)}>{selected.state === 'exhausted' ? 'Review eligible alternatives' : 'Review this service'}<ArrowRightIcon className="h-4 w-4" /></button>}<button type="button" className="text-sm font-semibold text-emerald-800 hover:underline" onClick={() => onHistory(selected.category)}>View full offer history</button></div>
+            <div className="commitment-actions">{!closed && <button type="button" className="btn-primary" onClick={() => onReview(selected.category)}>{selected.state === 'exhausted' ? 'Review eligible alternatives' : 'Review this service'}<ArrowRightIcon className="h-4 w-4" /></button>}<button type="button" className="text-sm font-semibold text-indigo-800 hover:underline" onClick={() => onHistory(selected.category)}>View full offer history</button></div>
           </div>
         </div>}
   </section>;

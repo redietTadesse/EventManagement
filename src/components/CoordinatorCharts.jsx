@@ -50,8 +50,8 @@ const CoordinatorCharts = () => {
             <div className="flex-1 h-6 bg-slate-100 rounded overflow-hidden">
               <div
                 className={`h-full rounded transition-all duration-500 ${
-                  color === 'navy' ? 'bg-navy' :
-                  color === 'green' ? 'bg-green' :
+                  color === 'navy' ? 'bg-indigo-800' :
+                  color === 'indigo' || color === 'green' ? 'bg-indigo-600' :
                   color === 'amber' ? 'bg-amber' :
                   color === 'rose' ? 'bg-rose' : 'bg-slate-600'
                 }`}
@@ -76,7 +76,7 @@ const CoordinatorCharts = () => {
               <span className="text-xs w-24 text-slate-600 truncate">{vendor?.companyName || 'Unknown'}</span>
               <div className="flex-1 h-6 bg-slate-100 rounded overflow-hidden">
                 <div
-                  className="h-full bg-navy/70 rounded transition-all duration-500"
+                  className="h-full bg-indigo-600/70 rounded transition-all duration-500"
                   style={{ width: `${(load / maxVal) * 100}%` }}
                 />
               </div>
@@ -94,7 +94,7 @@ const CoordinatorCharts = () => {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       <SimpleBarChart title="Inquiries by Status" data={statusCounts} color="navy" />
-      <SimpleBarChart title="Events by Status" data={eventStatusCounts} color="green" />
+      <SimpleBarChart title="Events by Status" data={eventStatusCounts} color="indigo" />
       <SimpleBarChart title="Assignments by Status" data={assignmentStatusCounts} color="amber" />
       <div className="md:col-span-2 lg:col-span-3">
         <VendorLoadChart />

@@ -29,14 +29,14 @@ function RevenueTrend({ monthly }) {
       <div className="mt-5 h-64" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={monthly} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-            <CartesianGrid vertical={false} stroke="#e2e8f0" />
+            <CartesianGrid vertical={false} stroke="#eae3ef" />
             <XAxis dataKey="month" tickFormatter={month => monthLabel(month).split(' ')[0]}
-              axisLine={false} tickLine={false} tick={{ fill: '#475569', fontSize: 12 }} />
+              axisLine={false} tickLine={false} tick={{ fill: '#5a466a', fontSize: 12 }} />
             <YAxis tickFormatter={value => compact.format(value)} allowDecimals={false}
-              axisLine={false} tickLine={false} width={52} tick={{ fill: '#475569', fontSize: 12 }} />
+              axisLine={false} tickLine={false} width={52} tick={{ fill: '#5a466a', fontSize: 12 }} />
             <Tooltip labelFormatter={monthLabel} formatter={value => [etb.format(value), 'Verified payments']}
-              cursor={{ fill: '#eff6ff' }} />
-            <Bar dataKey="totalEtb" fill="#4338ca" radius={[5, 5, 0, 0]} maxBarSize={48} />
+              cursor={{ fill: '#f8f3fb' }} />
+            <Bar dataKey="totalEtb" fill="#8953af" radius={[5, 5, 0, 0]} maxBarSize={48} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -68,7 +68,7 @@ function AssignmentDecisionPanel({
                       Match {Math.round(vendor.score)}% · quality {Math.round(vendor.qualityScore || 0)}% · load {Math.round(vendor.workloadScore || 0)}% · rotation {Math.round(vendor.rotationScore || 0)}%
                     </p>
                   )}
-                  {vendor.eligibilityExplanation && <p className="mt-1 text-xs text-emerald-700">{vendor.eligibilityExplanation}</p>}
+                  {vendor.eligibilityExplanation && <p className="mt-1 text-xs text-indigo-700">{vendor.eligibilityExplanation}</p>}
                   {vendor.reasoning && <p className="mt-1 text-xs text-slate-600">{vendor.reasoning}</p>}
                 </div>
               </div>
@@ -145,7 +145,7 @@ export default function PipelineLadder({
           {category.replace(/_/g, ' ')}
         </h4>
         {accepted && (
-          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-xs font-bold">
+          <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-xs font-bold">
             Confirmed
           </span>
         )}
@@ -166,8 +166,8 @@ export default function PipelineLadder({
           let statusColor = 'bg-amber-50 text-amber-800';
           if (isAccepted) {
             icon = <CheckCircleIcon className="w-5 h-5" />;
-            iconColor = 'text-emerald-600';
-            statusColor = 'bg-emerald-100 text-emerald-800';
+            iconColor = 'text-indigo-600';
+            statusColor = 'bg-indigo-100 text-indigo-800';
           } else if (isDeclined) {
             icon = <XCircleIcon className="w-5 h-5" />;
             iconColor = 'text-rose-600';
@@ -193,7 +193,7 @@ export default function PipelineLadder({
                   isCurrent
                     ? 'ring-2 ring-indigo-500 shadow-md border-indigo-500 bg-white'
                     : isAccepted
-                    ? 'border-emerald-200 bg-emerald-50/50'
+                    ? 'border-indigo-200 bg-indigo-50/50'
                     : isDeclined
                     ? 'border-rose-200 bg-rose-50/60'
                     : 'border-slate-200 bg-white'

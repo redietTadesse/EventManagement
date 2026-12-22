@@ -98,7 +98,7 @@ export default function MasterCalendar() {
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
           <p className="text-sm font-medium text-slate-500 mb-1">Legend</p>
           <div className="flex flex-col gap-1 mt-2 text-sm">
-             <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-emerald-600"></div> Confirmed / Completed</div>
+             <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-indigo-600"></div> Confirmed / Completed</div>
              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-amber-600"></div> Awaiting Vendors</div>
              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-rose-600"></div> Needs Coordinator</div>
              <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-indigo-600"></div> Event Created</div>
@@ -165,25 +165,25 @@ export default function MasterCalendar() {
           gap: 12px;
         }
         .fc-theme-standard .fc-scrollgrid {
-          border-color: #e2e8f0; /* slate-200 */
+          border-color: #eae3ef; /* slate-200 */
         }
         .fc-theme-standard td, .fc-theme-standard th {
-          border-color: #e2e8f0;
+          border-color: #eae3ef;
         }
         .fc-col-header-cell-cushion {
-          color: #64748b; /* slate-500 */
+          color: #7a658a; /* slate-500 */
           font-weight: 600;
           text-transform: uppercase;
           font-size: 0.75rem;
           padding: 8px 0;
         }
         .fc-daygrid-day-number {
-          color: #334155; /* slate-700 */
+          color: #463454; /* slate-700 */
           font-weight: 500;
           padding: 8px;
         }
         .coordinator-calendar .fc .venue-unavailable {
-          background-color: #e2e8f0;
+          background-color: #eae3ef;
         }
         .coordinator-calendar .fc .venue-unavailable .fc-daygrid-day-number {
           text-decoration: line-through;
@@ -198,18 +198,18 @@ export default function MasterCalendar() {
           margin-top: 2px;
         }
         .fc-button-primary {
-          background-color: #f8fafc !important; /* slate-50 */
-          border-color: #e2e8f0 !important;
-          color: #334155 !important;
+          background-color: #faf9fb !important; /* slate-50 */
+          border-color: #eae3ef !important;
+          color: #463454 !important;
           font-weight: 600 !important;
           text-transform: capitalize !important;
         }
         .fc-button-primary:hover {
-          background-color: #f1f5f9 !important; /* slate-100 */
+          background-color: #f5f2f8 !important; /* slate-100 */
         }
         .fc-button-active {
-          background-color: #4f46e5 !important; /* indigo-600 */
-          border-color: #4338ca !important;
+          background-color: #9e67c4 !important; /* indigo-600 */
+          border-color: #8953af !important;
           color: white !important;
         }
       `}</style>

@@ -169,12 +169,12 @@ export default function ClientInquiryDetail() {
             <div className="max-w-lg">
               <p className="text-xs font-semibold uppercase tracking-widest text-brand-peach">Your booking</p>
               <h2 id="request-progress" className="mt-2 font-serif text-3xl">{progressTitle}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-emerald-50">{progressDescription}</p>
+              <p className="mt-2 text-sm leading-relaxed text-indigo-50">{progressDescription}</p>
             </div>
             {timeline && <div className="rounded-xl border border-white/20 bg-white/5 px-4 py-3">
-              <p className="text-xs text-emerald-100">Venue reservation</p>
+              <p className="text-xs text-indigo-100">Venue reservation</p>
               <p className="mt-1 text-sm font-semibold">{timeline.venueHeld ? 'Venue booked' : 'Venue not booked'}</p>
-              {timeline.venueHeld && timeline.venueName && <p className="mt-1 text-xs text-emerald-100">{timeline.venueName}</p>}
+              {timeline.venueHeld && timeline.venueName && <p className="mt-1 text-xs text-indigo-100">{timeline.venueName}</p>}
             </div>}
             <div className="flex w-full flex-wrap gap-2">
               {canRespond && <a href="#client-proposal" className="btn-outline">Review proposal</a>}
@@ -186,13 +186,13 @@ export default function ClientInquiryDetail() {
           </div>
           {timeline && <EventTimeline timeline={timeline} status={status}
             proposalAccepted={inquiry.status === 'PROPOSAL_ACCEPTED' || inquiry.status === 'EVENT_CREATED' || Boolean(event?.id)} />}
-          {currentTimeline?.error && <p role="status" className="px-5 pb-4 text-sm text-emerald-50">
+          {currentTimeline?.error && <p role="status" className="px-5 pb-4 text-sm text-indigo-50">
             Booking progress could not be loaded.{' '}
             <button type="button" className="underline" onClick={() => setTimelineRevision(value => value + 1)}>Retry</button>
           </p>}
         </section>
 
-        {responseNotice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{responseNotice}</p>}
+        {responseNotice && <p role="status" className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-800">{responseNotice}</p>}
         {error && <div role="alert" className="rounded-lg bg-red-100 p-3 text-sm text-red-700">{error}</div>}
         {hasAgreement && <div id="client-agreement" tabIndex={-1} className="scroll-mt-24">
           <BookingAgreement key={`booking-${inquiry.id}`} inquiryId={inquiry.id} />
