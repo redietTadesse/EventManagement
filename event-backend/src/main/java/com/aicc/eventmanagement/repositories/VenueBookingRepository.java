@@ -36,19 +36,19 @@ public interface VenueBookingRepository extends JpaRepository<VenueBooking, Long
     @Query("SELECT COUNT(vb) FROM VenueBooking vb WHERE vb.venue.id = :venueId AND vb.bookingDate BETWEEN :startDate AND :endDate AND vb.status = 'CONFIRMED'")
     long countConfirmedBookingsInRange(@Param("venueId") Long venueId, @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 
-    // ADDED THIS METHOD FOR THE CHANGE-IMPACT ANALYSIS
     @Query("""
            SELECT COUNT(vb) FROM VenueBooking vb
            WHERE vb.venue.id = :venueId
              AND vb.bookingDate BETWEEN :startDate AND :endDate
-             AND vb.status = 'CONFIRMED'
-             AND (vb.event IS NULL OR vb.event.id <> :eventId)
+             AND ((vb.status = 'HELD' AND vb.expiresAt > :now)
+                  OR (vb.status = 'CONFIRMED' AND (vb.event IS NULL OR vb.event.id <> :eventId)))
            """)
-    long countConfirmedBookingsInRangeExcludingEvent(
+    long countBlockingRowsForVenueExcludingEvent(
             @Param("venueId") Long venueId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,
-            @Param("eventId") Long eventId);
+            @Param("eventId") Long eventId,
+            @Param("now") LocalDateTime now);
 
     List<VenueBooking> findByEventId(Long eventId);
 

@@ -251,18 +251,14 @@ public class VenueService {
         LocalDate blockStart = window.from();
         LocalDate blockEnd = window.through();
 
-        boolean held = venueBookingRepository.findBlockingRowsInRange(blockStart, blockEnd, LocalDateTime.now()).stream()
-                .anyMatch(row -> row.getVenue().getId().equals(venue.getId()) && row.getStatus() == VenueBooking.BookingStatus.HELD);
-        if (held) return false;
+        long blockingBookings = venueBookingRepository.countBlockingRowsForVenueExcludingEvent(
+                venue.getId(), blockStart, blockEnd, excludedEventId, LocalDateTime.now());
+        if (blockingBookings > 0) return false;
 
         if (unavailableDateRepository.existsByVenueIdAndUnavailableDateBetween(
                 venue.getId(), blockStart, blockEnd)) {
             return false;
         }
-
-        long confirmedBookings = venueBookingRepository.countConfirmedBookingsInRangeExcludingEvent(
-                venue.getId(), blockStart, blockEnd, excludedEventId);
-        if (confirmedBookings > 0) return false;
 
         return eventRepository.countVenueEventsInRangeExcludingEvent(
                 venue.getId(), blockStart, blockEnd, DEAD_STATUSES, excludedEventId) == 0;

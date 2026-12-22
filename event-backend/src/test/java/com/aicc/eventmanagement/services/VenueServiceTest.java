@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -78,8 +79,8 @@ class VenueServiceTest {
     void confirmedBookingMakesVenueUnavailable() {
         LocalDate date = LocalDate.of(2027, 1, 10);
         when(venueRepository.findById(7L)).thenReturn(Optional.of(venue()));
-        when(venueBookingRepository.countConfirmedBookingsInRangeExcludingEvent(
-                7L, date, date, -1L)).thenReturn(1L);
+        when(venueBookingRepository.countBlockingRowsForVenueExcludingEvent(
+                eq(7L), eq(date), eq(date), eq(-1L), any(LocalDateTime.class))).thenReturn(1L);
 
         assertThat(venueService.isVenueAvailable(7L, date)).isFalse();
         verify(eventRepository, never()).countVenueEventsInRangeExcludingEvent(

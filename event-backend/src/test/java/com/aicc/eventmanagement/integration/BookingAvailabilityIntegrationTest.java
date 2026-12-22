@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -93,6 +94,31 @@ class BookingAvailabilityIntegrationTest {
                 .teardownBufferDays(1)
                 .active(true)
                 .build());
+    }
+
+    @Test
+    void publicServiceCategoriesCanBeReusedByTheBrowser() throws Exception {
+        http.perform(MockMvcRequestBuilders.get("/api/v1/vendors/service-categories"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=300, private"));
+    }
+
+    @Test
+    void singleVenueCheckCountsOnlyConfirmedBookingsAndUnexpiredHolds() {
+        LocalDate start = LocalDate.now().plusDays(60);
+        LocalDateTime now = LocalDateTime.now().withNano(0);
+        bookings.saveAll(List.of(
+                VenueBooking.builder().venue(room03).bookingDate(start)
+                        .status(VenueBooking.BookingStatus.HELD).expiresAt(now.plusHours(1)).build(),
+                VenueBooking.builder().venue(room03).bookingDate(start.plusDays(1))
+                        .status(VenueBooking.BookingStatus.HELD).expiresAt(now).build(),
+                VenueBooking.builder().venue(room03).bookingDate(start.plusDays(2))
+                        .status(VenueBooking.BookingStatus.CONFIRMED).build(),
+                VenueBooking.builder().venue(room05).bookingDate(start)
+                        .status(VenueBooking.BookingStatus.CONFIRMED).build()));
+
+        assertThat(bookings.countBlockingRowsForVenueExcludingEvent(
+                room03.getId(), start, start.plusDays(2), -1L, now)).isEqualTo(2);
     }
 
     @Test

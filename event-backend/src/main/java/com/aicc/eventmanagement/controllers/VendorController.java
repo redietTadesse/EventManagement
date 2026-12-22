@@ -29,6 +29,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,6 +37,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Instant;
 import java.util.Map;
@@ -98,7 +100,9 @@ public class VendorController {
     @Operation(summary = "Get canonical vendor service categories")
     public ResponseEntity<List<String>> getServiceCategories(
             @RequestParam(required = false) String eventType) {
-        return ResponseEntity.ok(eventType == null || eventType.isBlank()
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePrivate())
+                .body(eventType == null || eventType.isBlank()
                 ? CategoryUtils.allCategories()
                 : CategoryUtils.categoriesForEventType(eventType));
     }
