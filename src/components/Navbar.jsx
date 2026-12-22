@@ -2,7 +2,7 @@ import AppearanceChoice from './Appearance';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Dialog, Menu } from '@headlessui/react';
-import { ArrowRightStartOnRectangleIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon, IdentificationIcon } from '@heroicons/react/24/outline';
+import { ArrowRightStartOnRectangleIcon, EnvelopeIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon, IdentificationIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
 import NotificationsBell from './NotificationsBell';
 import Brand from './Brand';
@@ -26,7 +26,13 @@ const navigation = {
   ]]],
   ADMIN: [
     ['Business', [['/admin/dashboard', 'Management overview', Squares2X2Icon]]],
-    ['People & resources', [['/admin/coordinators', 'Coordinators', UsersIcon], ['/admin/vendor-applications', 'Vendor applications', InboxStackIcon], ['/admin/vendors', 'Vendors', ClipboardDocumentListIcon], ['/admin/venues', 'Venues', BuildingOffice2Icon]]],
+    ['People & resources', [
+      ['/admin/coordinators', 'Coordinators', UsersIcon],
+      ['/admin/vendor-applications', 'Vendor applications', InboxStackIcon],
+      ['/admin/vendors', 'Vendors', ClipboardDocumentListIcon],
+      ['/admin/terminated-vendors', 'Terminated vendors', ExclamationTriangleIcon],
+      ['/admin/venues', 'Venues', BuildingOffice2Icon],
+    ]],
   ],
 };
 const roleLabels = { CLIENT: 'Client', COORDINATOR: 'Coordinator', VENDOR: 'Vendor', ADMIN: 'Administration' };
@@ -41,16 +47,22 @@ export default function Navbar({ title }) {
   const [open, setOpen] = useState(false);
   const [pageSearch, setPageSearch] = useState('');
   const [pendingIncidents, setPendingIncidents] = useState(0);
+  const [emailNotifications, setEmailNotifications] = useState(currentUser?.emailNotifications !== false);
+  const [emailSaving, setEmailSaving] = useState(false);
+  useEffect(() => { setEmailNotifications(currentUser?.emailNotifications !== false); }, [currentUser?.emailNotifications]);
   const desktopSearch = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
   const closeNavigation = () => { setOpen(false); setPageSearch(''); };
   useEffect(() => { closeNavigation(); }, [location.pathname, location.search]);
   useEffect(() => {
-    if (currentUser?.role !== 'COORDINATOR') return;
+    if (!['COORDINATOR', 'ADMIN'].includes(currentUser?.role)) return;
     let cancelled = false;
     const refresh = async () => {
-      try { const { data } = await api.get('/incidents/pending/count'); if (!cancelled) setPendingIncidents(Number(data) || 0); } catch { /* Keep navigation available when the count cannot load. */ }
+      try {
+        const { data } = await api.get('/incidents/pending/count');
+        if (!cancelled) setPendingIncidents(Number(data) || 0);
+      } catch {}
     };
     refresh();
     const timer = setInterval(refresh, 60000);
@@ -86,6 +98,18 @@ export default function Navbar({ title }) {
   const name = currentUser.fullName || currentUser.name || currentUser.username || 'Account';
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const signOut = () => { logout(); closeNavigation(); navigate('/'); };
+  const toggleEmailNotifications = async () => {
+    const next = !emailNotifications;
+    setEmailSaving(true);
+    try {
+      const { data } = await api.patch('/users/me/email-notifications', { enabled: next });
+      setEmailNotifications(data.emailNotifications !== false);
+    } catch {
+      setEmailNotifications(!next);
+    } finally {
+      setEmailSaving(false);
+    }
+  };
   const renderSidebar = (searchRef) => <>
     <div className="nav-brand"><Brand light compact /><span className="nav-edition">{role} workspace</span></div>
     {currentUser.role === 'CLIENT' && (
@@ -159,6 +183,13 @@ export default function Navbar({ title }) {
             </Menu.Button>
             <Menu.Items className="account-menu">
               <div className="account-menu-identity"><strong>{name}</strong><span>{role} workspace</span></div>
+              <Menu.Item>{({ active }) => (
+                <button type="button" className={active ? 'is-focused' : ''} disabled={emailSaving}
+                  onClick={event => { event.preventDefault(); toggleEmailNotifications(); }}
+                  aria-pressed={emailNotifications}>
+                  <EnvelopeIcon aria-hidden="true" />Email notifications: {emailNotifications ? 'On' : 'Off'}
+                </button>
+              )}</Menu.Item>
               <Menu.Item>{({ active }) => (
                 <button type="button" className={active ? 'is-focused' : ''} onClick={signOut}>
                   <ArrowRightStartOnRectangleIcon aria-hidden="true" />Sign out

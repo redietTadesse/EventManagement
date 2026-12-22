@@ -66,7 +66,7 @@ public class NotificationService {
         appNotificationRepository.markAllRead(recipientId);
     }
 
-    /** Creates the in-app item and queues its corresponding email request. */
+    /** Creates the in-app item and, unless the person turned emails off, queues the matching email. */
     @Transactional
     public void notifyUser(
             Long userId,
@@ -95,7 +95,9 @@ public class NotificationService {
 
         appNotificationRepository.save(item);
 
-        requestEmail(user.getEmail(), title, message, destination.path(referenceId));
+        if (user.isEmailNotifications()) {
+            requestEmail(user.getEmail(), title, message, destination.path(referenceId));
+        }
     }
 
     /** Publishes an email request only when a non-blank recipient address is available. */

@@ -150,14 +150,19 @@ public class VendorApplicationService {
                 .orElseThrow(() -> new EntityNotFoundException("Vendor application", id));
     }
 
-    /** Admin step after the in-person document check: creates the login and the vendor together. */
-    /** Creates the active vendor login and vendor record atomically after review. */
+    /** Creates the vendor login and vendor record together, after email verification and the in-person document check. */
     @Transactional
-    public VendorApplication approve(Long id, String note, String adminUsername) {
+    public VendorApplication approve(Long id, String note, boolean documentsVerified, String adminUsername) {
+        if (!documentsVerified) {
+            throw new BusinessException(
+                    "Confirm that you verified the applicant's documents in person before approving.",
+                    "DOCUMENTS_NOT_VERIFIED");
+        }
         VendorApplication application = lockPending(id);
         if (application.getEmailVerifiedAt() == null) {
             throw new BusinessException("The applicant must verify their email before approval.", "VENDOR_EMAIL_UNVERIFIED");
         }
+        application.setDocumentsVerifiedAt(LocalDateTime.now());
 
         if (Boolean.TRUE.equals(userRepository.existsByEmail(application.getEmail()))) {
             throw new BusinessException(

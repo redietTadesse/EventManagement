@@ -182,6 +182,13 @@ public class VendorRankingService {
                                 row -> (Long) row[1]
                         ));
 
+        Map<Long, LocalDateTime> lastOffered = new java.util.HashMap<>();
+        for (Object[] row : assignmentRepository.findLastOfferTimesByVendors(ids)) {
+            if (row != null && row[0] != null && row[1] != null) {
+                lastOffered.put((Long) row[0], (LocalDateTime) row[1]);
+            }
+        }
+
         Map<Long, Double> ratings =
                 ratingService.calculateVendorRatings(candidates);
 
@@ -232,9 +239,13 @@ public class VendorRankingService {
             );
         }
 
+        // Equal scores: the vendor offered work least recently goes first (never-offered first),
+        // then the lowest vendor id keeps the order stable.
         ranked.sort(
                 Comparator.comparingDouble(Ranked::score)
                         .reversed()
+                        .thenComparing(r -> lastOffered.get(r.vendor().getId()),
+                                Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder()))
                         .thenComparing(r -> r.vendor().getId())
         );
 

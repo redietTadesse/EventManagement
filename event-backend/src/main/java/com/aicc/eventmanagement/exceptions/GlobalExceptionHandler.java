@@ -50,8 +50,14 @@ public class GlobalExceptionHandler {
         ex.getBindingResult().getFieldErrors().forEach((FieldError error) ->
                 fieldErrors.put(error.getField(), error.getDefaultMessage())
         );
+        // Surface the first readable field message so forms that only show "message" stay helpful.
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .filter(text -> text != null && !text.isBlank())
+                .findFirst()
+                .orElse("Validation failed");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(new ErrorResponse("VALIDATION_ERROR", "Validation failed", fieldErrors, LocalDateTime.now()));
+                .body(new ErrorResponse("VALIDATION_ERROR", message, fieldErrors, LocalDateTime.now()));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

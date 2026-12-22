@@ -14,7 +14,7 @@ public enum SelectionReason {
     PROPOSAL_PREFERRED("listed in accepted proposal"),
     TOP_RATED("top rated"),
     LEAST_LOADED("least loaded"),
-    TIE_BREAK("tie broken by vendor id"),
+    TIE_BREAK("tie broken by least recent offer, then vendor id"),
     ONLY_CANDIDATE("only vendor available"),
     ROTATION_REFRESHED("rotation refreshed"),
     COORDINATOR_MANUAL("assigned by coordinator"),

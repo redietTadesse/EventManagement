@@ -51,6 +51,9 @@ public class VendorEligibilityService {
         LocalDate lastDay = endDate == null ? eventDate : endDate;
         if (lastDay.isBefore(eventDate)) return ineligible("INVALID_EVENT_DATE", "End date is before the event start");
         boolean singleDay = eventDate.equals(lastDay);
+        if (vendor.isFlaggedForDeactivation()) {
+            return ineligible("VENDOR_TERMINATED", "Vendor is terminated");
+        }
         if (!vendor.isActive()) return ineligible("VENDOR_INACTIVE", "Vendor is inactive");
 
         String required = CategoryUtils.canonicalize(category);
@@ -58,8 +61,6 @@ public class VendorEligibilityService {
         if (!CategoryUtils.isKnownCategory(required) || !required.equals(offered)) {
             return ineligible("VENDOR_CATEGORY_MISMATCH", "Vendor does not offer the requested service category");
         }
-        // Category-only browsing has no event type. Apply the in-house policy
-        // when checking a specific event, rather than hiding all caterers.
         if ("catering".equals(required)
                 && (eventId != null || (eventType != null && !eventType.isBlank()))
                 && !"wedding".equals(CategoryUtils.normalizeEventType(eventType))) {
@@ -74,8 +75,6 @@ public class VendorEligibilityService {
             return ineligible("VENDOR_IDENTITY_UNVERIFIED", "Fayda sandbox verification is required for new assignments.");
         }
 
-        // Missing expiry is allowed by the confirmed prototype policy. A recorded
-        // expiry must be strictly after the event date to cover the full event day.
         if (vendor.getInsuranceExpiryDate() != null
                 && !vendor.getInsuranceExpiryDate().isAfter(lastDay)) {
             return ineligible("VENDOR_INSURANCE_INVALID", "Insurance does not cover the full event");

@@ -53,6 +53,7 @@ import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -91,6 +92,11 @@ class EventLifecycleApiIntegrationTest {
         assertThat(passwordEncoder.matches(password, account.getPasswordHash())).isTrue();
         assertThat(nodes(call(GET, path, admin, null, 200)))
                 .anySatisfy(item -> assertThat(item.path("username").asText()).isEqualTo(username));
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).times(1))
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(notice ->
+                        (username + "@example.test").equals(notice.recipient())
+                                && "Your AICC coordinator account is ready".equals(notice.title())
+                                && notice.path() != null && notice.path().startsWith("/reset-password#token=")));
         call(POST, path, admin, payload, 409);
     }
     @Autowired private com.aicc.eventmanagement.services.InquiryService inquiryService;
@@ -253,6 +259,30 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void repeatedWrongPasswordsLockSignInForThatUsernameOnly() throws Exception {
+        User target = user("lockout-demo", Role.CLIENT);
+        target.setPasswordHash("$2a$10$dJJpR6hKAkNAeF2taOXXoe5hG07oemMECVB4lAv/43F3a7Ur9frQC");
+        users.saveAndFlush(target);
+        User bystander = user("lockout-bystander", Role.CLIENT);
+        bystander.setPasswordHash("$2a$10$dJJpR6hKAkNAeF2taOXXoe5hG07oemMECVB4lAv/43F3a7Ur9frQC");
+        users.saveAndFlush(bystander);
+
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            signIn(target.getUsername(), "wrong-" + attempt).andExpect(status().isBadRequest());
+        }
+        signIn(target.getUsername(), "wrong-5")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        signIn(target.getUsername(), "Admin@123").andExpect(status().isTooManyRequests());
+        signIn(bystander.getUsername(), "Admin@123").andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions signIn(String username, String password) throws Exception {
+        return http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", username, "password", password))));
+    }
+
+    @Test
     void vendorApplicationActivationAndPerformanceWorkThroughAuthorizedRoutes() throws Exception {
         User admin = user("vendor-admin", Role.ADMIN);
         String password = "Fixture-only-password";
@@ -272,7 +302,7 @@ class EventLifecycleApiIntegrationTest {
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", "short"), 400);
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 200);
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 400);
-        JsonNode approved = call(POST, approvalPath, admin, null, 200);
+        JsonNode approved = call(POST, approvalPath, admin, Map.of("documentsVerified", true), 200);
         assertThat(approved.path("emailVerifiedAt").isTextual()).isTrue();
         long id = approved.path("vendorId").asLong();
         User account = users.findByUsername(approved.path("username").asText()).orElseThrow();
@@ -1505,14 +1535,17 @@ class EventLifecycleApiIntegrationTest {
         call(POST, path + "/signature", client, Map.of("name", client.getFullName(), "revision", revision, "consent", true), 200);
         call(POST, path + "/signature", assignedCoordinator,
                 Map.of("name", assignedCoordinator.getFullName(), "revision", revision, "consent", true), 200);
-        return uploadReceipt(inquiry, 200).path("receiptUploadedAt").asText();
+        JsonNode uploaded = uploadReceipt(inquiry, 200);
+        assertThat(uploaded.path("receiptSource").asText()).isEqualTo("telebirr");
+        return uploaded.path("receiptUploadedAt").asText();
     }
 
     private JsonNode uploadReceipt(long inquiry, int expected) throws Exception {
         var file = new org.springframework.mock.web.MockMultipartFile("receipt", "receipt.pdf", "application/pdf",
                 "%PDF-1.4 test fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var result = http.perform(MockMvcRequestBuilders.multipart("/api/v1" + agreementPath(inquiry) + "/receipt")
-                .file(file).header("Authorization", "Bearer " + jwt.generateJwtToken(client.getUsername(), "CLIENT")))
+                .file(file).param("receiptSource", "telebirr")
+                .header("Authorization", "Bearer " + jwt.generateJwtToken(client.getUsername(), "CLIENT")))
                 .andExpect(status().is(expected)).andReturn();
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
@@ -1580,7 +1613,11 @@ class EventLifecycleApiIntegrationTest {
             String verificationToken = vendorVerificationToken(email);
             publicPost("/api/v1/vendor-applications/verify-email",
                     Map.of("token", verificationToken, "password", "Strong registration password"), 200);
-            JsonNode reviewed = call(POST, "/vendor-applications/" + id + "/" + decision, admin, null, 200);
+            Object body = decision.equals("approve") ? Map.of("documentsVerified", true) : null;
+            if (decision.equals("approve")) {
+                call(POST, "/vendor-applications/" + id + "/approve", admin, Map.of(), 400);
+            }
+            JsonNode reviewed = call(POST, "/vendor-applications/" + id + "/" + decision, admin, body, 200);
             if (decision.equals("approve")) {
                 String username = reviewed.path("username").asText();
                 String token = assertVendorSetupEmail(email, "Your vendor application was approved", username);
@@ -1593,6 +1630,21 @@ class EventLifecycleApiIntegrationTest {
                 assertWorkflowEmail(email, "Your vendor application was declined", null);
             }
         }
+    }
+
+    @Test
+    void peopleCanTurnOffNotificationEmailsButKeepInAppNotifications() throws Exception {
+        User person = user("quiet-client", Role.CLIENT);
+        JsonNode updated = call(PATCH, "/users/me/email-notifications", person, Map.of("enabled", false), 200);
+        assertThat(updated.path("emailNotifications").asBoolean()).isFalse();
+
+        notifications.notifyUser(person.getId(), com.aicc.eventmanagement.entities.AppNotification.Destination.CLIENT_INQUIRY,
+                1L, "Quiet test notice", "This stays in the app.");
+
+        assertThat(call(GET, "/notifications", person, null, 200).path("unreadCount").asLong()).isEqualTo(1);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.after(1000).never())
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
+                        notice -> "Quiet test notice".equals(notice.title())));
     }
 
     private String vendorVerificationToken(String recipient) {

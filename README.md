@@ -43,6 +43,8 @@ $env:APP_EMAIL_PUBLIC_TEST_ENABLED = 'true'
 $env:APP_FRONTEND_URL = 'http://localhost:5173'
 ```
 
+Without a verified domain, Resend can still send from `onboarding@resend.dev`, but only to the email address that owns the Resend account. For local testing, set `APP_EMAIL_RECIPIENT_OVERRIDE` to that address: every workflow email is then redirected there, while password reset, account setup and email verification emails still go to their real owner. Remove the override when you finish testing.
+
 The public landing-page email test is for local development; leave `APP_EMAIL_PUBLIC_TEST_ENABLED` unset or false in deployed environments. The sender domain must be verified with Resend. Keep the API key on the backend; do not put it in a frontend `.env` file. To use SMTP instead, leave `RESEND_API_KEY` unset and configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address.
 
 ## Fayda sandbox verification
@@ -53,9 +55,11 @@ Fayda verification is optional during vendor application. Applicants can verify 
 - `FAYDA_PRIVATE_JWK`: standard Base64-encoded JSON for the sandbox client's RSA private JWK.
 - `FAYDA_REDIRECT_URI`: the exact callback URL registered with Fayda, normally `http://localhost:5173/vendor/fayda/callback` for local development.
 
+- `FAYDA_TICKET_KEY` (recommended): Base64 of 32 random bytes, for example from `openssl rand -base64 32`. It protects each verification attempt; without it, a backend restart while someone is on Fayda's page makes their check fail.
+
 The public sandbox signs ID tokens with issuer `https://esignet.ida.fayda.et/v1/esignet`, which the backend uses as its default. For an assigned partner environment, use the exact issuer and signing-key endpoint specified by Fayda. Keep the client key on the backend and out of Git. Applications store only the verification completion time.
 
-For a local demo with [Fayda's published sandbox Test Client 1](https://partner.fayda.et/docs), put the client ID and Base64 JWK in the ignored `event-backend/.env.fayda.demo` file and set `FAYDA_REDIRECT_URI=http://localhost:3000/callback`. Start Spring Boot from `event-backend` with `SPRING_CONFIG_IMPORT=optional:file:./.env.fayda.demo[.properties]`, `APP_FRONTEND_URL=http://localhost:3000`, and `CORS_ALLOWED_ORIGINS=http://localhost:3000`. Run the frontend with `npm run dev -- --port 3000 --strictPort`. Use a published test identity from the sandbox docs for the browser check.
+For a local demo with [Fayda's published sandbox Test Client 1](https://partner.fayda.et/docs), put the client ID and Base64 JWK in the ignored `event-backend/.env.fayda.demo` file and set `FAYDA_REDIRECT_URI=http://localhost:3000/callback`. Start Spring Boot from `event-backend` with `SPRING_CONFIG_IMPORT=optional:file:./.env.fayda.demo[.properties]`, `APP_FRONTEND_URL=http://localhost:3000`, and `CORS_ALLOWED_ORIGINS=http://localhost:3000`. Run the frontend with `npm run dev -- --port 3000 --strictPort`. Use a published test identity from the sandbox docs for the browser check. Test Client 1's private key is public, so never use it on a deployed server; register your own client for deployment.
 
 Run `npm run check:demo` to exercise all four role logins and both real Fayda start endpoints against the local backend. Set `AICC_API_ROOT` if the backend is on a different local port and `APP_FRONTEND_URL` if using a different registered callback origin. Complete and submit one fresh demo application through Fayda and set `AICC_DEMO_FAYDA_APPLICATION_EMAIL` to its address so the check can confirm AICC saved the verification. For the live mail check, set `AICC_DEMO_EMAIL` to a consenting recipient on an active demo account and enable `APP_EMAIL_PUBLIC_TEST_ENABLED` on the local backend along with the working Resend or SMTP settings. Confirm receipt in the test inbox or the provider's delivery log.
 
@@ -66,5 +70,7 @@ Fayda sandbox verification is optional by default. To require it for new vendor 
 ## Deployed workflow email
 
 On Render, set `RESEND_API_KEY` to a Resend API key, `APP_EMAIL_FROM` to an address on your verified sending domain, and `APP_EMAIL_ENABLED=true` to enable delivery on the defense profile. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Resend sends through HTTPS. For SMTP environments, leave the Resend key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` for your SMTP server.
+
+Accounts that an administrator creates (coordinators and directly added vendors) receive a setup email with their username and a single-use link to choose their own password. The link expires after 30 minutes; after that, Forgot password on the sign-in page sends a new one. Each person can turn workflow notification emails off from the account menu; their in-app notifications continue, and account security emails are always sent.
 
 The admin email log records delivery attempts and whether the mail provider accepted them. Use accounts with real inboxes to verify delivery.

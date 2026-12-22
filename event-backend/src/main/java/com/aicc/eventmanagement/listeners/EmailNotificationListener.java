@@ -100,6 +100,13 @@ public class EmailNotificationListener {
                                 + " did not respond to the " + assignment.getServiceCategory()
                                 + " offer. Open the event to check replacement offers or follow-up work.");
             }
+        } else if (status == VendorAssignmentStatus.PENDING && assignment.getRespondedAt() == null
+                && assignment.isReconfirmation()) {
+            var newDate = booking.getInquiry() == null ? null : booking.getInquiry().getEventDate();
+            notifyVendor(assignment, "Please reconfirm the new event date",
+                    "The dates for " + booking.getName() + " changed" + (newDate == null ? "" : " to " + newDate)
+                            + ". Open your " + assignment.getServiceCategory()
+                            + " assignment to confirm you can still provide it.");
         } else if (status == VendorAssignmentStatus.PENDING && assignment.getRespondedAt() == null) {
             notifyVendor(assignment, "New vendor offer",
                     "Review the " + assignment.getServiceCategory() + " offer for " + booking.getName() + ".");

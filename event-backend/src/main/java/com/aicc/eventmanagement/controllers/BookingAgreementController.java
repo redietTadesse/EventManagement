@@ -46,8 +46,9 @@ public class BookingAgreementController {
 
     @PostMapping(value = "/receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public BookingAgreementService.View upload(@PathVariable Long id, @RequestParam("receipt") MultipartFile receipt,
+                                               @RequestParam(value = "receiptSource", required = false) String receiptSource,
                                                @AuthenticationPrincipal UserDetails user) throws IOException {
-        return agreements.upload(id, user.getUsername(), receipt.getBytes());
+        return agreements.upload(id, user.getUsername(), receipt.getBytes(), receiptSource);
     }
 
     @GetMapping("/receipt")

@@ -49,7 +49,9 @@ public class FaydaSandboxService {
     private final ObjectMapper json;
     private final HttpClient http;
     private final SecureRandom random = new SecureRandom();
-    private final javax.crypto.SecretKey ticketKey = Jwts.ENC.A256GCM.key().build();
+    /** Base64 of 32 random bytes. Keeps in-progress Fayda checks valid across restarts; unset means a per-start key. */
+    @Value("${FAYDA_TICKET_KEY:}") private String ticketKeyBase64;
+    private volatile javax.crypto.SecretKey ticketKey;
 
     @Value("${FAYDA_CLIENT_ID:}") private String clientId;
     @Value("${FAYDA_PRIVATE_JWK:}") private String privateJwk;
@@ -73,6 +75,28 @@ public class FaydaSandboxService {
 
     public record Journey(String authorizationUrl, String state, String ticket) {}
 
+    /** Uses FAYDA_TICKET_KEY when set, so a restart between start and callback does not void the attempt. */
+    private javax.crypto.SecretKey ticketKey() {
+        javax.crypto.SecretKey key = ticketKey;
+        if (key != null) return key;
+        synchronized (this) {
+            if (ticketKey == null) {
+                String configured = ticketKeyBase64 == null ? "" : ticketKeyBase64.strip();
+                if (configured.isEmpty()) {
+                    log.warn("FAYDA_TICKET_KEY is not set; Fayda checks in progress will fail after a restart.");
+                    ticketKey = Jwts.ENC.A256GCM.key().build();
+                } else {
+                    byte[] bytes = Base64.getDecoder().decode(configured);
+                    if (bytes.length != 32) {
+                        throw new IllegalStateException("FAYDA_TICKET_KEY must be Base64 for exactly 32 bytes.");
+                    }
+                    ticketKey = new javax.crypto.spec.SecretKeySpec(bytes, "AES");
+                }
+            }
+            return ticketKey;
+        }
+    }
+
     public boolean enabled() {
         return !clientId.isBlank() && !privateJwk.isBlank() && !redirectUri.isBlank()
                 && !issuer.isBlank() && jwksUri.strip().startsWith("https://");
@@ -88,7 +112,7 @@ public class FaydaSandboxService {
             String challenge = encode(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
             String ticket = Jwts.builder().subject(account).issuer(PURPOSE)
                     .claim("state", state).claim("nonce", nonce).claim("verifier", verifier)
-                    .expiration(Date.from(Instant.now().plusSeconds(600))).encryptWith(ticketKey, Jwts.ENC.A256GCM).compact();
+                    .expiration(Date.from(Instant.now().plusSeconds(600))).encryptWith(ticketKey(), Jwts.ENC.A256GCM).compact();
             String url = UriComponentsBuilder.fromUriString(authorizeUri.strip())
                     .queryParam("client_id", "{client}").queryParam("redirect_uri", "{redirect}")
                     .queryParam("response_type", "code").queryParam("scope", "openid")
@@ -117,7 +141,7 @@ public class FaydaSandboxService {
         try {
             String trimmedClientId = clientId.strip();
             String resolvedTokenUri = tokenUri.strip();
-            var attempt = Jwts.parser().decryptWith(ticketKey).requireIssuer(PURPOSE)
+            var attempt = Jwts.parser().decryptWith(ticketKey()).requireIssuer(PURPOSE)
                     .requireSubject(account).require("state", state).build().parseEncryptedClaims(ticket).getPayload();
             String nonce = attempt.get("nonce", String.class);
             String verifier = attempt.get("verifier", String.class);

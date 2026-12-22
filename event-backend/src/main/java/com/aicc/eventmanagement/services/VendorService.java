@@ -19,6 +19,7 @@ import com.aicc.eventmanagement.events.WorkflowTransitionEvent;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.exceptions.EntityNotFoundException;
 import com.aicc.eventmanagement.payload.CreateVendorRequest;
+import com.aicc.eventmanagement.payload.PostEventReportResponse;
 import com.aicc.eventmanagement.payload.UpdateVendorRequest;
 import com.aicc.eventmanagement.payload.VendorDecisionPreviewResponse;
 import com.aicc.eventmanagement.payload.VendorPerformanceResponse;
@@ -154,17 +155,32 @@ public class VendorService {
         return vendorRepository.save(vendor);
     }
 
-    /** Toggles vendor and linked login activation together. */
+    /** Toggles vendor activation while preserving terminated vendors' active login accounts. */
     @Transactional
     public Vendor toggleActive(Long id) {
         Vendor vendor = getVendorById(id);
-        vendor.setActive(!vendor.isActive());
+        boolean willBeActive = !vendor.isActive();
 
-        if (vendor.getUserId() != null) {
+        if (willBeActive && vendor.isFlaggedForDeactivation()) {
+            long strikes = reportRepository.countByVendorIdAndIncidentTypeAndStatus(
+                    id, IncidentType.NO_SHOW, IncidentReportStatus.CONFIRMED);
+            if (strikes >= 3) {
+                throw new BusinessException(
+                        "Cannot reactivate: vendor has " + strikes
+                                + " confirmed strike(s). Revoke at least "
+                                + (strikes - 2) + " strike(s) first.",
+                        "STRIKES_REMAIN");
+            }
+            vendor.setFlaggedForDeactivation(false);
+        }
+
+        if (!vendor.isFlaggedForDeactivation() && vendor.getUserId() != null) {
             userRepository.findById(vendor.getUserId()).ifPresent(u -> {
-                boolean activating = vendor.isActive() && !u.isActive();
-                u.setActive(vendor.isActive());
-                userRepository.save(u);
+                boolean activating = willBeActive && !u.isActive();
+                if (u.isActive() != willBeActive) {
+                    u.setActive(willBeActive);
+                    userRepository.save(u);
+                }
                 if (activating) {
                     notifications.requestEmail(u.getEmail(), "Your vendor account is active",
                             "Sign in to the vendor portal with the username " + u.getUsername() + ".", "/login/vendor");
@@ -172,8 +188,77 @@ public class VendorService {
             });
         }
 
-        log.info("Toggled vendor {} active -> {}", id, vendor.isActive());
+        vendor.setActive(willBeActive);
+        // A terminated vendor's account remains active for the appeal notice.
+
+        log.info("Toggled vendor {} active -> {}", id, willBeActive);
         return vendorRepository.save(vendor);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Vendor> getTerminatedVendors() {
+        return vendorRepository.findByFlaggedForDeactivation(true);
+    }
+
+    @Transactional
+    public Vendor reactivateVendor(Long id) {
+        Vendor vendor = getVendorById(id);
+
+        long confirmedStrikes = reportRepository.countByVendorIdAndIncidentTypeAndStatus(
+                id, IncidentType.NO_SHOW, IncidentReportStatus.CONFIRMED);
+
+        if (confirmedStrikes >= 3) {
+            throw new BusinessException(
+                    "Cannot reactivate: vendor still has " + confirmedStrikes
+                            + " confirmed no-show strike(s). Revoke at least "
+                            + (confirmedStrikes - 2) + " strike(s) first.",
+                    "STRIKES_REMAIN");
+        }
+
+        vendor.setActive(true);
+        vendor.setFlaggedForDeactivation(false);
+        // Note: we do NOT reactivate the user account here, because we never
+        // deactivated it during termination. The vendor's user account stays
+        // active throughout so they can log in and see the termination notice.
+        log.info("Reactivated vendor {} (id={}, {} confirmed strikes remain)",
+                vendor.getCompanyName(), id, confirmedStrikes);
+        return vendorRepository.save(vendor);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PostEventReportResponse> getConfirmedStrikesForVendor(Long vendorId) {
+        return reportRepository.findByVendorIdAndIncidentTypeAndStatus(
+                        vendorId, IncidentType.NO_SHOW, IncidentReportStatus.CONFIRMED)
+                .stream()
+                .map(PostEventReportResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public void revokeStrike(Long vendorId, Long reportId) {
+        Vendor vendor = getVendorById(vendorId);
+
+        PostEventReport report = reportRepository.findById(reportId)
+                .orElseThrow(() -> new EntityNotFoundException("PostEventReport", reportId));
+
+        if (report.getVendor() == null || !report.getVendor().getId().equals(vendorId)) {
+            throw new BusinessException("Report does not belong to this vendor", "INVALID_REPORT");
+        }
+        if (report.getIncidentType() != IncidentType.NO_SHOW) {
+            throw new BusinessException("Only no-show strikes can be revoked", "INVALID_REPORT");
+        }
+        if (report.getStatus() != IncidentReportStatus.CONFIRMED) {
+            throw new BusinessException("Only confirmed strikes can be revoked", "INVALID_REPORT");
+        }
+
+        report.setStatus(IncidentReportStatus.REJECTED);
+        report.setReviewNotes((report.getReviewNotes() == null ? "" : report.getReviewNotes() + " | ")
+                + "Revoked by admin");
+        report.setReviewedAt(LocalDateTime.now());
+        reportRepository.save(report);
+
+        log.info("Revoked strike #{} for vendor {} (id={})",
+                reportId, vendor.getCompanyName(), vendorId);
     }
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
@@ -724,6 +809,16 @@ public class VendorService {
             return;
         }
 
+        // Honour the remaining client and proposal preferences, in order, before falling back to ranking.
+        Optional<VendorAssignment> preferredOffer = nextPreferredOffer(event, category, eventDate);
+        if (preferredOffer.isPresent()) {
+            VendorAssignment saved = assignmentRepository.save(preferredOffer.get());
+            eventPublisher.publishEvent(new VendorAssignmentEvent(this, saved));
+            log.info("Reassigned {} to next preferred vendor {} for event {}",
+                    category, saved.getVendorName(), event.getId());
+            return;
+        }
+
         Optional<VendorRankingService.Selection> selection =
                 rankingService.selectForEvent(event.getId(), event.getInquiry().getEventType(), category, eventDate, event.getInquiry().getEndDate());
 
@@ -752,6 +847,46 @@ public class VendorService {
 
         log.info("Reassigned {} to vendor {} for event {} (score {}, reason {})",
                 category, s.vendor().getCompanyName(), event.getId(), s.score(), s.reason());
+    }
+
+    /**
+     * Builds an offer for the next untried, eligible vendor from the client's preferences and then the
+     * proposal shortlist, in their listed order. Empty when no preferred vendor is left to try.
+     */
+    private Optional<VendorAssignment> nextPreferredOffer(Event event, String category, LocalDate eventDate) {
+        Inquiry inquiry = event.getInquiry();
+        List<Long> preferredVendorIds = parsePreferredVendors(inquiry);
+        List<Long> requested = new ArrayList<>(preferredVendorIds);
+        for (Long proposalVendor : proposalVendors(inquiry, category)) {
+            if (!requested.contains(proposalVendor)) requested.add(proposalVendor);
+        }
+        if (requested.isEmpty()) return Optional.empty();
+
+        Set<Long> alreadyTried = Set.copyOf(assignmentRepository.findTriedVendorIds(event.getId(), category));
+        List<Map<String, Object>> excludedPreferences = new ArrayList<>();
+        for (Long vendorId : requested) {
+            if (vendorId == null || alreadyTried.contains(vendorId)) continue;
+            Vendor candidate = vendorRepository.findById(vendorId).orElse(null);
+            VendorEligibilityService.EligibilityResult eligibility = eligibilityService.evaluate(
+                    candidate, category, eventDate, inquiry.getEndDate(), event.getId(), inquiry.getEventType(), alreadyTried);
+            if (candidate == null || !eligibility.eligible()) {
+                excludedPreferences.add(excludedPreference(vendorId, candidate, eligibility.reason()));
+                continue;
+            }
+            boolean clientPreferred = preferredVendorIds.contains(vendorId);
+            return Optional.of(workflowEngine.startAssignment(VendorAssignment.builder()
+                    .event(event)
+                    .vendor(candidate)
+                    .vendorName(candidate.getCompanyName())
+                    .serviceCategory(category)
+                    .selectionReason(clientPreferred ? SelectionReason.CLIENT_PREFERRED : SelectionReason.PROPOSAL_PREFERRED)
+                    .decisionSnapshot(buildClientPreferredSnapshot(
+                            category, eventDate, candidate, excludedPreferences, clientPreferred))
+                    .assignedAt(LocalDateTime.now())
+                    .expiresAt(offerDeadline())
+                    .build()));
+        }
+        return Optional.empty();
     }
 
     private boolean isLegacyProposalChoice(VendorAssignment assignment) {
@@ -1191,6 +1326,9 @@ public class VendorService {
 
     public List<VendorAssignment> getEligibleOpenAssignmentsForVendor(Long vendorId) {
         Vendor vendor = getVendorById(vendorId);
+        if (!vendor.isActive() || vendor.isFlaggedForDeactivation()) {
+            return List.of();
+        }
         return assignmentRepository.findOpenAssignmentsForCategories(
                         CategoryUtils.categoryVariants(vendor.getServiceCategory()),
                         List.of(EventStatus.COMPLETED, EventStatus.CANCELLED, EventStatus.CLOSED))

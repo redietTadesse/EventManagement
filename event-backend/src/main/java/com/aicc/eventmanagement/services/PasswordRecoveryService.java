@@ -69,6 +69,15 @@ public class PasswordRecoveryService {
                 "/reset-password#token=" + token, true));
     }
 
+    /** Issues a setup link for a coordinator account an administrator just created. */
+    @Transactional
+    public void sendStaffSetupLink(User user) {
+        issueLink(user, new PasswordRecovery(), Instant.now(), "Your AICC coordinator account is ready",
+                "An AICC administrator created a coordinator account for you. Your username is " + user.getUsername() + ". "
+                        + "Open the link below to choose your password, then sign in. "
+                        + "If the link expires, use Forgot password on the sign-in page.");
+    }
+
     /** Consumes a valid reset token, changes the password, and invalidates old sessions. */
     @Transactional
     public void reset(String token, String password) {

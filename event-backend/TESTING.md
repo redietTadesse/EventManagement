@@ -56,6 +56,27 @@ After Flyway applies `V46__seed_test_accounts.sql`, these local accounts use the
 
 Those seed accounts use reserved `example.com` addresses, so they cannot receive real email. To test delivery from the landing-page control, register an active local account with an email address you can access, then start the backend with `APP_EMAIL_ENABLED=true` and `APP_EMAIL_PUBLIC_TEST_ENABLED=true` plus a working email provider. The public test endpoint is disabled by default; do not enable it on a deployed environment.
 
+## End to end script against your local MySQL
+
+`scripts/e2e-seed.sql` creates (or resets) three `e2e_` accounts, an AV vendor and an `E2E Test Hall`, all separate from the demo data. `scripts/e2e-lifecycle.mjs` then drives the whole booking through the API: inquiry, proposal, acceptance, both signatures, receipt, verification, vendor acceptance and a `CONFIRMED` event, plus the checks that wrong roles are refused. It picks the next free date for the hall, so it can run repeatedly. From the repository root, with the backend running:
+
+```bash
+mysql -u root -p < scripts/e2e-seed.sql
+node scripts/e2e-lifecycle.mjs
+```
+
+## Running the frontend from Git Bash on Windows
+
+Git Bash rewrites values that look like Unix paths, so `VITE_API_URL=/api/v1` arrives as a Windows path. Use a full URL instead. To send API calls through Vite's `/api` proxy (useful when a browser blocks calls to a second port), run:
+
+```bash
+VITE_API_URL=http://localhost:5173/api/v1 npm run dev
+```
+
+## Adding migrations
+
+`spring.flyway.validate-on-migrate` is false, so Flyway does not warn about a migration that arrives with a lower version than one already applied: it is silently skipped. Always number a new migration above the highest existing version (V57 at the time of writing).
+
 ## Isolated browser walkthrough
 
 From `event-backend`, start the browser fixture server:

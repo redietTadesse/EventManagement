@@ -478,8 +478,11 @@ export default function Login() {
                   value={form.password}
                   onChange={handleChange}
                   required
-                  minLength={6}
-                  placeholder="Create a password (min 6 characters)"
+                  minLength={12}
+                  maxLength={72}
+                  pattern="[ -~]{12,72}"
+                  title="Use 12 to 72 characters"
+                  placeholder="Create a password (at least 12 characters)"
                 />
               </div>
 

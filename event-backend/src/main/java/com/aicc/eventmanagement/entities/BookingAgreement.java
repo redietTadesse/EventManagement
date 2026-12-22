@@ -30,6 +30,8 @@ public class BookingAgreement {
     @Column(columnDefinition = "MEDIUMBLOB")
     private byte[] receipt;
     private String receiptType;
+    @Column(length = 60)
+    private String receiptSource;
     private Instant receiptUploadedAt;
     @Column(length = 1000)
     private String rejectionReason;

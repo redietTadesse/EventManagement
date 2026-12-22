@@ -22,8 +22,10 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -79,12 +81,21 @@ class VendorApplicationServiceTest {
         when(applications.save(any(VendorApplication.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(vendors.save(any(Vendor.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        service.approve(12L, null, "reviewer");
+        VendorApplication approved = service.approve(12L, null, true, "reviewer");
 
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         verify(users).save(savedUser.capture());
         assertThat(savedUser.getValue().getFaydaSandboxVerifiedAt()).isEqualTo(verifiedAt);
+        assertThat(approved.getDocumentsVerifiedAt()).isNotNull();
         verify(passwordRecovery).sendVendorSetupLink(savedUser.getValue(), "Your vendor application was approved");
+    }
+
+    @Test
+    void approvalWithoutInPersonDocumentConfirmationIsRefused() {
+        assertThatThrownBy(() -> service.approve(12L, null, false, "reviewer"))
+                .isInstanceOf(com.aicc.eventmanagement.exceptions.BusinessException.class)
+                .hasMessageContaining("documents in person");
+        verifyNoInteractions(applications, users, vendors);
     }
 
     private VendorApplyRequest request() {

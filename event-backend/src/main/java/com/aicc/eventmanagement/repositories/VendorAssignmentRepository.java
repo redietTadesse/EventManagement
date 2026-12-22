@@ -218,6 +218,12 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
             "GROUP BY va.vendor.id")
     List<Object[]> countAllAssignmentsByVendors(@Param("vendorIds") List<Long> vendorIds);
 
+    /** Most recent offer time per vendor, used to rotate equal-scoring vendors fairly. */
+    @Query("SELECT va.vendor.id, MAX(va.assignedAt) FROM VendorAssignment va " +
+            "WHERE va.vendor.id IN :vendorIds " +
+            "GROUP BY va.vendor.id")
+    List<Object[]> findLastOfferTimesByVendors(@Param("vendorIds") List<Long> vendorIds);
+
     @Query("SELECT COUNT(va) FROM VendorAssignment va " +
             "WHERE va.vendor.id = :vendorId " +
             "AND va.status IN ('ACCEPTED', 'PENDING')")
