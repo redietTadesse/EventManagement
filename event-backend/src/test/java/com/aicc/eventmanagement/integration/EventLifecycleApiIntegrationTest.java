@@ -48,6 +48,7 @@ import static org.springframework.http.HttpMethod.GET;
 import static org.springframework.http.HttpMethod.PATCH;
 import static org.springframework.http.HttpMethod.POST;
 import static org.springframework.http.HttpMethod.PUT;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -244,6 +245,30 @@ class EventLifecycleApiIntegrationTest {
         http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("username", inactive.getUsername(), "password", "Admin@123"))))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void repeatedWrongPasswordsLockSignInForThatUsernameOnly() throws Exception {
+        User target = user("lockout-demo", Role.CLIENT);
+        target.setPasswordHash("$2a$10$dJJpR6hKAkNAeF2taOXXoe5hG07oemMECVB4lAv/43F3a7Ur9frQC");
+        users.saveAndFlush(target);
+        User bystander = user("lockout-bystander", Role.CLIENT);
+        bystander.setPasswordHash("$2a$10$dJJpR6hKAkNAeF2taOXXoe5hG07oemMECVB4lAv/43F3a7Ur9frQC");
+        users.saveAndFlush(bystander);
+
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            signIn(target.getUsername(), "wrong-" + attempt).andExpect(status().isBadRequest());
+        }
+        signIn(target.getUsername(), "wrong-5")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+        signIn(target.getUsername(), "Admin@123").andExpect(status().isTooManyRequests());
+        signIn(bystander.getUsername(), "Admin@123").andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions signIn(String username, String password) throws Exception {
+        return http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsBytes(Map.of("username", username, "password", password))));
     }
 
     @Test
