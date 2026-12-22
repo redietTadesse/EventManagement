@@ -7,6 +7,8 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'danger',
+  confirmDisabled = false,
+  cancelDisabled = false,
   onConfirm,
   onCancel,
 }) {
@@ -17,8 +19,8 @@ export default function ConfirmDialog({
         <Dialog.Title className="text-lg font-semibold text-slate-900">{title}</Dialog.Title>
         <div className="mt-2 text-sm leading-relaxed text-slate-600">{children}</div>
         <div className="mt-6 flex justify-end gap-3">
-          <button type="button" className="btn-outline" onClick={onCancel}>{cancelLabel}</button>
-          <button type="button" className={tone === 'danger' ? 'btn-danger' : 'btn-primary'} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className="btn-outline" disabled={cancelDisabled} onClick={onCancel}>{cancelLabel}</button>
+          <button type="button" className={tone === 'danger' ? 'btn-danger' : 'btn-primary'} disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </Dialog.Panel>
     </div>

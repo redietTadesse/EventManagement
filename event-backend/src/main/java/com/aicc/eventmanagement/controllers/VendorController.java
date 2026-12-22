@@ -21,6 +21,7 @@ import com.aicc.eventmanagement.services.VendorRatingService;
 import com.aicc.eventmanagement.services.VendorEligibilityService;
 import com.aicc.eventmanagement.services.VendorRatingService.RatingStats;
 import com.aicc.eventmanagement.services.VendorService;
+import com.aicc.eventmanagement.services.VendorApplicationService;
 import com.aicc.eventmanagement.util.CategoryUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -61,6 +62,7 @@ public class VendorController {
     private final UserRepository userRepository;
     private final VendorApplicationRepository applicationRepository;
     private final VendorEligibilityService eligibilityService;
+    private final VendorApplicationService applicationService;
 
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
@@ -73,11 +75,10 @@ public class VendorController {
     @Operation(summary = "Submit a vendor application for administrator review")
     public ResponseEntity<java.util.Map<String, Object>> apply(
             @Valid @RequestBody com.aicc.eventmanagement.payload.VendorApplyRequest request) {
-        Vendor vendor = vendorService.applyForOnboarding(request);
-        User user = userRepository.findById(vendor.getUserId()).orElseThrow();
+        VendorApplication application = applicationService.submit(request, null);
         return ResponseEntity.status(201).body(java.util.Map.of(
-                "id", vendor.getId(), "username", user.getUsername(),
-                "message", "Application received. AICC will review your details before activating your account."));
+                "id", application.getId(), "username", application.getUsername(),
+                "message", "Application received. Check your email for a verification link before AICC reviews your details."));
     }
 
     @PatchMapping("/{id}/toggle-active")

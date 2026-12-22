@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookingProgress, holdDeadline, inquiryNextAction } from './bookingWorkspaceModel.js';
+import { bookingProgress, canCloseInquiry, holdDeadline, inquiryNextAction } from './bookingWorkspaceModel.js';
 
 const inquiry = { id: 12, status: 'PROPOSAL_ACCEPTED', coordinator: { id: 3, name: 'Sara' }, proposal: '{}' };
 const now = Date.parse('2027-01-01T10:00:00Z');
@@ -31,4 +31,13 @@ test('ownership and terminal states lead to review rather than changing another 
   assert.equal(inquiryNextAction({ status: 'INQUIRY_SUBMITTED' }, null, false).target, 'ownership');
   assert.equal(inquiryNextAction({ ...inquiry, status: 'PROPOSAL_REJECTED' }, null, false).target, 'history');
   assert.equal(inquiryNextAction({ ...inquiry, event: { id: 88 } }, null, false).href, '/coordinator/events/88');
+});
+test('only the assigned coordinator can close an inquiry before a proposal or event', () => {
+  const submitted = { status: 'INQUIRY_SUBMITTED', coordinator: { id: 3, name: 'Sara' } };
+  assert.equal(canCloseInquiry(submitted, 3), true);
+  assert.equal(canCloseInquiry(submitted, 7), false);
+  assert.equal(canCloseInquiry({ status: 'INQUIRY_SUBMITTED' }, 3), false);
+  assert.equal(canCloseInquiry({ ...submitted, status: 'PROPOSAL_SENT' }, 3), false);
+  assert.equal(canCloseInquiry({ ...submitted, status: 'PROPOSAL_ACCEPTED' }, 3), false);
+  assert.equal(canCloseInquiry({ ...submitted, event: { id: 9 } }, 3), false);
 });

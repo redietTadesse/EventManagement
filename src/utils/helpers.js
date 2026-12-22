@@ -1,5 +1,10 @@
 // Utility helper functions for the AICC application
 
+export function formatInquiryName(name, id) {
+  const title = name?.trim() || 'Inquiry';
+  return id == null ? title : `${title} · #${String(id).padStart(3, '0')}`;
+}
+
 export const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
   const date = new Date(dateString);

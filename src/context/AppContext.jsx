@@ -285,6 +285,21 @@ export const AppProvider = ({ children }) => {
     }
   }, [showToast]);
 
+  const closeInquiry = useCallback(async (inquiryId) => {
+    try {
+      const res = await api.patch(`/inquiries/${inquiryId}/status`, null, {
+        params: { status: 'CLOSED' },
+      });
+      dispatch({ type: 'UPDATE_INQUIRY', payload: res.data });
+      showToast('Inquiry closed', 'success');
+      return res.data;
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Failed to close inquiry';
+      showToast(msg, 'error', 5000, true);
+      throw err;
+    }
+  }, [showToast]);
+
   const previewConversion = useCallback(async (inquiryId) => {
     const res = await api.get(`/inquiries/${inquiryId}/conversion-preview`);
     return res.data;
@@ -505,7 +520,7 @@ export const AppProvider = ({ children }) => {
     login, registerClient, logout,
     fetchVendors, createVendor, toggleVendorStatus, fetchMyVendorProfile,
     fetchInquiries, fetchMyInquiries, fetchInquiryById, downloadInquiryQuote, createInquiry, updateInquiry,
-    sendProposal, updateProposal, acceptProposal, rejectProposal, previewConversion,
+    sendProposal, updateProposal, acceptProposal, rejectProposal, closeInquiry, previewConversion,
     fetchAssignmentsForEvent, respondToAssignment, claimAssignment, forceAssign, manuallyAssignForEvent, fetchOpenAssignments,
     fetchMyAssignments, fetchMyAssignment, rateAssignment,
     fetchAvailableVenues, fetchAllVenues, fetchVenueById, fetchVenueBookings,

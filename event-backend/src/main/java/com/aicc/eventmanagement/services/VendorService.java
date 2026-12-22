@@ -78,8 +78,8 @@ public class VendorService {
     private final NotificationService notifications;
     private final AutomaticAssistance assistance;
     private final PasswordEncoder passwordEncoder;
-    private final PasswordRecoveryService passwordRecovery;
     private final PostEventReportRepository reportRepository;
+    private final PasswordRecoveryService passwordRecovery;
 
     private static final List<String> NO_SHOW_KEYWORDS = List.of(
             "no show", "no-show", "no_show",
@@ -121,78 +121,12 @@ public class VendorService {
                 .isActive(true)
                 .build();
         Vendor saved = vendorRepository.save(vendor);
-        if (passwordRecovery != null) passwordRecovery.sendWelcomeLink(user.getId());
-        return saved;
-    }
-
-    /** Creates an inactive onboarding account pending administrator review. */
-    @Transactional
-    public Vendor applyForOnboarding(com.aicc.eventmanagement.payload.VendorApplyRequest req) {
-        if (userRepository.existsByEmail(req.getEmail())) {
-            throw new BusinessException("Email already registered", "EMAIL_TAKEN");
-        }
-
-        String username = uniqueUsernameFromEmail(req.getEmail());
-
-        StringBuilder description = new StringBuilder(req.getDescription().trim());
-        if (req.getWebsite() != null && !req.getWebsite().isBlank()) {
-            description.append("\nWebsite: ").append(req.getWebsite().trim());
-        }
-        if (req.getEstablishedYear() != null) {
-            description.append("\nEstablished: ").append(req.getEstablishedYear());
-        }
-
-        User user = User.builder()
-                .username(username)
-                .email(req.getEmail())
-                .passwordHash(passwordEncoder.encode(req.getPassword()))
-                .fullName(req.getContactPerson())
-                .phone(req.getPhone())
-                .role(Role.VENDOR)
-                .isActive(false)
-                .build();
-        userRepository.save(user);
-
-        Vendor vendor = Vendor.builder()
-                .userId(user.getId())
-                .companyName(req.getCompanyName())
-                .serviceCategory(requireKnownCategory(req.getServiceCategory()))
-                .description(description.toString())
-                .phone(req.getPhone())
-                .email(req.getEmail())
-                .rating(0.0)
-                .isActive(false)
-                .build();
-        log.info("Vendor application received for company={} username={}", req.getCompanyName(), username);
-        Vendor saved = vendorRepository.save(vendor);
-        notifications.requestEmail(user.getEmail(), "We received your vendor application",
-                "The AICC team will review your application and email you when your account is active.", null);
-        for (User admin : userRepository.findByRoleOrderByUsernameAsc(Role.ADMIN)) {
-            notifications.notifyUser(admin.getId(), Destination.ADMIN_OVERVIEW, saved.getId(),
-                    "New vendor account awaiting activation", "Open the vendor directory to review the new account.");
-        }
+        passwordRecovery.sendVendorSetupLink(user, "Your AICC vendor account is ready");
         return saved;
     }
 
     private String normalizeTin(String value) {
         return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private String uniqueUsernameFromEmail(String email) {
-        int at = email.indexOf('@');
-        String local = (at > 0 ? email.substring(0, at) : email).replaceAll("[^a-zA-Z0-9._-]", "");
-        if (local.length() < 3) {
-            local = "vendor";
-        }
-        if (local.length() > 40) {
-            local = local.substring(0, 40);
-        }
-        String username = local;
-        int n = 1;
-        while (Boolean.TRUE.equals(userRepository.existsByUsername(username))) {
-            username = local + n++;
-        }
-        return username;
     }
 
     private String requireKnownCategory(String category) {

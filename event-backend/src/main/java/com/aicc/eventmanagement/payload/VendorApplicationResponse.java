@@ -26,6 +26,7 @@ public record VendorApplicationResponse(
         Long vendorId,
         LocalDateTime createdAt,
         Instant faydaSandboxVerifiedAt,
+        Instant emailVerifiedAt,
         LocalDateTime documentsVerifiedAt) {
 
     public static VendorApplicationResponse from(VendorApplication a) {
@@ -46,6 +47,7 @@ public record VendorApplicationResponse(
                 a.getVendorId(),
                 a.getCreatedAt(),
                 a.getFaydaSandboxVerifiedAt(),
+                a.getEmailVerifiedAt(),
                 a.getDocumentsVerifiedAt());
     }
 }

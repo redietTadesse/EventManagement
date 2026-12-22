@@ -11,6 +11,7 @@ import com.aicc.eventmanagement.services.FaydaSandboxService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Accepts vendor applications and lets administrators review them. Only application submission is public;
@@ -36,6 +38,23 @@ public class VendorApplicationController {
     private final FaydaSandboxService fayda;
 
     public record FaydaStartRequest(@NotBlank @Email @Size(max = 100) String email) {}
+
+    public record VerifyEmailRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String token,
+            @NotBlank @Pattern(regexp = VendorApplyRequest.PASSWORD_PATTERN, message = VendorApplyRequest.PASSWORD_MESSAGE) String password) {}
+
+    @PostMapping("/verify-email")
+    public ResponseEntity<Map<String, String>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        applicationService.verifyEmail(request.token(), request.password());
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(Map.of("message",
+                "Email verified. AICC can now review your application."));
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(@Valid @RequestBody FaydaStartRequest request) {
+        applicationService.resendEmailVerification(request.email());
+        return ResponseEntity.accepted().header("Cache-Control", "no-store").body(Map.of("message",
+                "If a pending application needs verification, we’ll email a link. Check your inbox and spam folder."));
+    }
 
     @PostMapping("/fayda/start")
     public FaydaSandboxService.Journey startFayda(@Valid @RequestBody FaydaStartRequest request) {
@@ -53,8 +72,7 @@ public class VendorApplicationController {
         }
         VendorApplication saved = applicationService.submit(request, faydaVerifiedAt);
         return ResponseEntity.ok(new VendorApplyResponse(
-                "Application received. Bring your business documents to the AICC office for verification. "
-                        + "You can sign in once an administrator approves your application.",
+                "Check your email for a verification link. Once you verify your email, bring your business documents to the AICC office for review.",
                 saved.getCompanyName(),
                 saved.getUsername()));
     }

@@ -88,6 +88,9 @@ class FaydaSandboxServiceTest {
                 "d", b64u(clientPriv.getPrivateExponent())
         ));
         String idpJwksJson = JSON.writeValueAsString(Map.of("keys", List.of(Map.of(
+                "kty", "RSA", "kid", "other-provider-key", "use", "sig",
+                "n", b64u(clientPub.getModulus()), "e", b64u(clientPub.getPublicExponent())
+        ), Map.of(
                 "kty", "RSA",
                 "kid", "idp-key-1",
                 "n", b64u(idpPub.getModulus()),
@@ -108,7 +111,7 @@ class FaydaSandboxServiceTest {
             ReflectionTestUtils.setField(service, "redirectUri", "https://portal.example.test/callback");
             ReflectionTestUtils.setField(service, "authorizeUri", "https://esignet.ida.fayda.et/authorize");
             ReflectionTestUtils.setField(service, "tokenUri", "https://esignet.ida.fayda.et/v1/esignet/oauth/v2/token");
-            ReflectionTestUtils.setField(service, "issuer", "https://esignet.ida.fayda.et");
+            ReflectionTestUtils.setField(service, "issuer", "https://esignet.ida.fayda.et/v1/esignet");
             ReflectionTestUtils.setField(service, "jwksUri", "https://esignet.ida.fayda.et/.well-known/jwks.json");
             ReflectionTestUtils.setField(service, "acrValues", "mosip:idp:acr:generated-code");
             ReflectionTestUtils.setField(service, "assertionAudience", "");
@@ -117,14 +120,16 @@ class FaydaSandboxServiceTest {
             String nonce = queryParam(journey.authorizationUrl(), "nonce");
             String challenge = queryParam(journey.authorizationUrl(), "code_challenge");
 
-            String idToken = Jwts.builder()
-                    .header().keyId("idp-key-1").and()
-                    .issuer("https://esignet.ida.fayda.et")
+            var idTokenBuilder = Jwts.builder();
+            boolean sandboxFormat = encodedJwk.equals(clientJwkJson);
+            if (!sandboxFormat) idTokenBuilder.header().keyId("idp-key-1");
+            String idToken = idTokenBuilder
+                    .issuer("https://esignet.ida.fayda.et/v1/esignet")
                     .subject("fayda-subject-123")
                     .audience().add("sandbox-client").and()
                     .claim("nonce", nonce)
                     .expiration(Date.from(Instant.now().plusSeconds(300)))
-                    .signWith(idpPriv, Jwts.SIG.RS256)
+                    .signWith(idpPriv, sandboxFormat ? Jwts.SIG.PS256 : Jwts.SIG.RS256)
                     .compact();
 
             HttpResponse<String> tokenResponse = mock(HttpResponse.class);
@@ -155,6 +160,11 @@ class FaydaSandboxServiceTest {
                     MessageDigest.getInstance("SHA-256").digest(form.get("code_verifier").getBytes(StandardCharsets.US_ASCII)));
             assertThat(expectedChallenge).isEqualTo(challenge);
 
+            String[] assertionSegments = form.get("client_assertion").split("\\.");
+            var assertionHeader = JSON.readTree(Base64.getUrlDecoder().decode(assertionSegments[0]));
+            var assertionPayload = JSON.readTree(Base64.getUrlDecoder().decode(assertionSegments[1]));
+            assertThat(assertionHeader.has("kid")).isFalse();
+            assertThat(assertionPayload.path("aud").isTextual()).isTrue();
             var assertion = Jwts.parser().verifyWith(clientPub)
                     .requireIssuer("sandbox-client").requireSubject("sandbox-client")
                     .requireAudience("https://esignet.ida.fayda.et/v1/esignet/oauth/v2/token")

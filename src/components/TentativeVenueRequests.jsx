@@ -1,11 +1,39 @@
-import {useEffect,useState} from 'react';
+import { useEffect, useState } from 'react';
 import api from '../api/axios';
-export default function TentativeVenueRequests({start,end}){
- const [rows,setRows]=useState([]);const [error,setError]=useState('');
- useEffect(()=>{if(!start)return;const controller=new AbortController();
- Promise.all([api.get('/venues/tentative',{params:{start,end:end||start},signal:controller.signal}),api.get('/venues',{signal:controller.signal})])
- .then(([requests,venues])=>{setError('');setRows(requests.data.map(row=>({...row,name:venues.data.find(v=>v.id===row.venueId)?.name||'A venue'})));})
- .catch(err=>{if(!controller.signal.aborted)setError('Tentative requests could not be checked. Refresh before making a decision.');});return()=>controller.abort();},[start,end]);
- if(error)return <p role="alert" className="text-sm text-amber-800">{error}</p>;
- return rows.length>0&&<aside className="my-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950"><p className="font-semibold">Tentative requests — you may still continue</p><ul>{rows.map((row,i)=><li key={i}>{row.name}: {row.from} to {row.through}</li>)}</ul><p className="mt-2">These proposals are accepted but have no active contract hold. No other client details are shared.</p></aside>;
+
+export default function TentativeVenueRequests({ start, end, venueId, excludeInquiryId }) {
+  const [result, setResult] = useState(null);
+  const through = end || start;
+  const key = [start, through, excludeInquiryId].join('/');
+
+  useEffect(() => {
+    if (!start) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    Promise.all([
+      api.get('/venues/tentative', { params: { start, end: through, excludeInquiryId }, signal }),
+      api.get('/venues', { signal }),
+    ]).then(([requests, venues]) => {
+      if (signal.aborted) return;
+      const rows = requests.data.map(row => ({
+        ...row,
+        name: venues.data.find(venue => venue.id === row.venueId)?.name || 'A venue',
+      }));
+      setResult({ key, rows });
+    }).catch(() => {
+      if (!signal.aborted) setResult({ key, error: true });
+    });
+    return () => controller.abort();
+  }, [start, through, excludeInquiryId, key]);
+
+  if (!start || result?.key !== key) return null;
+  if (result.error) return <p role="alert" className="text-sm text-amber-800">Tentative requests could not be checked. Refresh before making a decision.</p>;
+  const visibleRows = venueId == null ? result.rows : result.rows.filter(row => String(row.venueId) === String(venueId));
+  if (!visibleRows.length) return null;
+
+  return <aside className="my-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+    <p className="font-semibold">Other proposals in progress for these dates</p>
+    <ul>{visibleRows.map((row, index) => <li key={index}>{row.name}: {row.from} to {row.through}</li>)}</ul>
+    <p className="mt-2">You can still continue. These proposals do not reserve a venue.</p>
+  </aside>;
 }

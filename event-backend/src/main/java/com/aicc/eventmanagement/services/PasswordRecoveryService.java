@@ -1,6 +1,7 @@
 package com.aicc.eventmanagement.services;
 
 import com.aicc.eventmanagement.entities.PasswordRecovery;
+import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.repositories.PasswordRecoveryRepository;
 import com.aicc.eventmanagement.repositories.UserRepository;
@@ -45,38 +46,36 @@ public class PasswordRecoveryService {
         Instant now = Instant.now();
         var recovery = recoveries.findForUpdate(user.getId()).orElseGet(PasswordRecovery::new);
         if (recovery.getRequestedAt() != null && recovery.getRequestedAt().plus(Duration.ofMinutes(5)).isAfter(now)) return;
-        String token = issueToken(recovery, user.getId(), now, Duration.ofMinutes(30));
-        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Reset your AICC password",
-                "A password reset was requested for your AICC account. This link expires in 30 minutes and can be used once."
-                        + " If you did not request this, ignore this email; your password has not changed.",
-                "/reset-password#token=" + token, true));
+        issueLink(user, recovery, now, "Reset your AICC password",
+                "A password reset was requested for your AICC account. If you did not request this, ignore this email; your password has not changed.");
     }
 
-    /**
-     * Emails a new staff or vendor account its username and a single-use link to choose its own password,
-     * so the administrator never has to hand the initial password over. Valid for three days.
-     */
-    @Transactional
-    public void sendWelcomeLink(Long userId) {
-        var user = users.findForPasswordUpdate(userId).orElse(null);
-        if (user == null || !user.isActive()) return;
-        var recovery = recoveries.findForUpdate(user.getId()).orElseGet(PasswordRecovery::new);
-        String token = issueToken(recovery, user.getId(), Instant.now(), Duration.ofDays(3));
-        String role = user.getRole() == null ? "AICC" : user.getRole().name().toLowerCase(java.util.Locale.ROOT);
-        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Your AICC account is ready",
-                "An AICC administrator created a " + role + " account for you. Your username is " + user.getUsername()
-                        + ". Use this link within 3 days to choose your own password; it works once."
-                        + " After that, use Forgot password on the sign-in page.",
-                "/reset-password#token=" + token, true));
+    /** Issues a setup link while the newly created vendor account is still in its creation transaction. */
+    void sendVendorSetupLink(User user, String title) {
+        issueLink(user, new PasswordRecovery(), Instant.now(), title,
+                "Your vendor account is ready. Your username is " + user.getUsername() + ". "
+                        + "Open the link below to choose your password, then sign in through the vendor portal. "
+                        + "If the link expires, use Forgot password on the vendor sign-in page.");
     }
 
-    private String issueToken(PasswordRecovery recovery, Long userId, Instant now, Duration validFor) {
+    private void issueLink(User user, PasswordRecovery recovery, Instant now, String title, String message) {
         byte[] bytes = new byte[32]; random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        recovery.setUserId(userId); recovery.setTokenHash(hash(token));
-        recovery.setRequestedAt(now); recovery.setExpiresAt(now.plus(validFor));
+        recovery.setUserId(user.getId()); recovery.setTokenHash(hash(token));
+        recovery.setRequestedAt(now); recovery.setExpiresAt(now.plus(Duration.ofMinutes(30)));
         recoveries.save(recovery);
-        return token;
+        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), title,
+                message + " This link expires in 30 minutes and can be used once.",
+                "/reset-password#token=" + token, true));
+    }
+
+    /** Issues a setup link for a coordinator account an administrator just created. */
+    @Transactional
+    public void sendStaffSetupLink(User user) {
+        issueLink(user, new PasswordRecovery(), Instant.now(), "Your AICC coordinator account is ready",
+                "An AICC administrator created a coordinator account for you. Your username is " + user.getUsername() + ". "
+                        + "Open the link below to choose your password, then sign in. "
+                        + "If the link expires, use Forgot password on the sign-in page.");
     }
 
     /** Consumes a valid reset token, changes the password, and invalidates old sessions. */

@@ -4,6 +4,7 @@ import StatusBadge from '../components/StatusBadge';
 import useApiResource from '../hooks/useApiResource';
 import { formatEventRange } from '../coordinator/eventDetailModel';
 import { proposalTerms } from '../coordinator/bookingWorkspaceModel';
+import { formatInquiryName } from '../utils/helpers';
 
 const agreementSteps = {
   AWAITING_RECEIPT: ['Upload your payment receipt', 'Open the agreement for the payment terms and receipt upload.'],
@@ -19,7 +20,7 @@ function nextStep(status, contract, event) {
     return ['Your payment hold has ended', 'Contact your coordinator to check the room before making a payment.'];
   }
   if (contract?.state === 'AWAITING_SIGNATURES') return contract.clientSignedAt
-    ? ['Waiting for AICC to sign', 'You have signed the agreement. Both signatures are needed for the payment hold.']
+    ? ['Waiting for AICC to sign', 'You have signed the agreement. AICC still needs to sign before the venue is held for you.']
     : ['Review and sign your agreement', 'Check the room, dates and agreed total before signing.'];
   if (agreementSteps[contract?.state]) return agreementSteps[contract.state];
   if (event) {
@@ -29,7 +30,7 @@ function nextStep(status, contract, event) {
     return ['AICC is preparing your event', 'Follow vendor replies and service arrangements in your event details.'];
   }
   if (status === 'PROPOSAL_SENT') return ['Your proposal is ready', 'Review the venue, price and services. You can accept or ask for changes.'];
-  if (status === 'PROPOSAL_ACCEPTED') return ['Check your booking agreement', 'The agreement records both signatures, the payment deadline and receipt review.'];
+  if (status === 'PROPOSAL_ACCEPTED') return ['Check your booking agreement', 'Sign the agreement and upload your payment receipt before the deadline shown there.'];
   if (status === 'INQUIRY_SUBMITTED') return ['Your request is with AICC', 'Your coordinator will review your requirements before sending a proposal.'];
   return ['Review your request', 'Open the request for its recorded decisions and history.'];
 }
@@ -47,7 +48,7 @@ export default function ClientPlanBrief({ inquiry, event }) {
   const closed = ['CANCELLED','CLOSED','COMPLETED','PROPOSAL_REJECTED'].includes(status);
   const step = event ? 3 : accepted ? 2 : status === 'PROPOSAL_SENT' ? 1 : 0;
   return <article className="plan-brief">
-    <header><StatusBadge status={status}/><h2>{event?.name || terms?.eventName || proposal.eventName || inquiry.eventName || inquiry.eventType}</h2>
+    <header><StatusBadge status={status}/><h2>{event?.name || formatInquiryName(terms?.eventName || proposal.eventName || inquiry.eventName || inquiry.eventType, inquiry.id)}</h2>
       <p>{formatEventRange(date, end)} · {event?.venue || terms?.venue || proposal.venue || 'Venue to be agreed'}</p></header>
     {!closed && <ol className="plan-track" aria-label="Booking progress">{['Request','Proposal','Agreement','Event'].map((label,i) =>
       <li key={label} className={i <= step ? 'reached' : ''} aria-current={step === i ? 'step' : undefined}>{label}</li>)}</ol>}

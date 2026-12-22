@@ -4,6 +4,7 @@ import { ArrowRightIcon, ArrowDownTrayIcon, ClockIcon } from '@heroicons/react/2
 import Layout from '../components/Layout';
 import AuditTimeline from '../components/AuditTimeline';
 import StatusBadge from '../components/StatusBadge';
+import ConfirmDialog from '../components/ConfirmDialog';
 import RichProposalForm from '../components/RichProposalForm';
 import BookingAgreement from '../components/BookingAgreement';
 import BookingProgress from '../components/BookingProgress';
@@ -13,9 +14,10 @@ import ProposalReview from '../components/ProposalReview';
 import InquiryEditForm from './InquiryEditForm';
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
+import { formatInquiryName } from '../utils/helpers';
 import { formatEventRange, serviceLabel } from './eventDetailModel';
 import { PreferenceSummary } from '../components/InquiryPreferences';
-import { holdDeadline, inquiryNextAction, proposalTerms } from './bookingWorkspaceModel';
+import { canCloseInquiry, holdDeadline, inquiryNextAction, proposalTerms } from './bookingWorkspaceModel';
 
 const sections = [['request', 'Client requirements'], ['proposal', 'Proposal & versions'], ['agreement', 'Contract & payment'], ['history', 'History']];
 
@@ -24,7 +26,7 @@ export default function InquiryDetail() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSection = searchParams.get('section');
-  const { state, fetchInquiryById, downloadInquiryQuote, previewConversion } = useApp();
+  const { state, fetchInquiryById, downloadInquiryQuote, previewConversion, closeInquiry } = useApp();
   const [inquiry, setInquiry] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -36,6 +38,8 @@ export default function InquiryDetail() {
   const [editingRequest, setEditingRequest] = useState(false);
   const [busy, setBusy] = useState('');
   const [preview, setPreview] = useState(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closing, setClosing] = useState(false);
   const tabs = useRef({});
   const defaultAppliedFor = useRef(null);
   const ownership = useRef(null);
@@ -101,12 +105,35 @@ export default function InquiryDetail() {
       setBusy('');
     }
   }
+  function startProposalRevision() {
+    setEditingProposal(true);
+    selectSection('proposal');
+  }
+
   function goTo(target) {
     // Coordinators claim straight from the next-step button; administrators still choose who handles it.
     if (target === 'ownership' && state.currentUser?.role === 'COORDINATOR') claimFromNextStep();
     else if (target === 'ownership') { ownership.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ownership.current?.focus(); }
     else if (target === 'refresh') loadInquiry();
     else selectSection(['payment', 'booked'].includes(target) ? 'agreement' : target);
+  }
+  async function closeInquiryRequest() {
+    if (closing) return;
+    setClosing(true);
+    setError('');
+    try {
+      const updated = await closeInquiry(id);
+      setInquiry(updated);
+      setConfirmClose(false);
+      setEditingProposal(false);
+      setEditingRequest(false);
+      setContract(null);
+    } catch (err) {
+      setConfirmClose(false);
+      setError(err.response?.data?.message || 'Could not close this inquiry.');
+    } finally {
+      setClosing(false);
+    }
   }
 
   if (!inquiry) return <Layout title="Booking workspace"><p role={error ? 'alert' : 'status'} className="surface p-8">{error || 'Loading the booking workspace…'}{error && <button type="button" onClick={loadInquiry} className="ml-3 underline">Retry</button>}</p></Layout>;
@@ -116,6 +143,7 @@ export default function InquiryDetail() {
   const hasEvent = Boolean(inquiry.event?.id) || inquiry.status === 'EVENT_CREATED';
   const closed = ['COMPLETED', 'CANCELLED', 'CLOSED', 'PROPOSAL_REJECTED'].includes(inquiry.event?.status || inquiry.status);
   const canPrepare = !readOnly && inquiry.status === 'INQUIRY_SUBMITTED';
+  const canClose = canCloseInquiry(inquiry, state.currentUser?.id);
   const canRevise = !readOnly && ['PROPOSAL_SENT', 'PROPOSAL_ACCEPTED'].includes(inquiry.status);
   const next = inquiryNextAction(inquiry, contract, readOnly, now);
   const deadline = holdDeadline(contract, now);
@@ -123,11 +151,11 @@ export default function InquiryDetail() {
   const price = terms?.totalEtb ?? proposal.price;
 
   return <Layout title="Booking workspace"><div className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><Link to="/coordinator/inquiries" className="text-sm font-medium text-emerald-800">← All inquiries</Link><div className="flex gap-2"><button type="button" className="btn-outline" disabled={loading} onClick={loadInquiry}>{loading ? 'Refreshing…' : 'Refresh request'}</button>{inquiry.proposal && <button type="button" onClick={downloadQuote} disabled={Boolean(busy)} className="btn-outline"><ArrowDownTrayIcon className="h-4 w-4" />{busy === 'quote' ? 'Preparing…' : 'Quotation PDF'}</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><Link to="/coordinator/inquiries" className="text-sm font-medium text-emerald-800">← All inquiries</Link><div className="flex gap-2">{canClose && <button type="button" onClick={() => setConfirmClose(true)} disabled={Boolean(busy) || closing} className="btn-outline">Close inquiry</button>}<button type="button" className="btn-outline" disabled={loading} onClick={loadInquiry}>{loading ? 'Refreshing…' : 'Refresh request'}</button>{inquiry.proposal && <button type="button" onClick={downloadQuote} disabled={Boolean(busy)} className="btn-outline"><ArrowDownTrayIcon className="h-4 w-4" />{busy === 'quote' ? 'Preparing…' : 'Quotation PDF'}</button>}</div></div>
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
     <header className="booking-case-header">
-      <div className="flex flex-wrap items-center justify-between gap-3"><p className="case-eyebrow">Booking workspace · Inquiry #{inquiry.id}</p><StatusBadge status={inquiry.status} /></div>
-      <h1>{inquiry.eventName || proposal.eventName || `${serviceLabel(inquiry.eventType)} event request`}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3"><p className="case-eyebrow">Booking workspace</p><StatusBadge status={inquiry.status} /></div>
+      <h1>{formatInquiryName(inquiry.eventName || proposal.eventName || `${serviceLabel(inquiry.eventType)} event request`, inquiry.id)}</h1>
       <p className="case-subtitle">{inquiry.clientName} <span aria-hidden="true">·</span> Handled by {inquiry.coordinator?.name || 'a coordinator to be assigned'}</p>
       <dl className="case-facts"><div><dt>Event dates</dt><dd>{formatEventRange(inquiry.eventDate, inquiry.endDate)}</dd></div><div><dt>Proposed venue</dt><dd>{proposal.venue || 'To be agreed'}</dd></div><div><dt>Attendance & seating</dt><dd>{inquiry.expectedAttendees} guests · {serviceLabel(inquiry.tableSetup || 'undecided')}</dd></div><div><dt>Proposal value</dt><dd>{price != null ? `ETB ${Number(price).toLocaleString()}` : 'To be agreed'}</dd></div></dl>
     </header>
@@ -147,11 +175,13 @@ export default function InquiryDetail() {
       </section>
       <section role="tabpanel" id="booking-panel-proposal" aria-labelledby="booking-tab-proposal" hidden={section !== 'proposal'}>
         {((canPrepare || editingProposal) ? <div className="composer-host"><RichProposalForm key={`${id}-${inquiry.proposalVersion}-${composerSession}`} inquiry={inquiry} editMode={editingProposal} onSuccess={() => { setEditingProposal(false); loadInquiry(); }} onCancel={() => { setEditingProposal(false); setComposerSession(value => value + 1); selectSection('request'); }} /></div> : inquiry.proposal ? <ProposalReview key={`${inquiry.id}-${inquiry.proposalVersion}`} inquiry={inquiry}>
-          {canRevise && <button type="button" className="btn-outline" onClick={() => setEditingProposal(true)}>Revise proposal</button>}
+          {canRevise && <button type="button" className="btn-outline" onClick={startProposalRevision}>Revise proposal</button>}
         </ProposalReview> : <div className="case-panel"><p className="text-sm text-slate-600">A proposal has not been sent yet.</p></div>)}
       </section>
       <section role="tabpanel" id="booking-panel-agreement" aria-labelledby="booking-tab-agreement" hidden={section !== 'agreement'}>
-        {!readOnly && (accepted || hasEvent) ? <BookingAgreement key={`${id}-${contractRevision}`} inquiryId={inquiry.id} onStatusChange={setContract} onBooked={event => navigate(`/coordinator/events/${event.id}`)} /> : <div className="case-panel"><h2>Contract and payment</h2><p className="mt-3 text-sm text-slate-600">{readOnly ? 'The handling coordinator and client can access this contract.' : 'The client must accept the proposal before contract signing and payment review can begin.'}</p></div>}
+        {!readOnly && (accepted || hasEvent) ? <BookingAgreement key={`${id}-${contractRevision}`} inquiryId={inquiry.id}
+          onStatusChange={setContract} onBooked={event => navigate(`/coordinator/events/${event.id}`)}
+          onRevise={canRevise && accepted && !hasEvent ? startProposalRevision : undefined} /> : <div className="case-panel"><h2>Contract and payment</h2><p className="mt-3 text-sm text-slate-600">{readOnly ? 'The handling coordinator and client can access this contract.' : 'The client must accept the proposal before contract signing and payment review can begin.'}</p></div>}
       </section>
       <section role="tabpanel" id="booking-panel-history" aria-labelledby="booking-tab-history" hidden={section !== 'history'} className="space-y-5">
         {section === 'history' && <AuditTimeline referenceType="INQUIRY" referenceId={inquiry.id} refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry status history" showStaffDetails />}
@@ -163,5 +193,17 @@ export default function InquiryDetail() {
       {readOnly && <p className="rounded-xl bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">This request is handled by another coordinator. An administrator can record a handover if needed.</p>}
     </aside></div>
     {preview && <ConversionPreviewModal preview={preview} onCancel={() => setPreview(null)} />}
+    <ConfirmDialog
+      open={confirmClose}
+      title="Close inquiry?"
+      confirmLabel={closing ? 'Closing...' : 'Close inquiry'}
+      cancelLabel="Keep inquiry"
+      confirmDisabled={closing}
+      cancelDisabled={closing}
+      onCancel={() => { if (!closing) setConfirmClose(false); }}
+      onConfirm={closeInquiryRequest}
+    >
+      Closing ends this request without a proposal or booking. The client will be notified, and the inquiry cannot be reopened. If plans change, the client can submit a new inquiry.
+    </ConfirmDialog>
   </div></Layout>;
 }

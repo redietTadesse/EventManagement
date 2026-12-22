@@ -1,8 +1,10 @@
 import AvailabilityWaitingList from '../components/AvailabilityWaitingList';
+import ConfirmDialog from '../components/ConfirmDialog';
 import InquiryBusinessDetails from '../components/InquiryBusinessDetails';
 import ProposalReview from '../components/ProposalReview';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { canCloseRequest } from './clientRequestModel';
 import Layout from '../components/Layout';
 import AuditTimeline from '../components/AuditTimeline';
 import StatusBadge from '../components/StatusBadge';
@@ -11,11 +13,12 @@ import EventTimeline from '../components/EventTimeline';
 import { EditPreferences, PreferenceSummary } from '../components/InquiryPreferences';
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
+import { formatInquiryName } from '../utils/helpers';
 
 const requestProgress = {
   INQUIRY_SUBMITTED: ['Request received', 'The coordinator will review your dates and requirements before sending a proposal.'],
   PROPOSAL_SENT: ['Your response is needed', 'Review the proposal below, then accept it, request changes, or decline it.'],
-  PROPOSAL_ACCEPTED: ['Proposal accepted', 'The contract below shows what still needs to happen before the venue can be booked.'],
+  PROPOSAL_ACCEPTED: ['Proposal accepted', 'The agreement below shows what is left to do before your venue is booked.'],
   PROPOSAL_REJECTED: ['Proposal declined', 'This request has ended. You can submit a new inquiry if your plans change.'],
   CLOSED: ['Request closed', 'This request has ended.'],
   EVENT_CREATED: ['Event created', 'The coordinator is preparing the event. Check your event details for the latest information.'],
@@ -32,7 +35,7 @@ export default function ClientInquiryDetail() {
   const { id } = useParams();
   const { hash } = useLocation();
   const navigate = useNavigate();
-  const { fetchInquiryById, acceptProposal, rejectProposal } = useApp();
+  const { fetchInquiryById, acceptProposal, rejectProposal, closeInquiry } = useApp();
   const [inquiry, setInquiry] = useState(null);
   const [timelineResult, setTimelineResult] = useState(null);
   const [timelineRevision, setTimelineRevision] = useState(0);
@@ -42,6 +45,8 @@ export default function ClientInquiryDetail() {
   const [changeMode, setChangeMode] = useState(false);
   const [changeReason, setChangeReason] = useState('');
   const [responseNotice, setResponseNotice] = useState('');
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +105,25 @@ export default function ClientInquiryDetail() {
     }
   };
 
+  const closeRequest = async () => {
+    if (closing) return;
+    setClosing(true);
+    setError('');
+    setResponseNotice('');
+    try {
+      const updated = await closeInquiry(id);
+      setInquiry(updated);
+      setConfirmClose(false);
+      setTimelineRevision(value => value + 1);
+      setResponseNotice('Your inquiry is closed. You can submit a new inquiry if your plans change.');
+    } catch (err) {
+      setConfirmClose(false);
+      setError(err.response?.data?.message || 'Failed to close inquiry');
+    } finally {
+      setClosing(false);
+    }
+  };
+
   if (loading) {
     return <Layout title="Inquiry Details"><div className="py-10 text-center text-gray-500">Loading...</div></Layout>;
   }
@@ -123,6 +147,7 @@ export default function ClientInquiryDetail() {
   const event = inquiry.event;
   const status = event?.status || inquiry.status;
   const canRespond = status === 'PROPOSAL_SENT' && parsedProposal;
+  const canClose = canCloseRequest(inquiry);
   const hasAgreement = ['PROPOSAL_ACCEPTED', 'EVENT_CREATED'].includes(inquiry.status) || Boolean(event);
   const [progressTitle, progressDescription] = status === 'PROPOSAL_SENT' && !parsedProposal
     ? ['Proposal details unavailable', 'Ask the coordinator to review this proposal before you respond.']
@@ -134,7 +159,7 @@ export default function ClientInquiryDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link to="/client/inquiries" className="text-sm text-indigo-600 hover:text-indigo-700">← My inquiries</Link>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-800">{inquiry.eventName || 'Your event request'}</h1>
+            <h1 className="mt-2 text-2xl font-semibold text-gray-800">{formatInquiryName(inquiry.eventName || 'Your event request', inquiry.id)}</h1>
           </div>
           <StatusBadge status={status} />
         </div>
@@ -156,6 +181,7 @@ export default function ClientInquiryDetail() {
               {hasAgreement && !timeline?.venueHeld && !['CANCELLED', 'CLOSED', 'COMPLETED'].includes(status) &&
                 <a href="#client-agreement" className="btn-outline">View agreement and payment</a>}
               {event?.id && <Link to={`/client/events/${event.id}`} className="btn-outline">View event details</Link>}
+              {canClose && <button type="button" onClick={() => setConfirmClose(true)} disabled={saving || closing} className="btn-outline">Close inquiry</button>}
             </div>
           </div>
           {timeline && <EventTimeline timeline={timeline} status={status}
@@ -261,6 +287,18 @@ export default function ClientInquiryDetail() {
         {!inquiry.event && ['INQUIRY_SUBMITTED', 'PROPOSAL_SENT'].includes(inquiry.status) && <AvailabilityWaitingList key={`waiting-${inquiry.id}`} inquiry={inquiry} />}
         <AuditTimeline key={`history-${inquiry.id}`} referenceType="INQUIRY" referenceId={inquiry.id}
           refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry history" expandedByDefault={false} />
+        <ConfirmDialog
+          open={confirmClose}
+          title="Close inquiry?"
+          confirmLabel={closing ? 'Closing...' : 'Close inquiry'}
+          cancelLabel="Keep inquiry"
+          confirmDisabled={closing}
+          cancelDisabled={closing}
+          onCancel={() => { if (!closing) setConfirmClose(false); }}
+          onConfirm={closeRequest}
+        >
+          This ends your request before a proposal is sent. Your coordinator will be notified, and the inquiry cannot be reopened. You can submit a new inquiry if your plans change.
+        </ConfirmDialog>
       </div>
     </Layout>
   );

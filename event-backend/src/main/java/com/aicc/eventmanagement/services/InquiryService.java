@@ -94,6 +94,7 @@ public class InquiryService {
     /** Validates requested venue and vendor fit, records preferences, and starts the inquiry lifecycle. */
     public Inquiry createInquiry(CreateInquiryRequest request) {
         validateInquiryDates(request.getEventDate(), request.getEndDate());
+        requireInquiryCapacity(request.getExpectedAttendees(), request.getTableSetup());
         var fit = venueService.explainVenueFit(request.getEventDate(), request.getEndDate(),
                 request.getExpectedAttendees(), null, request.getEventType());
         List<String> unmet = new ArrayList<>();
@@ -224,6 +225,7 @@ public class InquiryService {
             inquiry.setEventDate(request.getEventDate());
         }
         if (request.getExpectedAttendees() != null) {
+            requireInquiryCapacity(attendees, inquiry.getTableSetup());
             ensureInquiryDatesAvailable(eventDate, inquiry.getEndDate(), attendees, eventType);
             inquiry.setExpectedAttendees(request.getExpectedAttendees());
         }
@@ -419,6 +421,25 @@ public class InquiryService {
         }
         if (endDate != null && endDate.isBefore(startDate)) {
             throw new BusinessException("End date cannot be before event date", "INVALID_DATE_RANGE");
+        }
+    }
+
+    private void requireInquiryCapacity(int attendees, String setup) {
+        var maximum = venueService.getAll().stream()
+                .filter(venue -> venue.isActive())
+                .map(venue -> {
+                    Integer seats = LayoutCapacity.capacity(venue, setup);
+                    // An unconfigured layout may still fit within the venue's overall limit.
+                    return seats != null ? seats : venue.getCapacity();
+                })
+                .filter(java.util.Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .max();
+        if (maximum.isPresent() && attendees > maximum.getAsInt()) {
+            throw new BusinessException(
+                    "No active venue can accommodate %,d guests for the requested seating. The limit is %,d. Reduce the guest count or choose a different seating setup."
+                            .formatted(attendees, maximum.getAsInt()),
+                    "INQUIRY_CAPACITY_EXCEEDED");
         }
     }
 

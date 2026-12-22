@@ -220,7 +220,7 @@ function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode 
           <label>Expected guests<input type="number" min="1" max="2147483647" value={draft.expectedAttendees} onChange={e => update('expectedAttendees', e.target.value)} />{fieldError('expectedAttendees')}</label>
           <label>Seating arrangement<select value={draft.tableSetup} onChange={e => update('tableSetup', e.target.value)}><option value="UNDECIDED">Agree a setup</option>{SEATING.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select>{fieldError('tableSetup')}</label>
         </div>
-        <TentativeVenueRequests start={draft.eventDate} end={draft.endDate || draft.eventDate} />
+        <TentativeVenueRequests start={draft.eventDate} end={draft.endDate || draft.eventDate} excludeInquiryId={inquiry.id} />
         <div className="composer-room-heading"><div><h4>Choose a suitable space</h4><p>{loading ? 'Checking the full venue window…' : fresh ? venues.length + ' available spaces for these requirements' : 'Enter future dates and attendance to check.'}</p></div><button className="btn-outline" type="button" disabled={loading || !validDates} onClick={() => setRetry(value => value + 1)}>Recheck</button></div>
         {preferredVenueId && <div className="composer-room-preference">
           <div role="status">

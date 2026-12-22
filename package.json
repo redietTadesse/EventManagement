@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test src/**/*.test.js scripts/*.test.mjs",
+    "check:demo": "node scripts/check-demo.mjs",
     "check:api": "node scripts/check-api-contract.mjs"
   },
   "dependencies": {

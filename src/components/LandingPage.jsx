@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRightIcon, ArrowUpRightIcon, BuildingOffice2Icon,
-
   MapPinIcon, PlusIcon, SparklesIcon, Squares2X2Icon,
 } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
@@ -21,15 +20,22 @@ const photoSource = 'https://www.ena.et/web/eng/w/eng_6075186';
 const directions = 'https://www.google.com/maps/search/?api=1&query=Addis+International+Convention+Center%2C+Addis+Ababa';
 
 const spaces = [
-  { name: 'Multipurpose halls', detail: '2 column-free halls', icon: BuildingOffice2Icon, color: 'bg-violet-100 text-violet-900',
+  { name: 'Multipurpose halls', detail: '2 column-free halls', icon: BuildingOffice2Icon,
     description: 'Open floor plans and high ceilings for plenary sessions, exhibitions, and large assemblies.',
     uses: 'Conferences · Trade shows · Assemblies' },
-  { name: 'Meeting rooms', detail: '8 flexible rooms', icon: Squares2X2Icon, color: 'bg-brand-peach text-brand-ink',
+  { name: 'Meeting rooms', detail: '8 flexible rooms', icon: Squares2X2Icon,
     description: 'Smaller spaces for workshops, breakout sessions, and meetings alongside a larger program.',
     uses: 'Workshops · Seminars · Breakouts' },
-  { name: 'Outdoor amphitheater', detail: '15,000 m² outdoors', icon: SparklesIcon, color: 'bg-brand-wash text-brand-panel',
+  { name: 'Outdoor amphitheater', detail: '15,000 m² outdoors', icon: SparklesIcon,
     description: 'An open-air setting for cultural programs, performances, and outdoor exhibitions.',
     uses: 'Performances · Festivals · Exhibitions' },
+];
+
+const stats = [
+  ['10', 'event spaces', 'Two column-free halls and eight meeting rooms'],
+  ['15,000 m²', 'outdoor amphitheater', 'Open-air programs, performances and exhibitions'],
+  ['1,200+', 'parking spaces', 'On-site parking for delegates and exhibitors'],
+  ['7 days', 'payment protection', 'Signed agreements hold the venue while payment is arranged'],
 ];
 
 const amenities = [
@@ -40,46 +46,45 @@ const amenities = [
 
 const questions = [
   ['What if my guests fit in theatre seating but need desks?', 'Choose classroom in the room guide and enter your attendance. The guide calculates the seat shortfall and can suggest a room that fits everyone with desks.'],
-  ['Can two clients inquire about the same dates?', 'Yes. Inquiries and tentative proposals can overlap. Once both parties sign a contract, its seven-day payment hold protects the venue window while payment is arranged.'],
+  ['Can two clients inquire about the same dates?', 'Yes. Inquiries and proposals can overlap. Once both parties sign the agreement, the venue is held for seven days while payment is arranged.'],
   ['What should I include if I need external services?', 'List the services, your preferred vendors and any setup requirements in the inquiry. A preference guides the coordinator. A vendor commitment is recorded when an offer is accepted.'],
   ['Can I check dates before submitting an inquiry?', 'Yes. Sign in to the client workspace to see active venues that fit your dates, event type, and expected attendance.'],
-  ['When is my venue reserved?', 'Acceptance marks the proposal as tentative. Both signatures start a seven-day payment hold. Your coordinator checks the receipt to book the room.'],
+  ['When is my venue reserved?', 'Accepting a proposal does not book the venue yet. You and AICC sign the agreement, the venue is held for seven days while you pay, and your coordinator confirms the booking once payment is verified.'],
   ['Can I change the proposal?', 'You can request revisions from your inquiry page while reviewing a proposal. Your coordinator can update it for another review.'],
 ];
 
 const shell = 'mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-12';
-const sectionTitle = 'font-sans font-semibold text-4xl leading-tight tracking-tight text-brand-ink sm:text-5xl';
-const subtleLink = 'inline-flex items-center gap-2 text-sm font-semibold text-indigo-800 hover:underline';
+const sectionTitle = 'font-sans font-semibold text-4xl leading-tight tracking-tight sm:text-5xl';
+const subtleLink = 'inline-flex items-center gap-2 text-sm font-semibold hover:underline';
 
 function LocalEmailTest() {
-  const [availability, setAvailability] = useState({ checked: false, enabled: false, error: '' });
+  const { state: { currentUser } } = useApp();
+  const [enabled, setEnabled] = useState(false);
   const [recipient, setRecipient] = useState('');
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState('');
   const [sendError, setSendError] = useState('');
 
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     let active = true;
     api.get('/email-test/status')
-      .then(({ data }) => {
-        if (active) setAvailability({ checked: true, enabled: data.enabled === true, error: '' });
-      })
-      .catch(() => {
-        if (active) setAvailability({ checked: true, enabled: false, error: 'Email test is unavailable.' });
-      });
+      .then(({ data }) => { if (active) setEnabled(data.enabled === true); })
+      .catch(() => {});
     return () => { active = false; };
   }, []);
 
-  if (!import.meta.env.DEV) return null;
+  if (!enabled) return null;
+
+  const target = currentUser?.email || recipient.trim();
 
   async function sendTestEmail(event) {
     event.preventDefault();
+    if (!target) return;
     setSending(true);
     setMessage('');
     setSendError('');
     try {
-      const { data } = await api.post('/email-test', { recipient: recipient.trim() });
+      const { data } = await api.post('/email-test', { recipient: target });
       setMessage(data.message);
       setRecipient('');
     } catch (failure) {
@@ -89,34 +94,23 @@ function LocalEmailTest() {
     }
   }
 
-  const unavailableMessage = availability.error
-    || (!availability.checked ? 'Checking email test availability…'
-      : !availability.enabled ? 'Enable APP_EMAIL_ENABLED and APP_EMAIL_PUBLIC_TEST_ENABLED in the backend to send.' : '');
-
-  return <section aria-label="Local email test" className="border-t border-brand-border bg-brand-wash">
-    <div className={`${shell} py-5`}>
-      <>
-        <form onSubmit={sendTestEmail} className="flex flex-wrap items-end gap-2">
-          <div className="min-w-60 flex-1">
-            <label htmlFor="public-email-test-recipient" className="mb-1 block text-xs font-medium text-slate-700">Local email test · active account email</label>
-            <input id="public-email-test-recipient" type="email" required maxLength={254}
-              value={recipient} onChange={event => setRecipient(event.target.value)}
-              placeholder="registered-user@example.com"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="submit" disabled={sending || !availability.enabled}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-50">
-            {sending ? 'Sending…' : 'Send test email'}
-          </button>
-        </form>
-        <p role={unavailableMessage ? 'status' : undefined} className="mt-1 text-xs text-slate-500">
-          {unavailableMessage || 'For local testing only. A test is attempted only for an active registered account.'}
-        </p>
-        {message && <p role="status" className="mt-2 text-xs text-emerald-700">{message}</p>}
-        {sendError && <p role="alert" className="mt-2 text-xs text-rose-700">{sendError}</p>}
-      </>
+  return <div className="border-t border-brand-border bg-brand-wash">
+    <div className={`${shell} flex flex-wrap items-center gap-3 py-4`}>
+      <form onSubmit={sendTestEmail} className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-slate-600">Email test</span>
+        {!currentUser?.email && <input type="email" required maxLength={254} value={recipient}
+          onChange={event => setRecipient(event.target.value)}
+          placeholder="registered-user@example.com" aria-label="Test email recipient"
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />}
+        <button type="submit" disabled={sending || !target}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          {sending ? 'Sending…' : currentUser?.email ? `Send to ${currentUser.email}` : 'Send test email'}
+        </button>
+      </form>
+      {message && <p role="status" className="text-xs text-emerald-700">{message}</p>}
+      {sendError && <p role="alert" className="text-xs text-rose-700">{sendError}</p>}
     </div>
-  </section>;
+  </div>;
 }
 
 export default function LandingPage() {
@@ -156,13 +150,18 @@ export default function LandingPage() {
       <div className={`${shell} public-header-inner`}>
         <Brand compact light />
         <nav aria-label="Explore AICC">
-          <a className="hover:text-indigo-700 hover:underline" href="#atlas">Room guide</a>
-          <a className="hover:text-indigo-700 hover:underline" href="#booking">How to book</a>
-          <a className="hover:text-indigo-700 hover:underline" href="#resources">Resources</a>
+          <a href="#atlas">Room guide</a>
+          <a href="#plan">Find venues</a>
+          <a href="#booking">How to book</a>
+          <a href="#venues">Spaces</a>
+          <a href="#resources">Resources</a>
         </nav>
-        <AppearanceChoice />{dashboard
-          ? <Link to={dashboard} className="btn-outline">My workspace <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>
-          : <Link to="/login" className="btn-outline">Sign in <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
+        <div className="public-header-actions">
+          <AppearanceChoice />
+          {dashboard
+            ? <Link to={dashboard} className="lp-cta">My workspace <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>
+            : <Link to="/login" className="lp-cta">Sign in <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
+        </div>
       </div>
     </header>
 
@@ -183,6 +182,14 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section className="lp-stats" aria-label="AICC at a glance">
+        <dl className={`${shell} lp-stats-grid`}>
+          {stats.map(([value, label, detail]) => <div key={label}>
+            <dt>{value}</dt>
+            <dd><strong>{label}</strong><span>{detail}</span></dd>
+          </div>)}
+        </dl>
+      </section>
 
       {canPlan && (roomName || draft.eventType === 'meeting' || ['exhibition','trade_show'].includes(draft.eventType)) && <aside className="planning-note" aria-live="polite">
         {roomName && <strong>Checking {roomName} alongside other matching rooms.</strong>}
@@ -195,80 +202,80 @@ export default function LandingPage() {
         form.current.elements.tableSetup.value = item.layout;
         setDraft(Object.fromEntries(new FormData(form.current)));
       } : undefined}/>
-      <section id="booking" aria-labelledby="booking-title" className="scroll-mt-5 border-b border-brand-border bg-brand-wash">
-        <div className={`${shell} py-12 sm:py-16`}>
-          <div className="grid items-end gap-4 lg:grid-cols-[1fr_0.65fr]">
-            <div>
-              <p className="eyebrow mb-3">Booking your event</p>
-              <h2 id="booking-title" className={sectionTitle}>What happens after an inquiry?</h2>
-            </div>
-            <p className="max-w-lg text-sm leading-relaxed text-slate-600 sm:text-base">
-              See what to expect from your first request through venue confirmation.
-            </p>
+      <section id="booking" aria-labelledby="booking-title" className={`${shell} lp-band`}>
+        <div className="lp-band-head">
+          <div>
+            <p className="eyebrow mb-3">Booking your event</p>
+            <h2 id="booking-title" className={sectionTitle}>What happens after an inquiry?</h2>
           </div>
-          <BookingWalkthrough />
-          {canPlan && <Link to="/client/new-inquiry" className={`${subtleLink} mt-5`}>Start an inquiry <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
+          <p className="max-w-lg text-sm leading-relaxed sm:text-base">
+            See what to expect from your first request through venue confirmation.
+          </p>
         </div>
+        <BookingWalkthrough />
+        {canPlan && <Link to="/client/new-inquiry" className={`${subtleLink} mt-6`}>Start an inquiry <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
       </section>
 
       <section id="venues" aria-labelledby="venues-title" className={`${shell} scroll-mt-5 py-14 sm:py-20`}>
         <div className="grid items-end gap-4 lg:grid-cols-[1fr_0.65fr]">
           <div>
             <p className="eyebrow mb-3">The convention center</p>
-            <h2 id="venues-title" className={sectionTitle}>Spaces for every part of your program</h2>
+            <h2 id="venues-title" className={`${sectionTitle} lp-heading-dark`}>Spaces for every part of your program</h2>
           </div>
           <p className="max-w-lg text-sm leading-relaxed text-slate-600 sm:text-base">Host the main program in a large hall, move into smaller rooms for breakouts, or take the event outdoors.</p>
         </div>
-        <ul className="mt-8 grid gap-4 md:grid-cols-3">
-          {spaces.map(({ name, detail, description, uses, icon: Icon, color }) => <li key={name} className="flex flex-col overflow-hidden rounded-2xl border border-brand-border bg-white">
-            <div className={`relative flex min-h-28 items-end justify-between overflow-hidden p-5 ${color}`}>
-              <span className="relative z-10 text-xs font-bold uppercase tracking-[0.13em]">{detail}</span>
-              <Icon className="absolute -right-2 -top-2 h-33 w-33 opacity-20" aria-hidden="true" />
+        <ul className="lp-spaces">
+          {spaces.map(({ name, detail, description, uses, icon: Icon }, index) => <li key={name} className="lp-space">
+            <div className="lp-space-banner">
+              <Icon className="lp-space-icon" aria-hidden="true" />
+              <span>{detail}</span>
             </div>
-            <div className="flex flex-1 flex-col p-5 sm:p-6">
-              <h3 className="text-xl font-semibold">{name}</h3>
-              <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-600">{description}</p>
-              <p className="mt-5 border-t border-slate-100 pt-3 text-xs font-semibold text-indigo-800">{uses}</p>
+            <div className="lp-space-body">
+              <h3>{name}</h3>
+              <p>{description}</p>
+              <ul className="lp-space-tags">{uses.split('·').map(use => <li key={use}>{use.trim()}</li>)}</ul>
             </div>
+            <ArrowUpRightIcon className="lp-space-arrow" aria-hidden="true" />
           </li>)}
         </ul>
-        <dl className="mt-6 grid gap-x-6 gap-y-4 rounded-xl border border-brand-border bg-brand-wash px-5 py-4 sm:grid-cols-3 sm:px-6">
+        <dl className="lp-amenities">
           {amenities.map(([name, description]) => <div key={name}>
-            <dt className="text-sm font-semibold">{name}</dt>
-            <dd className="mt-1 text-sm text-slate-600">{description}</dd>
+            <dt>{name}</dt>
+            <dd>{description}</dd>
           </div>)}
         </dl>
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <a href={venueProfile} className="text-xs text-slate-600 underline underline-offset-2">AICC venue profile on ICCA</a>
-          {canPlan && <Link to="/client/venues" className={subtleLink}>Browse the venue directory <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
+          {canPlan && <Link to="/client/venues" className={`${subtleLink} lp-link-accent`}>Browse the venue directory <ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></Link>}
         </div>
       </section>
 
       <OrganizerLibrary />
-      <figure className="venue-panorama"><img src={import.meta.env.BASE_URL + 'aicc-venue.jpg'} loading="lazy" alt="Aerial view of the convention center in Addis Ababa at dusk"/><figcaption>Addis International Convention Center · CMC roundabout <a href={photoSource}>Photo: Ethiopian News Agency</a></figcaption></figure>
-      <section id="visit" aria-labelledby="visit-title" className="scroll-mt-5 border-y border-brand-border bg-brand-wash py-14 sm:py-18">
+      <figure className="venue-panorama"><img src={import.meta.env.BASE_URL + 'aicc-venue.jpg'} loading="lazy" alt="Aerial view of the convention center in Addis Ababa at dusk"/><figcaption><span>Addis International Convention Center · CMC roundabout</span><a href={photoSource}>Photo: Ethiopian News Agency</a></figcaption></figure>
+      <section id="visit" aria-labelledby="visit-title" className="scroll-mt-5 py-14 sm:py-18">
         <div className={`${shell} grid gap-9 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16`}>
-          <div>
-            <p className="eyebrow mb-3">Location &amp; contact</p>
+          <div className="lp-contact">
+            <p className="atlas-label">Location &amp; contact</p>
             <h2 id="visit-title" className={sectionTitle}>Visit AICC</h2>
-            <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-slate-700">
-              <MapPinIcon className="mt-0.5 h-5 w-5 shrink-0 text-indigo-700" aria-hidden="true" />
+            <p className="mt-4 flex items-start gap-2 text-sm leading-relaxed text-slate-300">
+              <MapPinIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand-peach" aria-hidden="true" />
               <span>CMC roundabout<br />Addis Ababa, Ethiopia</span>
             </p>
-            <div className="mt-5 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap gap-3">
               <a href={directions} className="btn-primary">Get directions <ArrowUpRightIcon className="h-4 w-4" aria-hidden="true" /></a>
-              <a href="mailto:marketing@aicc.et" className="btn-outline">Email AICC</a>
-              <a href="tel:+251912770778" className="btn-outline">+251 912 770778</a>
+              <a href="mailto:marketing@aicc.et" className="lp-btn-ghost">Email AICC</a>
+              <a href="tel:+251912770778" className="lp-btn-ghost">+251 912 770778</a>
             </div>
           </div>
           <div>
-            <h3 className="text-2xl font-semibold tracking-tight">Frequently asked questions</h3>
-            <div className="mt-3 divide-y divide-[#ccd9d0] border-y border-brand-border">
-              {questions.map(([question, answer]) => <details key={question} className="group py-3">
-                <summary className="flex list-none items-center justify-between gap-4 py-1 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                  {question}<PlusIcon className="h-4 w-4 shrink-0 text-indigo-700 group-open:rotate-45" aria-hidden="true" />
+            <h3 className="lp-faq-title">Frequently asked questions</h3>
+            <div className="lp-faq">
+              {questions.map(([question, answer]) => <details key={question} className="lp-faq-item">
+                <summary>
+                  <span>{question}</span>
+                  <PlusIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </summary>
-                <p className="max-w-xl pb-1 pt-2 text-sm leading-relaxed text-slate-700">{answer}</p>
+                <p>{answer}</p>
               </details>)}
             </div>
           </div>
@@ -278,11 +285,28 @@ export default function LandingPage() {
     </main>
 
     <LocalEmailTest />
-    <footer className="bg-brand-ink text-slate-200">
-      <div className={`${shell} flex flex-wrap items-center justify-between gap-5 py-7`}>
-        <Brand light />
-        <p className="text-sm">Addis Ababa, Ethiopia</p>
-        <a className="text-sm font-semibold text-brand-peach hover:underline" href="#visit">Location &amp; contact</a>
+    <footer className="lp-footer">
+      <div className={`${shell} lp-footer-inner`}>
+        <div className="lp-footer-brand">
+          <Brand light />
+          <p>The Addis Ababa convention center for conferences, exhibitions and gatherings of every scale.</p>
+        </div>
+        <nav className="lp-footer-links" aria-label="Footer">
+          <a href="#atlas">Room guide</a>
+          <a href="#booking">How to book</a>
+          <a href="#venues">Spaces</a>
+          <a href="#resources">Resources</a>
+          <a href="#visit">Location &amp; contact</a>
+        </nav>
+        <div className="lp-footer-contact">
+          <a href="mailto:marketing@aicc.et">marketing@aicc.et</a>
+          <a href="tel:+251912770778">+251 912 770778</a>
+          <span>CMC roundabout, Addis Ababa</span>
+        </div>
+      </div>
+      <div className={`${shell} lp-footer-bottom`}>
+        <span>© 2026 Addis International Convention Center</span>
+        <span>Event management portal</span>
       </div>
     </footer>
   </div>;

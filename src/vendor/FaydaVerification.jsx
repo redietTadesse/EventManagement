@@ -14,9 +14,10 @@ export function useFaydaStatus(shouldLoad = true) {
   return useApiResource(shouldLoad ? path : null);
 }
 
-export default function FaydaVerification({ status }) {
+export default function FaydaVerification({ status, headingLevel = 'h2' }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
+  const Heading = headingLevel;
 
   async function start() {
     setStarting(true);
@@ -33,7 +34,7 @@ export default function FaydaVerification({ status }) {
 
   const restricted = status.data.required && !status.data.verifiedAt;
   return <section className={restricted ? 'rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950' : 'surface p-5'} aria-label="Vendor identity verification">
-    <h2 className="font-semibold">{restricted ? 'Complete your identity verification' : 'Fayda sandbox verification'}</h2>
+    <Heading className="font-semibold">{restricted ? 'Complete your identity verification' : 'Fayda sandbox verification'}</Heading>
     {status.loading ? <p role="status" className="mt-2 text-sm">Checking verification status…</p>
       : status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
       : status.data.verifiedAt ? <p className="mt-2 text-sm">Sandbox check completed on {new Date(status.data.verifiedAt).toLocaleDateString()}.</p>
@@ -49,6 +50,13 @@ export default function FaydaVerification({ status }) {
       </>}
     {error && <p role="alert" className="mt-2 text-sm text-rose-800">{error}</p>}
   </section>;
+}
+
+export function VendorFaydaPage() {
+  const status = useFaydaStatus();
+  return <Layout title="Fayda verification">
+    <FaydaVerification status={status} headingLevel="h1" />
+  </Layout>;
 }
 
 export function FaydaCallback() {
@@ -109,8 +117,8 @@ export function FaydaCallback() {
   return <Layout title="Fayda verification"><section className="surface p-6">
     <h1 className="text-xl font-semibold">Fayda sandbox verification</h1>
     <p role={outcome === 'failed' ? 'alert' : 'status'} className="my-3">
-      {outcome === 'success' ? 'Your sandbox check is recorded.' : outcome === 'failed' ? 'The check did not finish. Return to your vendor workspace to start again.' : 'Checking the response from Fayda…'}
+      {outcome === 'success' ? 'Your sandbox check is recorded.' : outcome === 'failed' ? 'The check did not finish. Return to Fayda verification to try again.' : 'Checking the response from Fayda…'}
     </p>
-    <Link to="/vendor/dashboard" className="btn-outline">Back to vendor workspace</Link>
+    <Link to="/vendor/fayda" className="btn-outline">Back to Fayda verification</Link>
   </section></Layout>;
 }

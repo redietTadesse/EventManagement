@@ -89,7 +89,7 @@ class EventLifecycleApiIntegrationTest {
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).times(1))
                 .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(notice ->
                         (username + "@example.test").equals(notice.recipient())
-                                && "Your AICC account is ready".equals(notice.title())
+                                && "Your AICC coordinator account is ready".equals(notice.title())
                                 && notice.path() != null && notice.path().startsWith("/reset-password#token=")));
         call(POST, path, admin, payload, 409);
     }
@@ -195,9 +195,25 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void tentativeVenueWarningsExcludeTheCurrentInquiryOnly() throws Exception {
+        long accepted = acceptedInquiry();
+        acceptedInquiry();
+        String tentativePath = "/venues/tentative?start=" + date.minusDays(2) + "&end=" + date.plusDays(3);
+        var tentative = call(GET, tentativePath, client, null, 200);
+        assertThat(nodes(tentative)).filteredOn(row -> row.path("venueId").asLong() == venue.getId()).hasSize(2);
+        String ownInquiryPath = tentativePath + "&excludeInquiryId=" + accepted;
+        assertThat(nodes(call(GET, ownInquiryPath, client, null, 200)))
+                .filteredOn(row -> row.path("venueId").asLong() == venue.getId()).hasSize(1);
+        User other = user("other-tentative-client", Role.CLIENT);
+        call(GET, ownInquiryPath, other, null, 403);
+        assertThat(tentative.toString()).doesNotContain(client.getFullName());
+        assertThat(bookings.findByVenueId(venue.getId())).isEmpty();
+    }
+
+    @Test
     void unmetRequestsAndOneTapFeedbackAreSavedAndTentativeRequestsDoNotBlock() throws Exception {
         User admin=user("demand-admin",Role.ADMIN);
-        long accepted=acceptedInquiry();
+        acceptedInquiry();
         var tentative=call(GET,"/venues/tentative?start="+date.minusDays(2)+"&end="+date.plusDays(3),client,null,200);
         assertThat(nodes(tentative)).anyMatch(row->row.path("venueId").asLong()==venue.getId());
         assertThat(tentative.toString()).doesNotContain(client.getFullName());
@@ -207,8 +223,10 @@ class EventLifecycleApiIntegrationTest {
         request.put("eventType","meeting");request.put("eventName","A very large meeting");
         request.put("eventDate",date.toString());request.put("expectedAttendees",2000000000);
         request.put("requestedCategories",List.of("tv"));
+        assertThat(call(POST,"/inquiries",client,request,400).path("code").asText()).isEqualTo("INQUIRY_CAPACITY_EXCEEDED");
+        request.put("expectedAttendees",150);
         JsonNode created=call(POST,"/inquiries",client,request,201);long id=created.path("id").asLong();
-        assertThat(created.path("unmetNeeds").asText()).contains("No suitable venue","tv");
+        assertThat(created.path("unmetNeeds").asText()).contains("tv");
         call(POST,"/inquiries/"+id+"/experience",client,Map.of("experience","GOOD"),200);
         call(POST,"/inquiries/"+id+"/experience",coordinator,Map.of("experience","POOR"),403);
         User other=user("other-feedback",Role.CLIENT);
@@ -240,14 +258,20 @@ class EventLifecycleApiIntegrationTest {
                 .andExpect(status().isCreated()).andReturn();
         JsonNode result = json.readTree(submitted.getResponse().getContentAsByteArray());
         assertThat(result.has("passwordHash")).isFalse();
-        long id = result.path("id").asLong();
-        User account = users.findByUsername(result.path("username").asText()).orElseThrow();
-        assertThat(account.isActive()).isFalse();
-        assertThat(vendors.findById(id).orElseThrow().isActive()).isFalse();
+        long applicationId = result.path("id").asLong();
+        assertThat(users.findByUsername(result.path("username").asText())).isEmpty();
+        String approvalPath = "/vendor-applications/" + applicationId + "/approve";
+        call(POST, approvalPath, admin, null, 400);
+        String verificationToken = vendorVerificationToken(application.get("email"));
+        publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", "short"), 400);
+        publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 200);
+        publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 400);
+        JsonNode approved = call(POST, approvalPath, admin, Map.of("documentsVerified", true), 200);
+        assertThat(approved.path("emailVerifiedAt").isTextual()).isTrue();
+        long id = approved.path("vendorId").asLong();
+        User account = users.findByUsername(approved.path("username").asText()).orElseThrow();
         call(PATCH, "/vendors/" + id + "/toggle-active", coordinator, null, 403);
         call(PATCH, "/vendors/" + id + "/toggle-active", client, null, 403);
-        JsonNode activated = call(PATCH, "/vendors/" + id + "/toggle-active", admin, null, 200);
-        assertThat(activated.path("active").asBoolean()).isTrue();
         assertThat(users.findById(account.getId()).orElseThrow().isActive()).isTrue();
         http.perform(MockMvcRequestBuilders.post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(Map.of("username", account.getUsername(), "password", password))))
@@ -261,6 +285,7 @@ class EventLifecycleApiIntegrationTest {
                 "password", password, "companyName", "Created " + run, "serviceCategory", "security");
         call(POST, "/vendors", coordinator, creation, 403);
         assertThat(call(POST, "/vendors", admin, creation, 201).path("serviceCategory").asText()).isEqualTo("security");
+        assertVendorSetupEmail(creation.get("email"), "Your AICC vendor account is ready", creation.get("username"));
     }
 
     @Test
@@ -1549,14 +1574,22 @@ class EventLifecycleApiIntegrationTest {
             var pending = nodes(call(GET, "/vendor-applications?status=PENDING", admin, null, 200));
             long id = pending.stream().filter(item -> item.path("email").asText().equals(email))
                     .findFirst().orElseThrow().path("id").asLong();
+            String verificationToken = vendorVerificationToken(email);
+            publicPost("/api/v1/vendor-applications/verify-email",
+                    Map.of("token", verificationToken, "password", "Strong registration password"), 200);
             Object body = decision.equals("approve") ? Map.of("documentsVerified", true) : null;
             if (decision.equals("approve")) {
                 call(POST, "/vendor-applications/" + id + "/approve", admin, Map.of(), 400);
             }
-            call(POST, "/vendor-applications/" + id + "/" + decision, admin, body, 200);
-            assertWorkflowEmail(email, "We received your vendor application", null);
+            JsonNode reviewed = call(POST, "/vendor-applications/" + id + "/" + decision, admin, body, 200);
             if (decision.equals("approve")) {
-                assertWorkflowEmail(email, "Your vendor application was approved", "/login/vendor");
+                String username = reviewed.path("username").asText();
+                String token = assertVendorSetupEmail(email, "Your vendor application was approved", username);
+                String password = "New vendor setup password!";
+                publicPost("/api/auth/reset-password", Map.of("token", token, "password", password), 200);
+                publicPost("/api/auth/reset-password", Map.of("token", token, "password", password), 400);
+                JsonNode login = publicPost("/api/auth/login", Map.of("username", username, "password", password), 200);
+                assertThat(login.path("role").asText()).isEqualTo("VENDOR");
             } else {
                 assertWorkflowEmail(email, "Your vendor application was declined", null);
             }
@@ -1576,6 +1609,31 @@ class EventLifecycleApiIntegrationTest {
         org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.after(1000).never())
                 .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
                         notice -> "Quiet test notice".equals(notice.title())));
+    }
+
+    private String vendorVerificationToken(String recipient) {
+        String prefix = "/vendor-application/verify-email#token=";
+        var notice = accountEmail(recipient, "Verify your AICC vendor email");
+        assertThat(notice.path()).startsWith(prefix);
+        return notice.path().substring(prefix.length());
+    }
+
+    private String assertVendorSetupEmail(String recipient, String title, String username) {
+        var notice = accountEmail(recipient, title);
+        assertThat(notice.message()).contains("Your username is " + username + ".").contains("expires in 30 minutes");
+        String prefix = "/reset-password#token=";
+        assertThat(notice.path()).startsWith(prefix);
+        return notice.path().substring(prefix.length());
+    }
+
+    private com.aicc.eventmanagement.services.NotificationService.EmailRequested accountEmail(String recipient, String title) {
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000)).sendWorkflowNotification(
+                org.mockito.ArgumentMatchers.argThat(notice -> recipient.equals(notice.recipient())
+                        && title.equals(notice.title()) && notice.accountSecurity()));
+        var captured = org.mockito.ArgumentCaptor.forClass(com.aicc.eventmanagement.services.NotificationService.EmailRequested.class);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.atLeastOnce()).sendWorkflowNotification(captured.capture());
+        return captured.getAllValues().stream().filter(email -> recipient.equals(email.recipient())
+                && title.equals(email.title())).findFirst().orElseThrow();
     }
 
     private void assertWorkflowEmail(String recipient, String title, String path) {

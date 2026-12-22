@@ -15,10 +15,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +36,8 @@ class VendorApplicationServiceTest {
     @Mock private VendorRepository vendors;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private NotificationService notifications;
+    @Mock private PasswordRecoveryService passwordRecovery;
+    @Mock private ApplicationEventPublisher events;
     @InjectMocks private VendorApplicationService service;
 
     @Test
@@ -44,13 +46,13 @@ class VendorApplicationServiceTest {
         when(users.existsByEmail("applicant@example.test")).thenReturn(false);
         when(applications.existsByEmailIgnoreCaseAndStatus("applicant@example.test", VendorApplicationStatus.PENDING))
                 .thenReturn(false);
-        when(passwordEncoder.encode("password")).thenReturn("hashed-password");
         when(applications.save(any(VendorApplication.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(users.findByRoleOrderByUsernameAsc(Role.ADMIN)).thenReturn(List.of());
 
         VendorApplication saved = service.submit(request(), verifiedAt);
 
         assertThat(saved.getFaydaSandboxVerifiedAt()).isEqualTo(verifiedAt);
+        assertThat(saved.getPasswordHash()).isNull();
+        assertThat(saved.getEmailVerificationTokenHash()).hasSize(64);
         verify(applications).save(any(VendorApplication.class));
     }
 
@@ -69,6 +71,7 @@ class VendorApplicationServiceTest {
                 .passwordHash("hashed-password")
                 .status(VendorApplicationStatus.PENDING)
                 .faydaSandboxVerifiedAt(verifiedAt)
+                .emailVerifiedAt(verifiedAt)
                 .build();
         when(applications.findByIdForUpdate(12L)).thenReturn(Optional.of(application));
         when(users.existsByEmail("applicant@example.test")).thenReturn(false);
@@ -84,6 +87,7 @@ class VendorApplicationServiceTest {
         verify(users).save(savedUser.capture());
         assertThat(savedUser.getValue().getFaydaSandboxVerifiedAt()).isEqualTo(verifiedAt);
         assertThat(approved.getDocumentsVerifiedAt()).isNotNull();
+        verify(passwordRecovery).sendVendorSetupLink(savedUser.getValue(), "Your vendor application was approved");
     }
 
     @Test

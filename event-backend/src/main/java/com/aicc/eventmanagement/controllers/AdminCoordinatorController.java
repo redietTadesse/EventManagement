@@ -58,7 +58,7 @@ public class AdminCoordinatorController {
                 .build();
         try {
             User saved = users.save(user);
-            passwordRecovery.sendWelcomeLink(saved.getId());
+            passwordRecovery.sendStaffSetupLink(saved);
             return ResponseEntity.status(HttpStatus.CREATED).body(Coordinator.from(saved));
         } catch (DataIntegrityViolationException ex) {
             return conflict("That username or email address is already in use.");

@@ -145,6 +145,30 @@ class BookingAvailabilityIntegrationTest {
     }
 
     @Test
+    void oneDayBookingOnThe25thBlocksTheSameRoomOnThe26th() throws Exception {
+        LocalDate firstDate = LocalDate.now().plusMonths(2).withDayOfMonth(25);
+        long firstInquiry = createInquiry(firstDate, 100, "BANQUET");
+        var firstProposal = Map.of("venue", room03.getName(), "venueId", room03.getId(), "price", 50000,
+                "terms", "Standard AICC terms", "categories", List.of("venue"));
+        call(POST, "/inquiries/" + firstInquiry + "/proposal", coordinator, firstProposal, 200);
+        call(PATCH, "/inquiries/" + firstInquiry + "/accept", client, null, 200);
+        String receiptAt = signBothAndUploadReceipt(firstInquiry);
+        call(POST, "/inquiries/" + firstInquiry + "/booking-agreement/receipt/verify",
+                coordinator, Map.of("receiptUploadedAt", receiptAt), 200);
+
+        assertThat(bookings.findByVenueId(room03.getId()))
+                .extracting(VenueBooking::getBookingDate)
+                .containsExactlyInAnyOrder(firstDate.minusDays(1), firstDate, firstDate.plusDays(1));
+
+        long secondInquiry = createInquiry(firstDate.plusDays(1), 100, "BANQUET");
+        JsonNode blocked = call(POST, "/inquiries/" + secondInquiry + "/proposal", coordinator, firstProposal, 409);
+        assertThat(blocked.path("code").asText()).isEqualTo("PROPOSAL_VENUE_UNAVAILABLE");
+        call(POST, "/inquiries/" + secondInquiry + "/proposal", coordinator,
+                Map.of("venue", room05.getName(), "venueId", room05.getId(), "price", 50000,
+                        "terms", "Standard AICC terms", "categories", List.of("venue")), 200);
+    }
+
+    @Test
     void competingBufferOverlapAndBlackoutAreBlockedUntilHoldExpires() throws Exception {
         LocalDate firstDate = LocalDate.now().plusDays(70);
         // Second event starts 2 days after firstDate: its setup day (firstDate + 1) collides with first's teardown day.

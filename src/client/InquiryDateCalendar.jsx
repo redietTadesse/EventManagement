@@ -6,17 +6,19 @@ import { hasNoRecordedSetupCapacity, VenueAvailabilityReasons, VenueDayExplanati
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dayStyle = {
   available: 'bg-emerald-100 text-emerald-900',
+  tentative: 'bg-amber-100 text-amber-950',
   unavailable: 'bg-slate-200 text-slate-600 line-through',
   unknown: 'bg-white text-slate-700 border border-dashed border-slate-300',
   past: 'text-slate-400',
 };
 const dayLabel = {
   available: 'Venue available',
+  tentative: 'Tentative proposal',
   unavailable: 'No suitable venue available',
   unknown: 'Availability unknown',
   past: 'Date has passed or is today',
 };
-const dayMark = { available: '✓', unavailable: '×', unknown: '?', past: '' };
+const dayMark = { available: '✓', tentative: '•', unavailable: '×', unknown: '?', past: '' };
 
 export default function InquiryDateCalendar({ start, end, attendees, eventType, tableSetup, preferredVenueId, seatingInputId, onChange, readOnly = false, children }) {
   const now = new Date();
@@ -91,11 +93,13 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
   const preferredFit = rangeResult?.venues?.find(room => room.venueId === preferredVenueId);
   const monthLabel = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const offset = (month.getDay() + 6) % 7;
+  const visibleTentative = preferredVenueId == null ? tentative
+    : tentative.filter(row => String(row.venueId) === String(preferredVenueId));
 
   return (
     <fieldset className="mb-5 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
       <legend className="px-1 text-sm font-semibold text-slate-900">Event dates and venue availability</legend>
-      {tentative.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Some rooms have accepted proposals this month. These are tentative, so you can continue your request. A signed contract hold or confirmed booking will block those rooms.</p>}
+      {visibleTentative.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Yellow dates have tentative proposals. You can still send your request.</p>}
       {['exhibition', 'trade_show'].includes(eventType) && <p className="text-sm text-slate-600">Exhibition venue bookings cover at least seven days, including setup and takedown.</p>}
       {eventType === 'meeting' && <p className="text-sm text-slate-600">A one-day meeting reserves three days: one setup day, the meeting day, and one takedown day.</p>}
       <p className="text-sm text-slate-600">
@@ -140,12 +144,13 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
           const dailyAvailability = monthResult?.dates?.get(date);
           const available = blockedRangeStart ? false
             : date === start && !end && rangeResult?.available === true ? true : dailyAvailability;
-          const status = date <= today ? 'past' : available === undefined ? 'unknown' : available ? 'available' : 'unavailable';
+          const hasTentative = visibleTentative.some(row => date >= row.from && date <= row.through);
+          const availability = available === undefined ? 'unknown' : available ? 'available' : 'unavailable';
+          const status = date <= today ? 'past' : available && hasTentative ? 'tentative' : availability;
           const selected = Boolean(start && date >= start && date <= (end || start));
           const label = blockedRangeStart && end ? 'No suitable venue for the selected range' : dayLabel[status];
-          const isTentative=tentative.some(row=>date>=row.from&&date<=row.through);
-          const className = `min-h-9 rounded text-sm disabled:cursor-default ${isTentative&&status==='available'?'bg-amber-100 text-amber-950':dayStyle[status]} ${selected ? 'ring-2 ring-inset ring-indigo-600 font-bold' : ''}`;
-          const content = <>{day}{' '}<span aria-hidden="true" className="text-xs">{dayMark[status]}</span>{isTentative&&<span className="sr-only">Accepted proposal in progress; you may continue your inquiry.</span>}</>;
+          const className = `min-h-9 rounded text-sm disabled:cursor-default ${dayStyle[status]} ${selected ? 'ring-2 ring-inset ring-indigo-600 font-bold' : ''}`;
+          const content = <>{day}{' '}<span aria-hidden="true" className="text-xs">{dayMark[status]}</span></>;
           if (readOnly && status === 'unavailable') {
             return <button key={date} type="button" aria-label={`${date}, ${label}. Show reasons`}
               title={`${label}. Show reasons`} className={className}
@@ -174,7 +179,7 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
       {inspectedDate && <VenueDayExplanation key={`${inspectedDate}/${attendance}`} date={inspectedDate}
         attendees={attendance} eventType={eventType} tableSetup={tableSetup} seatingInputId={seatingInputId} onClose={() => setInspectedDate('')} />}
       <div className="flex flex-wrap gap-2 text-xs">
-        {['available', 'unavailable', 'unknown'].map((status) => (
+        {['available', 'tentative', 'unavailable', 'unknown'].map((status) => (
           <span key={status} className={`rounded px-2 py-1 ${status === 'unavailable' ? 'bg-slate-200 text-slate-600' : dayStyle[status]}`}>
             <span aria-hidden="true">{dayMark[status]} </span>{dayLabel[status]}
           </span>

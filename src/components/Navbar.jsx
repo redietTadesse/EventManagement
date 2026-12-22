@@ -2,7 +2,7 @@ import AppearanceChoice from './Appearance';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Dialog, Menu } from '@headlessui/react';
-import { ArrowRightStartOnRectangleIcon, EnvelopeIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArrowRightStartOnRectangleIcon, EnvelopeIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon, IdentificationIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
 import NotificationsBell from './NotificationsBell';
 import Brand from './Brand';
@@ -18,7 +18,12 @@ const navigation = {
     ['Plan & coordinate', [['/coordinator/venue-schedule', 'Venue schedule', BuildingOffice2Icon], ['/coordinator/calendar', 'Event calendar', CalendarDaysIcon], ['/coordinator/availability', 'Vendor availability', UsersIcon]]],
     ['Resources', [['/coordinator/venues', 'Venues', BuildingOffice2Icon], ['/coordinator/vendors', 'Vendors', UsersIcon], ['/coordinator/assistance', 'Updates & follow-ups', SparklesIcon]]],
   ],
-  VENDOR: [['My workspace', [['/vendor/dashboard', 'Overview', Squares2X2Icon], ['/vendor/assignments', 'My assignments', ClipboardDocumentListIcon], ['/vendor/open', 'Open requests', InboxStackIcon]]]],
+  VENDOR: [['My workspace', [
+    ['/vendor/dashboard', 'Overview', Squares2X2Icon],
+    ['/vendor/assignments', 'My assignments', ClipboardDocumentListIcon],
+    ['/vendor/open', 'Open requests', InboxStackIcon],
+    ['/vendor/fayda', 'Fayda verification', IdentificationIcon],
+  ]]],
   ADMIN: [
     ['Business', [['/admin/dashboard', 'Management overview', Squares2X2Icon]]],
     ['People & resources', [['/admin/coordinators', 'Coordinators', UsersIcon], ['/admin/vendor-applications', 'Vendor applications', InboxStackIcon], ['/admin/vendors', 'Vendors', ClipboardDocumentListIcon], ['/admin/venues', 'Venues', BuildingOffice2Icon]]],

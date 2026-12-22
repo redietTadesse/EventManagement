@@ -1,10 +1,10 @@
 -- AICC defense rehearsal data for MySQL 8 and AICC migrations through V50.
 -- Run with the dedicated defense database account and with outbound email disabled.
--- This script uses aicc_defense explicitly and contains fictional records only.
+-- This script uses aicc_events explicitly and contains fictional records only.
 -- Run once before rehearsal. A repeat does not rewind already played scenarios.
 -- Use mysql without --force so an error aborts the seed and rolls back the transaction.
 
-USE aicc_defense;
+USE aicc_events;
 
 -- Use the existing role accounts and names that identify sample records.
 SET @demo_client = (SELECT id FROM users WHERE username = 'test_client1');
@@ -17,7 +17,7 @@ SET @demo_venue = (SELECT id FROM venues WHERE name = 'Meeting Room 03' ORDER BY
 -- Fail before fixture writes if the migrated defense accounts and room are missing.
 DROP TEMPORARY TABLE IF EXISTS demo_seed_preflight;
 CREATE TEMPORARY TABLE demo_seed_preflight (fixtures_available INT NOT NULL);
-INSERT INTO demo_seed_preflight SELECT IF(DATABASE() = 'aicc_defense' AND @demo_client IS NOT NULL
+INSERT INTO demo_seed_preflight SELECT IF(DATABASE() = 'aicc_events' AND @demo_client IS NOT NULL
     AND @demo_coordinator IS NOT NULL AND @demo_vendor IS NOT NULL AND @demo_venue IS NOT NULL, 1, NULL);
 DROP TEMPORARY TABLE demo_seed_preflight;
 
@@ -164,7 +164,7 @@ INSERT INTO users (username, password_hash, email, full_name, role, is_active, f
 SELECT CONCAT('defense_', c.vendor_key), @demo_vendor_password_hash,
        CONCAT(c.vendor_key, '@aicc-defense.example.invalid'), c.name, 'VENDOR', TRUE, NOW()
 FROM demo_vendor_catalog c
-WHERE DATABASE() = 'aicc_defense' AND @demo_vendor_password_hash IS NOT NULL
+WHERE DATABASE() = 'aicc_events' AND @demo_vendor_password_hash IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM users u WHERE u.username = CONCAT('defense_', c.vendor_key)
                  OR u.email = CONCAT(c.vendor_key, '@aicc-defense.example.invalid'));
 
@@ -175,7 +175,7 @@ SELECT u.id, c.name, c.category,
 FROM demo_vendor_catalog c
 JOIN users u ON u.username = CONCAT('defense_', c.vendor_key)
             AND u.email = CONCAT(c.vendor_key, '@aicc-defense.example.invalid') AND u.role = 'VENDOR'
-WHERE DATABASE() = 'aicc_defense'
+WHERE DATABASE() = 'aicc_events'
   AND NOT EXISTS (SELECT 1 FROM vendors v WHERE v.user_id = u.id);
 
 DROP TEMPORARY TABLE IF EXISTS demo_vendor_ids;
@@ -216,7 +216,7 @@ SELECT @demo_client, 'Test Client One', @demo_coordinator, d.event_name, d.event
        IF(d.event_type = 'wedding', '["catering"]', '["av","photography"]'),
        IF(d.event_type = 'wedding', '["catering"]', '["av","photography"]'), 'EVENT_CREATED'
 FROM demo_reference_events d
-WHERE DATABASE() = 'aicc_defense' AND @demo_client IS NOT NULL AND @demo_coordinator IS NOT NULL
+WHERE DATABASE() = 'aicc_events' AND @demo_client IS NOT NULL AND @demo_coordinator IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM inquiries i WHERE i.client_id = @demo_client AND i.event_name = d.event_name);
 
 INSERT INTO events (inquiry_id, name, status, required_categories)
