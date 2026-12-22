@@ -10,16 +10,24 @@ import com.aicc.eventmanagement.payload.UserResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
 import com.aicc.eventmanagement.security.JwtUtils;
+import com.aicc.eventmanagement.services.LoginAttemptService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Duration;
 
 /**
  * Handles password sign-in and public client registration. Public registration can create client accounts
  * only; staff and vendor accounts are created through administrator workflows.
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -36,23 +44,65 @@ public class AuthController {
     @Autowired
     JwtUtils jwtUtils;
 
+    @Autowired
+    LoginAttemptService loginAttempts;
+
     /** Signs in active users; pending vendor applicants get a status message only when their password matches. */
     @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest) {
-        User user = userRepository.findByUsername(loginRequest.getUsername()).orElse(null);
+    public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest, HttpServletRequest request) {
+        String username = loginRequest.getUsername();
+        var locked = loginAttempts.lockRemaining(username);
+        if (locked.isPresent()) {
+            log.warn("Refused sign-in for locked username '{}' from {}", forLog(username), clientAddress(request));
+            return tooManyAttempts(locked.get());
+        }
+
+        User user = userRepository.findByUsername(username).orElse(null);
 
         if (user == null && isPendingVendorApplicant(loginRequest)) {
+            loginAttempts.recordSuccess(username);
             return ResponseEntity.status(403).body(
                     "Your vendor application is still awaiting approval. You can sign in once an administrator approves it.");
         }
 
         if (user == null || !encoder.matches(loginRequest.getPassword(), user.getPasswordHash())) {
+            boolean nowLocked = loginAttempts.recordFailure(username);
+            log.warn("Failed sign-in for username '{}' from {}", forLog(username), clientAddress(request));
+            if (nowLocked) {
+                Duration lock = loginAttempts.lockRemaining(username).orElse(Duration.ofMinutes(1));
+                log.warn("Username '{}' locked for {} minutes after repeated failed sign-ins",
+                        forLog(username), lock.toMinutes());
+                return tooManyAttempts(lock);
+            }
             return ResponseEntity.badRequest().body("Error: Invalid username or password!");
         }
+        loginAttempts.recordSuccess(username);
         if (!user.isActive()) return ResponseEntity.status(403).body("This account is inactive. Contact the administrator.");
 
         String jwt = jwtUtils.generateJwtToken(user.getUsername(), user.getRole().name(), user.getTokenVersion());
         return ResponseEntity.ok(new JwtResponse(jwt, UserResponse.from(user)));
+    }
+
+    private static ResponseEntity<String> tooManyAttempts(Duration remaining) {
+        long minutes = Math.max(1, (remaining.toSeconds() + 59) / 60);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, remaining.toSeconds())))
+                .body("Too many failed sign-in attempts. Try again in " + minutes
+                        + (minutes == 1 ? " minute." : " minutes."));
+    }
+
+    /** Keeps user-supplied text from forging extra log lines. */
+    private static String forLog(String value) {
+        if (value == null) return "";
+        String clean = value.replaceAll("[\\r\\n\\t]", "_");
+        return clean.length() > 60 ? clean.substring(0, 60) + "..." : clean;
+    }
+
+    /** Best-effort client address for logs; behind a proxy the forwarded header names the original client. */
+    private static String clientAddress(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        String remote = request.getRemoteAddr();
+        return forwarded == null || forwarded.isBlank() ? remote : forLog(forwarded) + " via " + remote;
     }
 
     // Only true when the password also matches, so this cannot be used to discover who has applied.
