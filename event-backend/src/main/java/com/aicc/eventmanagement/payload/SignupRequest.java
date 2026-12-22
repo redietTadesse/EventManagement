@@ -3,6 +3,7 @@ package com.aicc.eventmanagement.payload;
 import com.aicc.eventmanagement.enums.Role;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -14,6 +15,8 @@ public class SignupRequest {
     @Email(message = "Enter a valid email address.")
     @Size(max = 100, message = "Use an email address with at most 100 characters.")
     private String email;
+    @NotBlank(message = PasswordRules.MESSAGE)
+    @Pattern(regexp = PasswordRules.PATTERN, message = PasswordRules.MESSAGE)
     private String password;
     private String fullName;
     private Role role;

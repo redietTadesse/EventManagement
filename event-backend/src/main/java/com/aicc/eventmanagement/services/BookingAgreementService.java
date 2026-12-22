@@ -46,7 +46,8 @@ public class BookingAgreementService {
     public record View(String state, Terms terms, String revision, String clientSignature, Instant clientSignedAt,
                        String coordinatorSignature, Instant coordinatorSignedAt, Instant receiptUploadedAt,
                        String rejectionReason, Instant verifiedAt, boolean client, boolean canManage,
-                       String availabilityWarning, boolean paymentHoldActive, String savedSigningName) {
+                       String availabilityWarning, boolean paymentHoldActive, String savedSigningName,
+                       String receiptSource) {
         @com.fasterxml.jackson.annotation.JsonProperty("paymentDueAt")
         public Instant paymentDueAt() {
             if (clientSignedAt == null || coordinatorSignedAt == null) return null;
@@ -129,8 +130,22 @@ public class BookingAgreementService {
         return view(inquiry, user, agreement);
     }
 
+    /** Banks and payment platforms a client can name as the receipt's issuer; matches the client form. */
+    public static final java.util.Set<String> RECEIPT_SOURCES = java.util.Set.of(
+            "Commercial Bank of Ethiopia (CBE)", "Awash Bank", "Dashen Bank", "Bank of Abyssinia",
+            "Hibret Bank", "telebirr", "M-PESA", "Chapa", "Other");
+
     /** Stores a client receipt for coordinator review, allowing replacement after rejection. */
     public View upload(Long id, String username, byte[] contents) {
+        return upload(id, username, contents, null);
+    }
+
+    /** Stores a client receipt and the platform that issued it; the source is optional for older clients. */
+    public View upload(Long id, String username, byte[] contents, String receiptSource) {
+        String source = receiptSource == null || receiptSource.isBlank() ? null : receiptSource.strip();
+        if (source != null && !RECEIPT_SOURCES.contains(source)) {
+            throw error("Select the bank or payment platform that issued the receipt.");
+        }
         Inquiry inquiry = lock(id);
         User user = authorized(inquiry, username);
         if (user.getRole() != Role.CLIENT) throw new AccessDeniedException("Only the client may upload a receipt.");
@@ -139,6 +154,7 @@ public class BookingAgreementService {
             throw error("A receipt is already awaiting review.");
         }
         agreement.setReceiptType(fileType(contents));
+        agreement.setReceiptSource(source);
         agreement.setReceipt(contents);
         agreement.setReceiptUploadedAt(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
         agreement.setRejectionReason(null);
@@ -207,7 +223,7 @@ public class BookingAgreementService {
     private View view(Inquiry inquiry, User user, BookingAgreement agreement) {
         boolean client = user.getRole() == Role.CLIENT;
         if (agreement == null && inquiry.getStatus() != EventStatus.PROPOSAL_ACCEPTED) {
-            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client, null, false, null);
+            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client, null, false, null, null);
         }
         Terms terms;
         if (agreement == null) {
@@ -216,13 +232,13 @@ public class BookingAgreementService {
                 // Legacy/imported records may be accepted without a usable proposal.
                 // Reading status must remain possible; signing still validates currentTerms.
                 return new View("PROPOSAL_INCOMPLETE", null, null, null, null, null, null,
-                        null, null, null, client, !client, null, false, null);
+                        null, null, null, client, !client, null, false, null, null);
             }
         } else terms = decode(agreement.getTermsSnapshot());
         String revision = revision(agreement == null ? encode(terms) : agreement.getTermsSnapshot());
         if (agreement == null) {
             return new View("AWAITING_SIGNATURES", terms, revision, null, null, null, null, null, null, null, client, !client,
-                    availabilityWarning(terms), false, user.getSavedSigningName());
+                    availabilityWarning(terms), false, user.getSavedSigningName(), null);
         }
         String state = agreement.getVerifiedAt() != null ? "BOOKED"
                 : !matchesCurrentTerms(inquiry, agreement) ? "TERMS_CHANGED"
@@ -238,7 +254,8 @@ public class BookingAgreementService {
                 agreement.getCoordinatorSignature(), agreement.getCoordinatorSignedAt(), agreement.getReceiptUploadedAt(),
                 agreement.getRejectionReason(), agreement.getVerifiedAt(), client, !client,
                 state.equals("BOOKED") || state.equals("TERMS_CHANGED") || activeHold
-                        ? null : availabilityWarning(terms), activeHold, canSign ? user.getSavedSigningName() : null);
+                        ? null : availabilityWarning(terms), activeHold, canSign ? user.getSavedSigningName() : null,
+                agreement.getReceiptSource());
     }
 
     private boolean matchesCurrentTerms(Inquiry inquiry, BookingAgreement agreement) {

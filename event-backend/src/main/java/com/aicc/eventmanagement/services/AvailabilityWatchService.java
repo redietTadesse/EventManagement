@@ -84,7 +84,9 @@ public class AvailabilityWatchService {
     }
     private boolean closed(Inquiry inquiry) {
         return inquiry.getEvent() != null || !inquiry.getEventDate().isAfter(LocalDate.now())
-                || List.of(EventStatus.EVENT_CREATED, EventStatus.CANCELLED, EventStatus.CLOSED, EventStatus.COMPLETED, EventStatus.PROPOSAL_REJECTED).contains(inquiry.getStatus());
+                // Once a proposal is accepted the contract names the venue, so waiting for another room no longer applies.
+                || List.of(EventStatus.PROPOSAL_ACCEPTED, EventStatus.EVENT_CREATED, EventStatus.CANCELLED, EventStatus.CLOSED,
+                        EventStatus.COMPLETED, EventStatus.PROPOSAL_REJECTED).contains(inquiry.getStatus());
     }
     private Inquiry owned(Long id, String username) {
         var user = users.findByUsername(username).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));

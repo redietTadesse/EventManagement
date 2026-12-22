@@ -63,7 +63,9 @@ export default function VendorApplications() {
         try {
             const res = await api.post(
                 `/vendor-applications/${application.id}/${review.action === 'approve' ? 'approve' : 'reject'}`,
-                { note: note.trim() || null }
+                review.action === 'approve'
+                    ? { note: note.trim() || null, documentsVerified: verified }
+                    : { note: note.trim() || null }
             );
             setToast(
                 review.action === 'approve'
@@ -188,6 +190,7 @@ export default function VendorApplications() {
                                 {application.status !== 'PENDING' && (
                                     <p className="mt-3 text-sm text-slate-500">
                                         Reviewed {formatDate(application.reviewedAt)}
+                                        {application.documentsVerifiedAt ? ' · Documents verified in person' : ''}
                                         {application.reviewNote ? ` · ${application.reviewNote}` : ''}
                                         {application.vendorId && (
                                             <>

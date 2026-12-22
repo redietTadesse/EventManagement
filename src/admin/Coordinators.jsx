@@ -26,7 +26,7 @@ export default function Coordinators() {
     try {
       const { data } = await api.post('/admin/coordinators', Object.fromEntries(new FormData(form)));
       form.reset();
-      setNotice(`Coordinator account created for ${data.username}.`);
+      setNotice(`Coordinator account created for ${data.username}. They will get an email with a link to set their own password.`);
       reload();
     } catch (err) {
       setSaveError(err.response?.data?.message || 'Could not create the coordinator account.');
@@ -42,7 +42,7 @@ export default function Coordinators() {
         <CoordinatorWorkQueue />
         <form onSubmit={create} className="space-y-4 rounded-xl border bg-white p-6">
           <h2 className="font-semibold">Add coordinator</h2>
-          <p className="text-sm text-slate-600">Create an account for the Coordinator Portal. Use a unique password with 12–72 printable ASCII characters.</p>
+          <p className="text-sm text-slate-600">Create an account for the Coordinator Portal. Use a unique initial password of 12–72 characters; the coordinator is also emailed a link to choose their own.</p>
           <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-2">
             {fields.map(({ label, ...input }) => (
               <label key={input.name} className="space-y-1 text-sm font-medium">

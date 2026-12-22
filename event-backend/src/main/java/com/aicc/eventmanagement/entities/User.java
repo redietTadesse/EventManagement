@@ -60,6 +60,11 @@ public class User {
     @Builder.Default
     private boolean isActive = true;
 
+    /** When false, workflow notifications stay in the app only; security emails are still sent. */
+    @Column(name = "email_notifications", nullable = false)
+    @Builder.Default
+    private boolean emailNotifications = true;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
