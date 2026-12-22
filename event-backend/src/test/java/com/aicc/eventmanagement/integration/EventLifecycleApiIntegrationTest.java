@@ -32,7 +32,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -175,6 +180,12 @@ class EventLifecycleApiIntegrationTest {
         revision.put("eventName","Annual Health Conference");revision.put("expectedAttendees",120);
         revision.put("tableSetup","CLASSROOM");revision.put("eventDate",date.plusDays(30).toString());
         revision.put("endDate",date.plusDays(30).toString());
+        JsonNode unconfirmed = call(PUT,"/inquiries/"+inquiry+"/proposal",coordinator,revision,400);
+        assertThat(unconfirmed.path("code").asText()).isEqualTo("AGREEMENT_RESET_CONFIRMATION_REQUIRED");
+        JsonNode unchanged = call(GET,agreementPath(inquiry),client,null,200);
+        assertThat(unchanged.path("revision").asText()).isEqualTo(originalRevision);
+        assertThat(unchanged.path("paymentHoldActive").asBoolean()).isTrue();
+        revision.put("confirmAgreementReset",true);
         JsonNode changed=call(PUT,"/inquiries/"+inquiry+"/proposal",coordinator,revision,200);
         assertThat(changed.path("status").asText()).isEqualTo("PROPOSAL_SENT");
         assertThat(changed.path("proposalVersion").asInt()).isEqualTo(2);
@@ -1637,6 +1648,42 @@ class EventLifecycleApiIntegrationTest {
                         "consent", true, "rememberName", true), 200);
         assertThat(users.findById(client.getId()).orElseThrow().getSavedSigningName()).isEqualTo("Updated name");
         assertThat(call(GET, first, client, null, 200).path("clientSignature").asText()).isEqualTo("First name");
+    }
+
+    @Test
+    void uploadedSignatureIsValidatedAndCanBeReusedOnAnotherAgreement() throws Exception {
+        String path = agreementPath(acceptedInquiry());
+        String nextPath = agreementPath(acceptedInquiry());
+        String revision = call(GET, path, client, null, 200).path("revision").asText();
+        call(POST, path + "/signature", client,
+                Map.of("name", "Client", "revision", revision, "consent", true, "image", "aW52YWxpZA=="), 400);
+        assertThat(call(GET, path, client, null, 200).path("clientSignedAt").isNull()).isTrue();
+
+        var image = new BufferedImage(30, 12, BufferedImage.TYPE_INT_ARGB);
+        for (int x = 3; x < 25; x++) image.setRGB(x, x / 3, 0xff000000);
+        var output = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", output);
+        String encoded = Base64.getEncoder().encodeToString(output.toByteArray());
+        call(POST, path + "/signature", client,
+                Map.of("name", "Client", "revision", revision, "consent", true, "image", encoded, "rememberImage", true), 200);
+        JsonNode signed = call(POST, path + "/signature", coordinator,
+                Map.of("name", "Coordinator", "revision", revision, "consent", true, "image", encoded), 200);
+        assertThat(signed.path("state").asText()).isEqualTo("AWAITING_RECEIPT");
+        JsonNode saved = call(GET, path, client, null, 200);
+        for (String field : List.of("clientSignatureImage", "coordinatorSignatureImage")) {
+            byte[] stored = Base64.getDecoder().decode(saved.path(field).asText());
+            BufferedImage restored = ImageIO.read(new ByteArrayInputStream(stored));
+            assertThat(restored.getRGB(0, 0)).isEqualTo(0);
+            assertThat(restored.getRGB(9, 3)).isEqualTo(0xff000000);
+        }
+        JsonNode next = call(GET, nextPath, client, null, 200);
+        String savedImage = next.path("savedSignatureImage").asText();
+        assertThat(savedImage).isEqualTo(saved.path("clientSignatureImage").asText());
+        assertThat(next.path("clientSignatureImage").isNull()).isTrue();
+        assertThat(call(GET, nextPath, coordinator, null, 200).path("savedSignatureImage").isNull()).isTrue();
+        JsonNode reused = call(POST, nextPath + "/signature", client,
+                Map.of("name", "Client", "revision", next.path("revision").asText(), "consent", true, "image", savedImage), 200);
+        assertThat(reused.path("clientSignatureImage").asText()).isEqualTo(savedImage);
     }
 
     @Test

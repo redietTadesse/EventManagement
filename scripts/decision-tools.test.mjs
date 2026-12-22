@@ -71,7 +71,7 @@ api.defaults.adapter = async config => {
   if (config.url.endsWith('/proposal')) { sent.push(JSON.parse(config.data)); data = { id: 17, status: 'PROPOSAL_SENT' }; }
   return { data, status: 200, statusText: 'OK', headers: {}, config };
 };
-const mountComposer = () => render(h(BrowserRouter, null, h(ToastProvider, null, h(AppProvider, null, h(Composer, { inquiry, editMode: true, onCancel() {}, onSuccess() {} })))));
+const mountComposer = (record = inquiry) => render(h(BrowserRouter, null, h(ToastProvider, null, h(AppProvider, null, h(Composer, { inquiry: record, editMode: true, onCancel() {}, onSuccess() {} })))));
 const componentAdapter = api.defaults.adapter;
 afterEach(() => { cleanup(); sent = []; failAvailability = false; api.defaults.adapter = componentAdapter; localStorage.clear(); });
 test.after(async () => { await rm(bundle, { force: true }); dom.window.close(); });
@@ -99,6 +99,22 @@ test('proposal builder compares actual seating capacities and sends the reviewed
   assert.deepEqual(sent[0].categories, []);
   assert.equal(sent[0].expectedVersion, 3);
   assert.equal(JSON.parse(sent[0].venueDetails).capacity, 200);
+});
+
+test('drafting an accepted proposal revision waits for explicit confirmation before sending', async () => {
+  const user = userEvent.setup();
+  mountComposer({ ...inquiry, status: 'PROPOSAL_ACCEPTED' });
+  await screen.findAllByRole('heading', { name: 'Room A', level: 4 });
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  assert.ok(screen.getByText('Sending this revision releases any active venue hold.'));
+  const send = screen.getByRole('button', { name: 'Send revised proposal' });
+  assert.equal(send.disabled, true);
+  assert.equal(sent.length, 0);
+  await user.click(screen.getByRole('checkbox', { name: /I understand and want to send/ }));
+  await user.click(send);
+  await waitFor(() => assert.equal(sent.length, 1));
+  assert.equal(sent[0].confirmAgreementReset, true);
 });
 
 test('the proposal editor excludes the current inquiry from tentative venue warnings', async () => {
@@ -894,7 +910,7 @@ test('the handling coordinator can open the proposal editor from a signed contra
   }, '/coordinator/inquiries/17?section=agreement');
 
   const contract = await screen.findByRole('region', { name: 'Booking contract' });
-  const revise = await within(contract).findByRole('button', { name: 'Revise proposal' });
+  const revise = await within(contract).findByRole('button', { name: 'Draft revision' });
   const note = document.getElementById(revise.getAttribute('aria-describedby'));
   assert.match(note.textContent, /release.*venue hold/);
   assert.match(note.textContent, /receipt stays with the previous agreement/);
@@ -1031,6 +1047,37 @@ test('reusing a signing name still requires consent, and a different name is sav
   await user.click(submit);
   await waitFor(() => assert.equal(writes.length, 1));
   assert.deepEqual(writes[0], { name: 'Demo Signer Jr', revision: 'current-terms', consent: true, rememberName: true });
+});
+
+test('a saved signature must be selected and consented to for a new agreement', async () => {
+  const user = userEvent.setup();
+  const savedImage = 'c2lnbmF0dXJl';
+  const writes = [];
+  let contract = { ...receiptContract, state: 'AWAITING_SIGNATURES', revision: 'new-terms', savedSignatureImage: savedImage };
+  api.defaults.adapter = async config => {
+    if (config.method === 'post') {
+      const signature = JSON.parse(config.data);
+      writes.push(signature);
+      contract = { ...contract, clientSignedAt: '2027-01-01T09:30:00Z', clientSignature: signature.name, clientSignatureImage: signature.image };
+    }
+    return { data: contract, status: 200, headers: {}, config };
+  };
+  mountAgreement();
+  const saved = await screen.findByRole('button', { name: 'Use saved signature' });
+  await user.type(screen.getByRole('textbox', { name: 'Full name to sign' }), 'Demo Signer');
+  await user.click(screen.getByRole('checkbox', { name: /I agree to these terms/ }));
+  await user.click(saved);
+  assert.ok(screen.getByAltText('Extracted signature preview'));
+  const submit = screen.getByRole('button', { name: 'Sign contract' });
+  assert.equal(submit.disabled, true);
+  const consent = screen.getByRole('checkbox', { name: /intend this image to be my signature/ });
+  assert.equal(consent.checked, false);
+  await user.click(consent);
+  await user.click(submit);
+  assert.ok(await screen.findByAltText('Client handwritten signature'));
+  assert.deepEqual(writes, [{
+    name: 'Demo Signer', consent: true, rememberName: false, image: savedImage, rememberImage: false, revision: 'new-terms',
+  }]);
 });
 
 test('receipt upload requires a source and carries it into the saved client and coordinator views', async () => {

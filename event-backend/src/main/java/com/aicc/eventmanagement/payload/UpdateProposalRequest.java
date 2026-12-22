@@ -20,6 +20,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class UpdateProposalRequest {
     private Integer expectedVersion;
+    private boolean confirmAgreementReset;
     @jakarta.validation.constraints.Size(max=200)
     private String eventName;
     @jakarta.validation.constraints.Future

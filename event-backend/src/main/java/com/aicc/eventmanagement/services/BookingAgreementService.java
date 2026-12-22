@@ -15,11 +15,16 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +34,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 @Transactional
 public class BookingAgreementService {
+    private static final int MAX_SIGNATURE_BYTES = 256 * 1024;
+
     private final InquiryRepository inquiries;
     private final BookingAgreementRepository agreements;
     private final UserRepository users;
@@ -46,7 +53,8 @@ public class BookingAgreementService {
     public record View(String state, Terms terms, String revision, String clientSignature, Instant clientSignedAt,
                        String coordinatorSignature, Instant coordinatorSignedAt, Instant receiptUploadedAt,
                        String rejectionReason, Instant verifiedAt, boolean client, boolean canManage,
-                       String availabilityWarning, boolean paymentHoldActive, String savedSigningName) {
+                       String availabilityWarning, boolean paymentHoldActive, String savedSigningName,
+                       byte[] clientSignatureImage, byte[] coordinatorSignatureImage, byte[] savedSignatureImage) {
         @com.fasterxml.jackson.annotation.JsonProperty("paymentDueAt")
         public Instant paymentDueAt() {
             if (clientSignedAt == null || coordinatorSignedAt == null) return null;
@@ -78,7 +86,8 @@ public class BookingAgreementService {
     }
 
     /** Records a party's signature and starts the venue hold when both signatures exist. */
-    public View sign(Long id, String username, String signature, String revision, boolean rememberName) {
+    public View sign(Long id, String username, String signature, String revision, boolean rememberName,
+                     String image, boolean rememberImage) {
         Inquiry inquiry = lock(id);
         User user = authorized(inquiry, username);
         requireAccepted(inquiry);
@@ -97,16 +106,21 @@ public class BookingAgreementService {
             throw error("The signed terms differ from the current proposal. Ask the coordinator to review the booking.");
         }
         boolean signedBefore = agreement.getClientSignedAt() != null && agreement.getCoordinatorSignedAt() != null;
-        boolean addedSignature = false;
-        if (user.getRole() == Role.CLIENT && agreement.getClientSignedAt() == null) {
-            agreement.setClientSignature(name);
-            agreement.setClientSignedAt(Instant.now());
-            addedSignature = true;
-        } else if (user.getRole() == Role.COORDINATOR && agreement.getCoordinatorSignedAt() == null) {
-            agreement.setCoordinatorSignature(name);
-            agreement.setCoordinatorSignedBy(user.getId());
-            agreement.setCoordinatorSignedAt(Instant.now());
-            addedSignature = true;
+        boolean client = user.getRole() == Role.CLIENT;
+        boolean addedSignature = (client ? agreement.getClientSignedAt() : agreement.getCoordinatorSignedAt()) == null;
+        if (addedSignature) {
+            byte[] signatureImage = signaturePng(image);
+            if (client) {
+                agreement.setClientSignature(name);
+                agreement.setClientSignatureImage(signatureImage);
+                agreement.setClientSignedAt(Instant.now());
+            } else {
+                agreement.setCoordinatorSignature(name);
+                agreement.setCoordinatorSignatureImage(signatureImage);
+                agreement.setCoordinatorSignedBy(user.getId());
+                agreement.setCoordinatorSignedAt(Instant.now());
+            }
+            if (rememberImage && signatureImage != null) user.setSavedSignatureImage(signatureImage);
         }
         agreements.save(agreement);
         if (addedSignature && user.getRole() == Role.CLIENT && inquiry.getCoordinator() != null) {
@@ -127,6 +141,34 @@ public class BookingAgreementService {
             user.setSavedSigningName(name);
         }
         return view(inquiry, user, agreement);
+    }
+
+    private byte[] signaturePng(String image) {
+        if (image == null) return null;
+        String invalid = "The signature image is invalid. Choose the image again before signing.";
+        if (image.length() > ((MAX_SIGNATURE_BYTES + 2) / 3) * 4) throw error(invalid);
+        try {
+            byte[] bytes = Base64.getDecoder().decode(image);
+            if (bytes.length > MAX_SIGNATURE_BYTES) throw error(invalid);
+            try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+                var readers = ImageIO.getImageReaders(input);
+                if (!readers.hasNext()) throw error(invalid);
+                var reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    if (!"png".equalsIgnoreCase(reader.getFormatName())
+                            || reader.getWidth(0) > 640 || reader.getHeight(0) > 240) throw error(invalid);
+                    var output = new ByteArrayOutputStream();
+                    ImageIO.write(reader.read(0), "png", output);
+                    if (output.size() > MAX_SIGNATURE_BYTES) throw error(invalid);
+                    return output.toByteArray();
+                } finally {
+                    reader.dispose();
+                }
+            }
+        } catch (IOException | IllegalArgumentException ex) {
+            throw error(invalid);
+        }
     }
 
     /** Stores a client receipt for coordinator review, allowing replacement after rejection. */
@@ -207,7 +249,8 @@ public class BookingAgreementService {
     private View view(Inquiry inquiry, User user, BookingAgreement agreement) {
         boolean client = user.getRole() == Role.CLIENT;
         if (agreement == null && inquiry.getStatus() != EventStatus.PROPOSAL_ACCEPTED) {
-            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client, null, false, null);
+            return new View("NOT_AVAILABLE", null, null, null, null, null, null, null, null, null, client, !client,
+                    null, false, null, null, null, null);
         }
         Terms terms;
         if (agreement == null) {
@@ -216,13 +259,13 @@ public class BookingAgreementService {
                 // Legacy/imported records may be accepted without a usable proposal.
                 // Reading status must remain possible; signing still validates currentTerms.
                 return new View("PROPOSAL_INCOMPLETE", null, null, null, null, null, null,
-                        null, null, null, client, !client, null, false, null);
+                        null, null, null, client, !client, null, false, null, null, null, null);
             }
         } else terms = decode(agreement.getTermsSnapshot());
         String revision = revision(agreement == null ? encode(terms) : agreement.getTermsSnapshot());
         if (agreement == null) {
             return new View("AWAITING_SIGNATURES", terms, revision, null, null, null, null, null, null, null, client, !client,
-                    availabilityWarning(terms), false, user.getSavedSigningName());
+                    availabilityWarning(terms), false, user.getSavedSigningName(), null, null, user.getSavedSignatureImage());
         }
         String state = agreement.getVerifiedAt() != null ? "BOOKED"
                 : !matchesCurrentTerms(inquiry, agreement) ? "TERMS_CHANGED"
@@ -238,7 +281,9 @@ public class BookingAgreementService {
                 agreement.getCoordinatorSignature(), agreement.getCoordinatorSignedAt(), agreement.getReceiptUploadedAt(),
                 agreement.getRejectionReason(), agreement.getVerifiedAt(), client, !client,
                 state.equals("BOOKED") || state.equals("TERMS_CHANGED") || activeHold
-                        ? null : availabilityWarning(terms), activeHold, canSign ? user.getSavedSigningName() : null);
+                        ? null : availabilityWarning(terms), activeHold, canSign ? user.getSavedSigningName() : null,
+                agreement.getClientSignatureImage(), agreement.getCoordinatorSignatureImage(),
+                canSign ? user.getSavedSignatureImage() : null);
     }
 
     private boolean matchesCurrentTerms(Inquiry inquiry, BookingAgreement agreement) {

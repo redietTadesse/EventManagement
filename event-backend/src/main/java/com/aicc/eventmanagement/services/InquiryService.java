@@ -619,6 +619,13 @@ public class InquiryService {
         if (request.getExpectedVersion() != null && request.getExpectedVersion() != inquiry.getProposalVersion())
             throw new BusinessException("This proposal changed. Refresh before editing.", "STALE_PROPOSAL");
 
+        var agreement = bookingAgreements.findById(id).orElse(null);
+        if (agreement != null && (agreement.getClientSignedAt() != null || agreement.getCoordinatorSignedAt() != null)
+                && !request.isConfirmAgreementReset()) {
+            throw new BusinessException("Confirm that sending this revision releases any venue hold and requires both parties to sign again.",
+                    "AGREEMENT_RESET_CONFIRMATION_REQUIRED");
+        }
+
         if (request.getEventDate() != null) inquiry.setEventDate(request.getEventDate());
         if (request.getEndDate() != null) inquiry.setEndDate(request.getEndDate());
         if (request.getExpectedAttendees() != null) inquiry.setExpectedAttendees(request.getExpectedAttendees());
@@ -630,7 +637,6 @@ public class InquiryService {
         var revision = new com.aicc.eventmanagement.entities.ProposalRevision();
         revision.setInquiryId(id); revision.setRevisionNumber(inquiry.getProposalVersion());
         revision.setProposalJson(inquiry.getProposal() == null ? "null" : inquiry.getProposal()); revision.setCreatedAt(LocalDateTime.now());
-        var agreement = bookingAgreements.findById(id).orElse(null);
         if (agreement != null) {
             if (agreement.getVerifiedAt() != null) throw new BusinessException("Use the event change process for a booked event.", "ALREADY_BOOKED");
             try { revision.setAgreementArchive(objectMapper.writeValueAsString(agreement)); }

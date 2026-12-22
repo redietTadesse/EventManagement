@@ -158,7 +158,7 @@ export default function InquiryDetail() {
       </section>
       <section role="tabpanel" id="booking-panel-proposal" aria-labelledby="booking-tab-proposal" hidden={section !== 'proposal'}>
         {((canPrepare || editingProposal) ? <div className="composer-host"><RichProposalForm key={`${id}-${inquiry.proposalVersion}-${composerSession}`} inquiry={inquiry} editMode={editingProposal} onSuccess={() => { setEditingProposal(false); loadInquiry(); }} onCancel={() => { setEditingProposal(false); setComposerSession(value => value + 1); selectSection('request'); }} /></div> : inquiry.proposal ? <ProposalReview key={`${inquiry.id}-${inquiry.proposalVersion}`} inquiry={inquiry}>
-          {canRevise && <button type="button" className="btn-outline" onClick={startProposalRevision}>Revise proposal</button>}
+          {canRevise && <button type="button" className="btn-outline" onClick={startProposalRevision}>Draft revision</button>}
         </ProposalReview> : <div className="case-panel"><p className="text-sm text-slate-600">A proposal has not been sent yet.</p></div>)}
       </section>
       <section role="tabpanel" id="booking-panel-agreement" aria-labelledby="booking-tab-agreement" hidden={section !== 'agreement'}>

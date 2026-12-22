@@ -48,6 +48,8 @@ export default function ProposalComposer(props) {
 }
 
 function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode = false, storageKey }) {
+  const requiresResetConfirmation = editMode && inquiry.status === 'PROPOSAL_ACCEPTED';
+  const [confirmAgreementReset, setConfirmAgreementReset] = useState(false);
   const { sendProposal, updateProposal } = useApp();
   const [savedDraft] = useState(() => readSavedDraft(storageKey));
   const [draft, setDraft] = useState(() => savedDraft?.draft ?? initialProposalDraft(inquiry, editMode));
@@ -162,7 +164,12 @@ function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode 
     return () => { clearTimeout(timer); controller.abort(); };
   }, [criteria, validDates, inquiry.eventType]);
 
-  function goTo(index) { setStep(index); setAttempted(false); setTimeout(() => panel.current?.focus(), 0); }
+  function goTo(index) {
+    setStep(index);
+    setAttempted(false);
+    setConfirmAgreementReset(false);
+    setTimeout(() => panel.current?.focus(), 0);
+  }
   function next() {
     setAttempted(true);
     if (step === 0 && !venueReady || step === 1 && checks.services) return;
@@ -190,10 +197,12 @@ function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode 
 
   async function send() {
     setAttempted(true);
-    if (!valid || !payload || sending) return;
+    if (!valid || !payload || sending || (requiresResetConfirmation && !confirmAgreementReset)) return;
     setSending(true); setError('');
     try {
-      const saved = editMode ? await updateProposal(inquiry.id, payload) : await sendProposal(inquiry.id, payload);
+      const saved = editMode
+        ? await updateProposal(inquiry.id, requiresResetConfirmation ? { ...payload, confirmAgreementReset } : payload)
+        : await sendProposal(inquiry.id, payload);
       initial.current = JSON.stringify(draft);
       removeSavedDraft();
       (onSuccess || onSubmit)?.(saved);
@@ -272,13 +281,20 @@ function ProposalDraftEditor({ inquiry, onSuccess, onSubmit, onCancel, editMode 
       </>}
       {step === 2 && <>
         <div className="composer-section-heading"><span>03 / READY FOR THE CLIENT</span><h3>Read it as your client would.</h3><p>Check the complete offer before a new proposal version is sent.</p></div>
-        {editMode && <div className="composer-revision-warning"><ExclamationTriangleIcon /><div><strong>The client will need to agree again.</strong><p>A revision replaces the current acceptance, contract signatures and payment hold. Previous versions stay in the history.</p></div></div>}
+        {requiresResetConfirmation && <div className="composer-revision-warning"><ExclamationTriangleIcon /><div>
+          <strong>Sending this revision releases any active venue hold.</strong>
+          <p>The client must accept the revised proposal and both parties must sign again. The previous agreement stays in the history.</p>
+          <label className="mt-2 flex items-start gap-2">
+            <input type="checkbox" checked={confirmAgreementReset} onChange={event => setConfirmAgreementReset(event.target.checked)} />
+            I understand and want to send the revision.
+          </label>
+        </div></div>}
         <article className="composer-client-preview"><div className="composer-preview-top"><span>AICC / PROPOSAL PREVIEW</span><span>{editMode ? 'Revised offer' : 'New offer'}</span></div><h3>{draft.eventName || 'Event name needed'}</h3><p>Prepared for {inquiry.clientName}</p><dl><div><dt>Venue</dt><dd>{selected?.name || 'Choose an available room'}</dd></div><div><dt>Event dates</dt><dd>{dateRange(draft.eventDate, draft.endDate)}</dd></div><div><dt>Guests & setup</dt><dd>{draft.expectedAttendees} · {proposalLabel(draft.tableSetup)}</dd></div><div><dt>Full venue window</dt><dd>{window ? dateRange(window.from, window.through) : 'Not yet checked'}</dd></div><div className="composer-wide"><dt>Included services</dt><dd>{draft.categories.length ? draft.categories.map(proposalLabel).join(', ') : 'No services selected'}</dd></div><div className="composer-wide"><dt>Preferred vendors, in order</dt><dd>{draft.categories.filter(category => draft.vendorShortlist[category]?.length).map(category => <p key={category}>{proposalLabel(category)}: {draft.vendorShortlist[category].map(id => vendorNames[id] || 'Vendor #' + id).join(' → ')}</p>)}{!draft.categories.some(category => draft.vendorShortlist[category]?.length) && 'No preferences — eligible vendors will be selected later'}</dd></div></dl><div className="composer-quote"><span>Total quoted</span><strong>{proposalMoney(draft.customPrice || null)}</strong></div><div className="composer-preview-terms"><h4>Terms and conditions</h4><p>{draft.terms || 'Terms needed'}</p></div></article>
         {changes && <section className="composer-change-review"><h4>What changes from the last proposal?</h4>{changes.changes.length ? <ul>{changes.changes.map(change => <li key={change.label}><strong>{change.label}</strong><span>{change.before}</span><ArrowRightIcon /><span>{change.after}</span></li>)}</ul> : <p>No differences found in the comparable saved fields.</p>}{changes.missing.length > 0 && <p className="composer-service-note">Some older fields were not recorded. Check the full preview above.</p>}</section>}
         {!valid && <div className="composer-error"><strong>Resolve these before sending</strong><ul>{Object.values(checks).map(message => <li key={message}>{message}</li>)}</ul><button type="button" onClick={() => goTo(checks.services && Object.keys(checks).length === 1 ? 1 : 0)} className="underline">Return to the details</button></div>}
       </>}
       </fieldset>
-      <footer className="composer-footer"><button type="button" className="btn-outline" disabled={sending} onClick={() => step ? goTo(step - 1) : dirty || savedAt ? setDiscard(true) : onCancel?.()}><ArrowLeftIcon />{step ? 'Back' : 'Close'}</button><span>{step === 2 ? 'Sending does not book the venue.' : 'Nothing is sent until the final review.'}</span>{step < 2 ? <button type="button" className="btn-primary" onClick={next}>Continue<ArrowRightIcon /></button> : <button type="button" className="btn-primary" disabled={!valid || sending} onClick={send}>{sending ? 'Sending proposal…' : editMode ? 'Send revised proposal' : 'Send proposal'}<PaperAirplaneIcon /></button>}</footer>
+      <footer className="composer-footer"><button type="button" className="btn-outline" disabled={sending} onClick={() => step ? goTo(step - 1) : dirty || savedAt ? setDiscard(true) : onCancel?.()}><ArrowLeftIcon />{step ? 'Back' : 'Close'}</button><span>{step === 2 ? 'Sending does not book the venue.' : 'Nothing is sent until the final review.'}</span>{step < 2 ? <button type="button" className="btn-primary" onClick={next}>Continue<ArrowRightIcon /></button> : <button type="button" className="btn-primary" disabled={!valid || sending || (requiresResetConfirmation && !confirmAgreementReset)} onClick={send}>{sending ? 'Sending proposal…' : editMode ? 'Send revised proposal' : 'Send proposal'}<PaperAirplaneIcon /></button>}</footer>
     </section><aside className="composer-brief"><p className="eyebrow">The client’s recorded requirements</p><h3>{inquiry.eventName || 'Event request'}</h3><p>{inquiry.clientName} · #{inquiry.id}</p><dl><div><dt>Requested dates</dt><dd>{dateRange(inquiry.eventDate, inquiry.endDate)}</dd></div><div><dt>Attendance</dt><dd>{inquiry.expectedAttendees} guests</dd></div><div><dt>Seating</dt><dd>{proposalLabel(inquiry.tableSetup)}</dd></div><div><dt>Requested services</dt><dd>{inquiry.requestedCategories?.length ? inquiry.requestedCategories.map(proposalLabel).join(', ') : 'No services selected'}</dd></div></dl><PreferenceSummary inquiry={inquiry} />{inquiry.requirements && <details><summary>Additional requirements</summary><p>{inquiry.requirements}</p></details>}<div className="composer-live-plan"><span>YOUR CURRENT PLAN</span><h4>{selected?.name || 'Choose a room'}</h4><p>{draft.expectedAttendees} guests · {proposalLabel(draft.tableSetup)}</p>{capacity != null && <p>{capacity} seats in this setup</p>}{window && <><strong>{window.days}-day venue window</strong><p>{dateRange(window.from, window.through)}</p></>}<strong>{draft.customPrice ? proposalMoney(draft.customPrice) : 'Total to be entered'}</strong></div><p className="composer-brief-note">Availability is checked again when the booking is made. This preview creates no reservation.</p></aside></div>
     <VenueComparisonDialog open={showComparison} onClose={() => setShowComparison(false)} venues={comparisonRooms} plan={{ ...draft, eventType: inquiry.eventType }} onChoose={venue => { update('venueId', String(venue.id)); setShowComparison(false); }} />
     <Dialog open={discard} onClose={setDiscard} className="relative z-[80]">

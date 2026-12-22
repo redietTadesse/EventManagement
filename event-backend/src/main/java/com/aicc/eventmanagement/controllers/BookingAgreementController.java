@@ -22,7 +22,8 @@ import java.io.IOException;
 public class BookingAgreementController {
     private final BookingAgreementService agreements;
 
-    public record Signature(String name, String revision, boolean consent, boolean rememberName) {}
+    public record Signature(String name, String revision, boolean consent, boolean rememberName,
+                            String image, boolean rememberImage) {}
     public record Rejection(String reason, String receiptUploadedAt) {}
     public record Verification(String receiptUploadedAt) {}
 
@@ -39,7 +40,8 @@ public class BookingAgreementController {
             throw new com.aicc.eventmanagement.exceptions.BusinessException(
                     "Confirm that you agree to the terms before signing.", "SIGNATURE_CONSENT_REQUIRED");
         }
-        return agreements.sign(id, user.getUsername(), signature.name(), signature.revision(), signature.rememberName());
+        return agreements.sign(id, user.getUsername(), signature.name(), signature.revision(),
+                signature.rememberName(), signature.image(), signature.rememberImage());
     }
 
     @PostMapping(value = "/receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

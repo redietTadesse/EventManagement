@@ -18,8 +18,12 @@ public class BookingAgreement {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String termsSnapshot;
     private String clientSignature;
+    @Column(columnDefinition = "MEDIUMBLOB")
+    private byte[] clientSignatureImage;
     private Instant clientSignedAt;
     private String coordinatorSignature;
+    @Column(columnDefinition = "MEDIUMBLOB")
+    private byte[] coordinatorSignatureImage;
     private Instant coordinatorSignedAt;
     private Long coordinatorSignedBy;
     @Basic(fetch = FetchType.LAZY)

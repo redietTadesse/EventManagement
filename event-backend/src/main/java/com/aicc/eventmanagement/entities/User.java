@@ -42,6 +42,10 @@ public class User {
     @Column(name = "saved_signing_name", length = 120)
     private String savedSigningName;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(columnDefinition = "MEDIUMBLOB")
+    private byte[] savedSignatureImage;
+
     private String phone;
     @com.fasterxml.jackson.annotation.JsonIgnore
     @Column(name="google_subject",unique=true)
