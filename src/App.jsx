@@ -50,6 +50,7 @@ const VendorApplications = lazy(() => import('./admin/VendorApplications'));
 const VendorForm = lazy(() => import('./admin/VendorForm'));
 const VendorDetail = lazy(() => import('./admin/VendorDetail'));
 const AdminVenues = lazy(() => import('./admin/Venues'));
+const TerminatedVendors = lazy(() => import('./admin/TerminatedVendors'));
 
 function AppRoutes() {
   return (
@@ -107,6 +108,7 @@ function AppRoutes() {
         <Route path="/admin/vendors/new" element={<VendorForm />} />
         <Route path="/admin/vendors/:id/edit" element={<VendorForm />} />
         <Route path="/admin/vendors/:id" element={<VendorDetail />} />
+        <Route path="/admin/terminated-vendors" element={<TerminatedVendors />} />
         <Route path="/admin/venues" element={<AdminVenues />} />
       </Route>
 

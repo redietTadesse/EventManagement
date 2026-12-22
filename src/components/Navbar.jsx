@@ -26,7 +26,13 @@ const navigation = {
   ]]],
   ADMIN: [
     ['Business', [['/admin/dashboard', 'Management overview', Squares2X2Icon]]],
-    ['People & resources', [['/admin/coordinators', 'Coordinators', UsersIcon], ['/admin/vendor-applications', 'Vendor applications', InboxStackIcon], ['/admin/vendors', 'Vendors', ClipboardDocumentListIcon], ['/admin/venues', 'Venues', BuildingOffice2Icon]]],
+    ['People & resources', [
+      ['/admin/coordinators', 'Coordinators', UsersIcon],
+      ['/admin/vendor-applications', 'Vendor applications', InboxStackIcon],
+      ['/admin/vendors', 'Vendors', ClipboardDocumentListIcon],
+      ['/admin/terminated-vendors', 'Terminated vendors', ExclamationTriangleIcon],
+      ['/admin/venues', 'Venues', BuildingOffice2Icon],
+    ]],
   ],
 };
 const roleLabels = { CLIENT: 'Client', COORDINATOR: 'Coordinator', VENDOR: 'Vendor', ADMIN: 'Administration' };
@@ -50,10 +56,13 @@ export default function Navbar({ title }) {
   const closeNavigation = () => { setOpen(false); setPageSearch(''); };
   useEffect(() => { closeNavigation(); }, [location.pathname, location.search]);
   useEffect(() => {
-    if (currentUser?.role !== 'COORDINATOR') return;
+    if (!['COORDINATOR', 'ADMIN'].includes(currentUser?.role)) return;
     let cancelled = false;
     const refresh = async () => {
-      try { const { data } = await api.get('/incidents/pending/count'); if (!cancelled) setPendingIncidents(Number(data) || 0); } catch { /* Keep navigation available when the count cannot load. */ }
+      try {
+        const { data } = await api.get('/incidents/pending/count');
+        if (!cancelled) setPendingIncidents(Number(data) || 0);
+      } catch {}
     };
     refresh();
     const timer = setInterval(refresh, 60000);

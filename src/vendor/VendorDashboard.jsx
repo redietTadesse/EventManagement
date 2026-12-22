@@ -12,9 +12,7 @@ const formatDate = (value) => {
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    year: 'numeric', month: 'short', day: 'numeric',
   }).format(date);
 };
 
@@ -73,11 +71,8 @@ export default function VendorDashboard() {
         <div className="space-y-6">
           <Skeleton className="h-8 w-64" />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
-            <Skeleton className="h-20" />
+            <Skeleton className="h-20" /><Skeleton className="h-20" /><Skeleton className="h-20" />
+            <Skeleton className="h-20" /><Skeleton className="h-20" />
           </div>
           <Skeleton className="h-32" />
           <Skeleton className="h-32" />
@@ -90,7 +85,8 @@ export default function VendorDashboard() {
   const accepted = assignments.filter(a => a.status === 'ACCEPTED');
   const insuranceExpiryDate = profile?.insuranceExpiryDate?.slice(0, 10);
   const insuranceExpired = insuranceExpiryDate && insuranceExpiryDate < getLocalDate();
-  const isFlagged = Boolean(profile?.flaggedForDeactivation);
+  const isTerminated = Boolean(profile?.flaggedForDeactivation);
+  const isDisabled = profile?.active === false && !isTerminated;
 
   const upcoming = accepted.filter(item => item.eventDate >= getLocalDate())
     .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
@@ -100,11 +96,22 @@ export default function VendorDashboard() {
   const selected = rows.find(item => item.id === selectedId) || rows[0];
   return <Layout title="Vendor overview"><div className="space-y-6">
     <header className="desk-mast"><div><h1>Vendor assignments</h1><span>{profile?.companyName || currentUser?.fullName}</span></div>
-      <div className="mast-actions"><Link className="btn-primary" to="/vendor/open">Find open requests <ArrowRightIcon/></Link></div></header>
-    {isFlagged && <div className="rounded-xl border border-rose-300 bg-rose-50 p-5" role="alert"><h2 className="font-semibold text-rose-900">Your vendor account needs review</h2><p className="mt-2 text-sm text-rose-800">Your account has confirmed reports of missed events. AICC will review these before deciding on any account changes. Contact AICC with supporting information if a report is incorrect.</p></div>}
+      <div className="mast-actions">{!isTerminated && !isDisabled && <Link className="btn-primary" to="/vendor/open">Find open requests <ArrowRightIcon/></Link>}</div></header>
+    {isTerminated && <div className="rounded-xl border-2 border-rose-300 bg-rose-50 p-5" role="alert">
+      <h2 className="font-semibold text-rose-900">Your account has been terminated</h2>
+      <p className="mt-2 text-sm text-rose-800">Your vendor account has been terminated due to repeated confirmed no-show reports.</p>
+      <p className="mt-2 text-sm text-rose-800"><strong>To appeal this decision:</strong> contact the administrator at{' '}
+        <a href="mailto:admin@aicc.et" className="font-medium underline">admin@aicc.et</a> to schedule an in-person meeting and discuss your case. If the administrator determines the termination was made in error, they can reactivate your account.</p>
+      <p className="mt-2 text-sm text-rose-800">While terminated, you will not receive new vendor assignments and will not appear as available to coordinators or clients.</p>
+    </div>}
+    {isDisabled && <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-5" role="alert">
+      <h2 className="font-bold text-amber-900">Your account is currently disabled</h2>
+      <p className="mt-2 text-sm text-amber-800">Contact the administrator at{' '}
+        <a href="mailto:admin@aicc.et" className="font-medium underline">admin@aicc.et</a> for assistance.</p>
+    </div>}
     {(profileError || assignmentsError) && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
       {profileError || assignmentsError}
-      <button type="button" onClick={() => { setLoading(true); setReloadKey(key => key + 1); }} className="ml-3 font-semibold underline">Try again</button>
+      <button type="button" onClick={() => { setLoading(true); setReloadKey(k => k + 1); }} className="ml-3 font-semibold underline">Try again</button>
     </div>}
     {insuranceExpiryDate && <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm ${insuranceExpired ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-600'}`}>
       <span>Insurance {insuranceExpired ? 'expired' : 'valid through'} <strong>{formatDate(insuranceExpiryDate)}</strong></span>

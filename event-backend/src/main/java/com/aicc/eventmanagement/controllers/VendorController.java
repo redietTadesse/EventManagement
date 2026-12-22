@@ -10,6 +10,7 @@ import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.payload.AvailabilityGridResponse;
 import com.aicc.eventmanagement.payload.CreateVendorRequest;
 import com.aicc.eventmanagement.payload.UpdateVendorRequest;
+import com.aicc.eventmanagement.payload.PostEventReportResponse;
 import com.aicc.eventmanagement.payload.VendorAssignmentResponse;
 import com.aicc.eventmanagement.repositories.UserRepository;
 import com.aicc.eventmanagement.repositories.VendorApplicationRepository;
@@ -68,8 +69,14 @@ public class VendorController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Vendor> createVendor(
             @Valid @RequestBody CreateVendorRequest request) {
-        return ResponseEntity.status(201).body(vendorService.createVendor(request));
+        log.info("Creating vendor with username: {}", request.getUsername());
+        Vendor createdVendor = vendorService.createVendor(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(createdVendor);
     }
+
+// =========================================================
+// SERVICE CATEGORIES
+// =========================================================
 
     @PostMapping("/apply")
     @Operation(summary = "Submit a vendor application for administrator review")
@@ -103,9 +110,9 @@ public class VendorController {
                 : CategoryUtils.categoriesForEventType(eventType));
     }
 
-    // =========================================================
-    // AVAILABILITY
-    // =========================================================
+// =========================================================
+// AVAILABILITY
+// =========================================================
 
     @GetMapping("/availability-grid")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
@@ -113,17 +120,11 @@ public class VendorController {
     public ResponseEntity<AvailabilityGridResponse> getAvailabilityGrid(
             @RequestParam String category,
             @RequestParam(defaultValue = "30") int daysAhead) {
-
         log.info("Fetching availability grid for category: {}, daysAhead: {}",
                 category, daysAhead);
-
         return ResponseEntity.ok(
                 availabilityService.getAvailabilityGrid(category, daysAhead));
     }
-
-    // =========================================================
-    // GET ALL VENDORS
-    // =========================================================
 
     @GetMapping
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN', 'CLIENT')")
@@ -131,6 +132,10 @@ public class VendorController {
     public ResponseEntity<List<Vendor>> getAllVendors() {
         return ResponseEntity.ok(vendorService.getAllVendors());
     }
+
+// =========================================================
+// UPDATE VENDOR
+// =========================================================
 
     public record ManagedVendor(Vendor vendor, VendorApplicationStatus applicationStatus,
                                 Instant faydaSandboxVerifiedAt, boolean identityRestricted) {}
@@ -166,14 +171,15 @@ public class VendorController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Update a vendor")
-    public ResponseEntity<Vendor> updateVendor(@PathVariable Long id,
+    public ResponseEntity<Vendor> updateVendor(
+            @PathVariable Long id,
             @Valid @RequestBody UpdateVendorRequest request) {
         return ResponseEntity.ok(vendorService.updateVendor(id, request));
     }
 
-    // =========================================================
-    // GET ACTIVE VENDORS
-    // =========================================================
+// =========================================================
+// GET ACTIVE VENDORS
+// =========================================================
 
     public record PreferenceOption(Long id, String companyName, String serviceCategory) {}
 
@@ -193,18 +199,41 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.getActiveVendors());
     }
 
-    // =========================================================
-    // GET AUTHENTICATED VENDOR PROFILE
-    // =========================================================
+    @GetMapping("/terminated")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get all terminated vendors")
+    public ResponseEntity<List<Vendor>> getTerminatedVendors() {
+        return ResponseEntity.ok(vendorService.getTerminatedVendors());
+    }
+
+    @PostMapping("/{id}/reactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Reactivate a terminated vendor (requires fewer than 3 confirmed strikes)")
+    public ResponseEntity<Vendor> reactivateVendor(@PathVariable Long id) {
+        return ResponseEntity.ok(vendorService.reactivateVendor(id));
+    }
+
+    @GetMapping("/{id}/strikes")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get confirmed no-show strikes for a vendor")
+    public ResponseEntity<List<PostEventReportResponse>> getVendorStrikes(@PathVariable Long id) {
+        return ResponseEntity.ok(vendorService.getConfirmedStrikesForVendor(id));
+    }
+
+    @PostMapping("/{id}/strikes/{reportId}/revoke")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Revoke a single confirmed no-show strike")
+    public ResponseEntity<Void> revokeStrike(@PathVariable Long id, @PathVariable Long reportId) {
+        vendorService.revokeStrike(id, reportId);
+        return ResponseEntity.ok().build();
+    }
 
     @GetMapping("/me")
     @PreAuthorize("hasRole('VENDOR')")
     @Operation(summary = "Get the authenticated vendor's profile")
     public ResponseEntity<Vendor> getMyProfile(
             @AuthenticationPrincipal UserDetails principal) {
-
         Vendor vendor = vendorService.getVendorByUser(principal.getUsername());
-
         return ResponseEntity.ok(vendor);
     }
 
@@ -230,37 +259,20 @@ public class VendorController {
         return ResponseEntity.ok(vendorService.getVendorById(id));
     }
 
-    // =========================================================
-    // GET VENDORS BY CATEGORY
-    // =========================================================
-
     @GetMapping("/category/{category}")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Get vendors by service category")
     public ResponseEntity<List<Vendor>> getVendorsByCategory(
             @PathVariable String category) {
-
-        return ResponseEntity.ok(
-                vendorService.getVendorsByCategory(category));
+        return ResponseEntity.ok(vendorService.getVendorsByCategory(category));
     }
-
-    // =========================================================
-    // SEARCH VENDORS
-    // =========================================================
 
     @GetMapping("/search")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Search vendors by company name")
-    public ResponseEntity<List<Vendor>> searchVendors(
-            @RequestParam String name) {
-
-        return ResponseEntity.ok(
-                vendorService.searchVendorsByName(name));
+    public ResponseEntity<List<Vendor>> searchVendors(@RequestParam String name) {
+        return ResponseEntity.ok(vendorService.searchVendorsByName(name));
     }
-
-    // =========================================================
-    // GET AVAILABLE VENDORS
-    // =========================================================
 
     @GetMapping("/available")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
@@ -270,9 +282,7 @@ public class VendorController {
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date) {
-
-        return ResponseEntity.ok(
-                vendorService.findAvailableVendors(category, date));
+        return ResponseEntity.ok(vendorService.findAvailableVendors(category, date));
     }
 
     // =========================================================
@@ -286,18 +296,13 @@ public class VendorController {
     public ResponseEntity<List<VendorAssignmentResponse>> getVendorAssignments(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails principal) {
-
         if (hasRole(principal, Role.VENDOR)
                 && !isVendorIdMatch(id, principal)) {
-
             throw new BusinessException(
                     "You can only view your own assignments",
                     "ACCESS_DENIED");
         }
-
-        List<VendorAssignment> assignments =
-                vendorService.getAssignmentsByVendor(id);
-
+        List<VendorAssignment> assignments = vendorService.getAssignmentsByVendor(id);
         return ResponseEntity.ok(
                 assignments.stream()
                         .map(VendorAssignmentResponse::from)
@@ -315,35 +320,24 @@ public class VendorController {
     public ResponseEntity<List<VendorAssignmentResponse>> getPendingAssignments(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails principal) {
-
         if (hasRole(principal, Role.VENDOR)
                 && !isVendorIdMatch(id, principal)) {
-
             throw new BusinessException(
                     "You can only view your own pending assignments",
                     "ACCESS_DENIED");
         }
-
-        List<VendorAssignment> assignments =
-                vendorService.getPendingAssignmentsForVendor(id);
-
+        List<VendorAssignment> assignments = vendorService.getPendingAssignmentsForVendor(id);
         return ResponseEntity.ok(
                 assignments.stream()
                         .map(VendorAssignmentResponse::from)
                         .collect(Collectors.toList()));
     }
 
-    // =========================================================
-    // GET VENDOR LOAD
-    // =========================================================
-
     @GetMapping("/{id}/load")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Get active assignment count for a vendor")
     public ResponseEntity<Long> getVendorLoad(@PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                vendorService.countActiveAssignmentsForVendor(id));
+        return ResponseEntity.ok(vendorService.countActiveAssignmentsForVendor(id));
     }
 
     // =========================================================
@@ -364,15 +358,9 @@ public class VendorController {
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date) {
-
         vendorService.addBookedDate(id, date);
-
         return ResponseEntity.ok().build();
     }
-
-    // =========================================================
-    // REMOVE BOOKED DATE
-    // =========================================================
 
     @DeleteMapping("/{id}/booked-dates")
     @PreAuthorize("hasRole('ADMIN')")
@@ -382,42 +370,23 @@ public class VendorController {
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date) {
-
         vendorService.removeBookedDate(id, date);
-
         return ResponseEntity.ok().build();
     }
-
-    // =========================================================
-    // GET VENDOR RATING
-    // =========================================================
 
     @GetMapping("/{id}/rating")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Get vendor rating")
     public ResponseEntity<Double> getVendorRating(@PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                ratingService.calculateVendorRating(id));
+        return ResponseEntity.ok(ratingService.calculateVendorRating(id));
     }
-
-    // =========================================================
-    // GET VENDOR RATING STATISTICS
-    // =========================================================
 
     @GetMapping("/{id}/rating/stats")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Get vendor rating statistics")
-    public ResponseEntity<RatingStats> getVendorRatingStats(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                ratingService.getVendorRatingStats(id));
+    public ResponseEntity<RatingStats> getVendorRatingStats(@PathVariable Long id) {
+        return ResponseEntity.ok(ratingService.getVendorRatingStats(id));
     }
-
-    // =========================================================
-    // GET VENDOR CONFLICTS
-    // =========================================================
 
     @GetMapping("/{id}/conflicts")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
@@ -427,14 +396,8 @@ public class VendorController {
             @RequestParam
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date) {
-
-        return ResponseEntity.ok(
-                conflictService.getVendorConflicts(id, date));
+        return ResponseEntity.ok(conflictService.getVendorConflicts(id, date));
     }
-
-    // =========================================================
-    // FIND ALTERNATIVE VENDORS
-    // =========================================================
 
     @GetMapping("/alternatives")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
@@ -445,29 +408,18 @@ public class VendorController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date,
             @RequestParam(required = false) Long excludeVendorId) {
-
         return ResponseEntity.ok(
-                conflictService.suggestAlternatives(
-                        category, date, excludeVendorId));
+                conflictService.suggestAlternatives(category, date, excludeVendorId));
     }
-
-    // =========================================================
-    // FIND ALTERNATIVES FOR AN ASSIGNMENT
-    // =========================================================
 
     @GetMapping("/assignments/{assignmentId}/alternatives")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
     @Operation(summary = "Find alternative vendors for a declined assignment")
     public ResponseEntity<List<AlternativeVendor>> getAlternativesForAssignment(
             @PathVariable Long assignmentId) {
-
         return ResponseEntity.ok(
                 conflictService.suggestAlternativesForAssignment(assignmentId));
     }
-
-    // =========================================================
-    // GET RESOLUTION SUGGESTION
-    // =========================================================
 
     @GetMapping("/resolution-suggestion")
     @PreAuthorize("hasAnyRole('COORDINATOR', 'ADMIN')")
@@ -479,69 +431,38 @@ public class VendorController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
             LocalDate date,
             @RequestParam(required = false) Long eventId) {
-
         return ResponseEntity.ok(
-                conflictService.getResolutionSuggestion(
-                        vendorId, category, date, eventId));
+                conflictService.getResolutionSuggestion(vendorId, category, date, eventId));
     }
-
-    // =========================================================
-    // RECALCULATE ALL VENDOR RATINGS
-    // =========================================================
 
     @PostMapping("/recalculate-ratings")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "Recalculate ratings for all vendors")
     public ResponseEntity<Void> recalculateAllRatings() {
-
         ratingService.recalculateAllVendorRatings();
-
         return ResponseEntity.ok().build();
     }
 
-    // =========================================================
-    // HELPER METHODS
-    // =========================================================
-
     private boolean hasRole(UserDetails principal, Role role) {
-
-        if (principal == null) {
-            return false;
-        }
-
+        if (principal == null) return false;
         return principal.getAuthorities().stream()
                 .anyMatch(authority ->
-                        authority.getAuthority().equals(
-                                "ROLE_" + role.name()));
+                        authority.getAuthority().equals("ROLE_" + role.name()));
     }
 
-    private boolean isVendorIdMatch(
-            Long vendorId,
-            UserDetails principal) {
-
-        if (principal == null) {
-            return false;
-        }
-
+    private boolean isVendorIdMatch(Long vendorId, UserDetails principal) {
+        if (principal == null) return false;
         try {
             User user = userRepository
                     .findByUsername(principal.getUsername())
                     .orElse(null);
-
             if (user != null) {
-                Vendor vendor = vendorService.getVendorByUser(
-                        principal.getUsername());
-
-                return vendor != null
-                        && vendor.getId().equals(vendorId);
+                Vendor vendor = vendorService.getVendorByUser(principal.getUsername());
+                return vendor != null && vendor.getId().equals(vendorId);
             }
-
         } catch (Exception e) {
-            log.debug(
-                    "Failed to resolve vendor for user: {}",
-                    principal.getUsername());
+            log.debug("Failed to resolve vendor for user: {}", principal.getUsername());
         }
-
         return false;
     }
 }
