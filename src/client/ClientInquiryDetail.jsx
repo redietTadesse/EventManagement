@@ -258,7 +258,7 @@ export default function ClientInquiryDetail() {
             {inquiry.requirements && <div className="text-sm"><p className="text-gray-500">Requirements</p><p className="mt-1 whitespace-pre-wrap text-gray-800">{inquiry.requirements}</p></div>}
           </div>
         </details>
-        {!inquiry.event && !['EVENT_CREATED', 'PROPOSAL_REJECTED', 'COMPLETED', 'CANCELLED', 'CLOSED'].includes(inquiry.status) && <AvailabilityWaitingList key={`waiting-${inquiry.id}`} inquiry={inquiry} />}
+        {!inquiry.event && ['INQUIRY_SUBMITTED', 'PROPOSAL_SENT'].includes(inquiry.status) && <AvailabilityWaitingList key={`waiting-${inquiry.id}`} inquiry={inquiry} />}
         <AuditTimeline key={`history-${inquiry.id}`} referenceType="INQUIRY" referenceId={inquiry.id}
           refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry history" expandedByDefault={false} />
       </div>

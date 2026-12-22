@@ -92,8 +92,14 @@ public class VendorApplicationService {
     /** Admin step after the in-person document check: creates the login and the vendor together. */
     /** Creates the active vendor login and vendor record atomically after review. */
     @Transactional
-    public VendorApplication approve(Long id, String note, String adminUsername) {
+    public VendorApplication approve(Long id, String note, boolean documentsVerified, String adminUsername) {
+        if (!documentsVerified) {
+            throw new BusinessException(
+                    "Confirm that you verified the applicant's documents in person before approving.",
+                    "DOCUMENTS_NOT_VERIFIED");
+        }
         VendorApplication application = lockPending(id);
+        application.setDocumentsVerifiedAt(LocalDateTime.now());
 
         if (Boolean.TRUE.equals(userRepository.existsByEmail(application.getEmail()))) {
             throw new BusinessException(

@@ -125,4 +125,17 @@ class VendorRankingServiceTest {
         assertThat(selection).isPresent();
         assertThat(selection.get().vendor()).isSameAs(first);
     }
+
+    @Test
+    void equalScoresPreferTheVendorOfferedLeastRecently() {
+        when(assignmentRepository.findTriedVendorIds(8L, "av")).thenReturn(List.of());
+        when(ratingService.calculateVendorRatings(anyList())).thenReturn(Map.of(1L, 4.3, 2L, 4.3));
+        when(assignmentRepository.findLastOfferTimesByVendors(anyList()))
+                .thenReturn(java.util.Collections.singletonList(new Object[]{1L, LocalDateTime.now().minusDays(1)}));
+
+        var selection = rankingService.selectForEvent(8L, "conference", "av", eventDate);
+
+        assertThat(selection).isPresent();
+        assertThat(selection.get().vendor()).isSameAs(second);
+    }
 }

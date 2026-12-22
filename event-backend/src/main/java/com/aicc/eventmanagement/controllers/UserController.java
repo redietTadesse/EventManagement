@@ -11,11 +11,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Returns the signed-in user's profile; callers cannot request another user's profile.
+ * Returns and updates the signed-in user's own profile; callers cannot reach another user's profile.
  */
 @RestController
 @RequestMapping("/api/v1/users")
@@ -35,5 +37,20 @@ public class UserController {
         }
         log.info("Fetching profile for user: {}", user.getUsername());
         return ResponseEntity.ok(UserResponse.from(user));
+    }
+
+    public record EmailNotificationsRequest(@jakarta.validation.constraints.NotNull Boolean enabled) {}
+
+    /** Turns workflow notification emails on or off for the signed-in person only. */
+    @PatchMapping("/me/email-notifications")
+    @Operation(summary = "Turn notification emails on or off",
+            description = "In-app notifications continue either way; password and account emails are always sent.")
+    public ResponseEntity<UserResponse> setEmailNotifications(
+            @jakarta.validation.Valid @RequestBody EmailNotificationsRequest request,
+            @AuthenticationPrincipal UserDetails principal) {
+        User user = userRepository.findByUsername(principal.getUsername())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Account unavailable."));
+        user.setEmailNotifications(request.enabled());
+        return ResponseEntity.ok(UserResponse.from(userRepository.save(user)));
     }
 }

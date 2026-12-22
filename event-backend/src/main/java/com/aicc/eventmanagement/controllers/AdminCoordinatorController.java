@@ -1,8 +1,10 @@
 package com.aicc.eventmanagement.controllers;
 
 import com.aicc.eventmanagement.entities.User;
+import com.aicc.eventmanagement.payload.PasswordRules;
 import com.aicc.eventmanagement.enums.Role;
 import com.aicc.eventmanagement.repositories.UserRepository;
+import com.aicc.eventmanagement.services.PasswordRecoveryService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -29,6 +31,7 @@ import java.util.Map;
 public class AdminCoordinatorController {
     private final UserRepository users;
     private final PasswordEncoder encoder;
+    private final PasswordRecoveryService passwordRecovery;
 
     @GetMapping
     public List<Coordinator> list() {
@@ -54,7 +57,9 @@ public class AdminCoordinatorController {
                 .role(Role.COORDINATOR)
                 .build();
         try {
-            return ResponseEntity.status(HttpStatus.CREATED).body(Coordinator.from(users.save(user)));
+            User saved = users.save(user);
+            passwordRecovery.sendWelcomeLink(saved.getId());
+            return ResponseEntity.status(HttpStatus.CREATED).body(Coordinator.from(saved));
         } catch (DataIntegrityViolationException ex) {
             return conflict("That username or email address is already in use.");
         }
@@ -66,9 +71,9 @@ public class AdminCoordinatorController {
 
     public record CreateCoordinator(
             @NotBlank @Size(max = 100) String fullName,
-            @NotBlank @Pattern(regexp = "[a-zA-Z0-9._-]{3,50}") String username,
+            @NotBlank @Pattern(regexp = PasswordRules.USERNAME_PATTERN, message = PasswordRules.USERNAME_MESSAGE) String username,
             @NotBlank @Email @Size(max = 100) String email,
-            @NotBlank @Pattern(regexp = "[ -~]{12,72}") String password) {}
+            @NotBlank @Pattern(regexp = PasswordRules.PATTERN, message = PasswordRules.MESSAGE) String password) {}
 
     public record Coordinator(Long id, String fullName, String username, String email) {
         static Coordinator from(User user) {

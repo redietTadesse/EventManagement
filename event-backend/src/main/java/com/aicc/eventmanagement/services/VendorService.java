@@ -78,6 +78,7 @@ public class VendorService {
     private final NotificationService notifications;
     private final AutomaticAssistance assistance;
     private final PasswordEncoder passwordEncoder;
+    private final PasswordRecoveryService passwordRecovery;
     private final PostEventReportRepository reportRepository;
 
     private static final List<String> NO_SHOW_KEYWORDS = List.of(
@@ -119,7 +120,9 @@ public class VendorService {
                 .insuranceExpiryDate(req.getInsuranceExpiryDate())
                 .isActive(true)
                 .build();
-        return vendorRepository.save(vendor);
+        Vendor saved = vendorRepository.save(vendor);
+        if (passwordRecovery != null) passwordRecovery.sendWelcomeLink(user.getId());
+        return saved;
     }
 
     /** Creates an inactive onboarding account pending administrator review. */
@@ -787,6 +790,16 @@ public class VendorService {
             return;
         }
 
+        // Honour the remaining client and proposal preferences, in order, before falling back to ranking.
+        Optional<VendorAssignment> preferredOffer = nextPreferredOffer(event, category, eventDate);
+        if (preferredOffer.isPresent()) {
+            VendorAssignment saved = assignmentRepository.save(preferredOffer.get());
+            eventPublisher.publishEvent(new VendorAssignmentEvent(this, saved));
+            log.info("Reassigned {} to next preferred vendor {} for event {}",
+                    category, saved.getVendorName(), event.getId());
+            return;
+        }
+
         Optional<VendorRankingService.Selection> selection =
                 rankingService.selectForEvent(event.getId(), event.getInquiry().getEventType(), category, eventDate, event.getInquiry().getEndDate());
 
@@ -815,6 +828,46 @@ public class VendorService {
 
         log.info("Reassigned {} to vendor {} for event {} (score {}, reason {})",
                 category, s.vendor().getCompanyName(), event.getId(), s.score(), s.reason());
+    }
+
+    /**
+     * Builds an offer for the next untried, eligible vendor from the client's preferences and then the
+     * proposal shortlist, in their listed order. Empty when no preferred vendor is left to try.
+     */
+    private Optional<VendorAssignment> nextPreferredOffer(Event event, String category, LocalDate eventDate) {
+        Inquiry inquiry = event.getInquiry();
+        List<Long> preferredVendorIds = parsePreferredVendors(inquiry);
+        List<Long> requested = new ArrayList<>(preferredVendorIds);
+        for (Long proposalVendor : proposalVendors(inquiry, category)) {
+            if (!requested.contains(proposalVendor)) requested.add(proposalVendor);
+        }
+        if (requested.isEmpty()) return Optional.empty();
+
+        Set<Long> alreadyTried = Set.copyOf(assignmentRepository.findTriedVendorIds(event.getId(), category));
+        List<Map<String, Object>> excludedPreferences = new ArrayList<>();
+        for (Long vendorId : requested) {
+            if (vendorId == null || alreadyTried.contains(vendorId)) continue;
+            Vendor candidate = vendorRepository.findById(vendorId).orElse(null);
+            VendorEligibilityService.EligibilityResult eligibility = eligibilityService.evaluate(
+                    candidate, category, eventDate, inquiry.getEndDate(), event.getId(), inquiry.getEventType(), alreadyTried);
+            if (candidate == null || !eligibility.eligible()) {
+                excludedPreferences.add(excludedPreference(vendorId, candidate, eligibility.reason()));
+                continue;
+            }
+            boolean clientPreferred = preferredVendorIds.contains(vendorId);
+            return Optional.of(workflowEngine.startAssignment(VendorAssignment.builder()
+                    .event(event)
+                    .vendor(candidate)
+                    .vendorName(candidate.getCompanyName())
+                    .serviceCategory(category)
+                    .selectionReason(clientPreferred ? SelectionReason.CLIENT_PREFERRED : SelectionReason.PROPOSAL_PREFERRED)
+                    .decisionSnapshot(buildClientPreferredSnapshot(
+                            category, eventDate, candidate, excludedPreferences, clientPreferred))
+                    .assignedAt(LocalDateTime.now())
+                    .expiresAt(offerDeadline())
+                    .build()));
+        }
+        return Optional.empty();
     }
 
     private boolean isLegacyProposalChoice(VendorAssignment assignment) {

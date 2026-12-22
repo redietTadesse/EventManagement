@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { useApp } from '../context/AppContext';
+import { useToast } from '../context/ToastContext';
 import api from '../api/axios';
 import { vendorUpdate } from '../utils/vendors';
 
@@ -10,6 +11,7 @@ export default function VendorForm() {
   const navigate = useNavigate();
   const isEdit = !!id;
   const { createVendor } = useApp();
+  const { showToast } = useToast();
 
   const [form, setForm] = useState({
     username: '',
@@ -77,6 +79,7 @@ export default function VendorForm() {
           description: form.description,
           insuranceExpiryDate: form.insuranceExpiryDate || null
         });
+        showToast(`${form.companyName} was added. ${form.username} will get an email with a link to set their own password.`, 'success', 6000);
         navigate('/admin/vendors');
       }
     } catch (err) {
@@ -110,8 +113,9 @@ export default function VendorForm() {
           {!isEdit && (
             <>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Username *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-username">Username *</label>
                 <input
+                  id="vendor-username"
                   type="text"
                   name="username"
                   value={form.username}
@@ -121,8 +125,9 @@ export default function VendorForm() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Email *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-email">Email *</label>
                 <input
+                  id="vendor-email"
                   type="email"
                   name="email"
                   value={form.email}
@@ -132,20 +137,25 @@ export default function VendorForm() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Password *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-password">Password *</label>
                 <input
+                  id="vendor-password"
                   type="password"
                   name="password"
                   value={form.password}
                   onChange={handleChange}
                   className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500"
                   required
-                  minLength="6"
+                  minLength={12}
+                  maxLength={72}
+                  pattern="[ -~]{12,72}"
+                  title="Use 12 to 72 characters"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-full-name">Full Name *</label>
                 <input
+                  id="vendor-full-name"
                   type="text"
                   name="fullName"
                   value={form.fullName}
@@ -161,8 +171,9 @@ export default function VendorForm() {
             <input id="vendor-email" type="email" name="email" value={form.email} onChange={handleChange} required className="w-full px-4 py-2 border rounded-lg" />
           </div>}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Company Name *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-company-name">Company Name *</label>
             <input
+              id="vendor-company-name"
               type="text"
               name="companyName"
               value={form.companyName}
@@ -173,8 +184,9 @@ export default function VendorForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Service Category *</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-service-category">Service Category *</label>
             <select
+              id="vendor-service-category"
               name="serviceCategory"
               value={form.serviceCategory}
               onChange={handleChange}
@@ -188,8 +200,9 @@ export default function VendorForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-phone">Phone</label>
             <input
+              id="vendor-phone"
               type="text"
               name="phone"
               value={form.phone}
@@ -199,8 +212,9 @@ export default function VendorForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Insurance expiry date</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-insurance-expiry-date">Insurance expiry date</label>
             <input
+              id="vendor-insurance-expiry-date"
               type="date"
               name="insuranceExpiryDate"
               value={form.insuranceExpiryDate}
@@ -210,8 +224,9 @@ export default function VendorForm() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="vendor-description">Description</label>
             <textarea
+              id="vendor-description"
               name="description"
               rows="3"
               value={form.description}

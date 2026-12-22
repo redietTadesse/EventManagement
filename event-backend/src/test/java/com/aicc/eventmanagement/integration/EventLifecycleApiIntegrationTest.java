@@ -86,6 +86,11 @@ class EventLifecycleApiIntegrationTest {
         assertThat(passwordEncoder.matches(password, account.getPasswordHash())).isTrue();
         assertThat(nodes(call(GET, path, admin, null, 200)))
                 .anySatisfy(item -> assertThat(item.path("username").asText()).isEqualTo(username));
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.timeout(5000).times(1))
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(notice ->
+                        (username + "@example.test").equals(notice.recipient())
+                                && "Your AICC account is ready".equals(notice.title())
+                                && notice.path() != null && notice.path().startsWith("/reset-password#token=")));
         call(POST, path, admin, payload, 409);
     }
     @Autowired private com.aicc.eventmanagement.services.InquiryService inquiryService;
@@ -1469,14 +1474,17 @@ class EventLifecycleApiIntegrationTest {
         call(POST, path + "/signature", client, Map.of("name", client.getFullName(), "revision", revision, "consent", true), 200);
         call(POST, path + "/signature", assignedCoordinator,
                 Map.of("name", assignedCoordinator.getFullName(), "revision", revision, "consent", true), 200);
-        return uploadReceipt(inquiry, 200).path("receiptUploadedAt").asText();
+        JsonNode uploaded = uploadReceipt(inquiry, 200);
+        assertThat(uploaded.path("receiptSource").asText()).isEqualTo("telebirr");
+        return uploaded.path("receiptUploadedAt").asText();
     }
 
     private JsonNode uploadReceipt(long inquiry, int expected) throws Exception {
         var file = new org.springframework.mock.web.MockMultipartFile("receipt", "receipt.pdf", "application/pdf",
                 "%PDF-1.4 test fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var result = http.perform(MockMvcRequestBuilders.multipart("/api/v1" + agreementPath(inquiry) + "/receipt")
-                .file(file).header("Authorization", "Bearer " + jwt.generateJwtToken(client.getUsername(), "CLIENT")))
+                .file(file).param("receiptSource", "telebirr")
+                .header("Authorization", "Bearer " + jwt.generateJwtToken(client.getUsername(), "CLIENT")))
                 .andExpect(status().is(expected)).andReturn();
         return json.readTree(result.getResponse().getContentAsByteArray());
     }
@@ -1541,7 +1549,11 @@ class EventLifecycleApiIntegrationTest {
             var pending = nodes(call(GET, "/vendor-applications?status=PENDING", admin, null, 200));
             long id = pending.stream().filter(item -> item.path("email").asText().equals(email))
                     .findFirst().orElseThrow().path("id").asLong();
-            call(POST, "/vendor-applications/" + id + "/" + decision, admin, null, 200);
+            Object body = decision.equals("approve") ? Map.of("documentsVerified", true) : null;
+            if (decision.equals("approve")) {
+                call(POST, "/vendor-applications/" + id + "/approve", admin, Map.of(), 400);
+            }
+            call(POST, "/vendor-applications/" + id + "/" + decision, admin, body, 200);
             assertWorkflowEmail(email, "We received your vendor application", null);
             if (decision.equals("approve")) {
                 assertWorkflowEmail(email, "Your vendor application was approved", "/login/vendor");
@@ -1549,6 +1561,21 @@ class EventLifecycleApiIntegrationTest {
                 assertWorkflowEmail(email, "Your vendor application was declined", null);
             }
         }
+    }
+
+    @Test
+    void peopleCanTurnOffNotificationEmailsButKeepInAppNotifications() throws Exception {
+        User person = user("quiet-client", Role.CLIENT);
+        JsonNode updated = call(PATCH, "/users/me/email-notifications", person, Map.of("enabled", false), 200);
+        assertThat(updated.path("emailNotifications").asBoolean()).isFalse();
+
+        notifications.notifyUser(person.getId(), com.aicc.eventmanagement.entities.AppNotification.Destination.CLIENT_INQUIRY,
+                1L, "Quiet test notice", "This stays in the app.");
+
+        assertThat(call(GET, "/notifications", person, null, 200).path("unreadCount").asLong()).isEqualTo(1);
+        org.mockito.Mockito.verify(workflowEmail, org.mockito.Mockito.after(1000).never())
+                .sendWorkflowNotification(org.mockito.ArgumentMatchers.argThat(
+                        notice -> "Quiet test notice".equals(notice.title())));
     }
 
     private void assertWorkflowEmail(String recipient, String title, String path) {

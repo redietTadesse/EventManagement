@@ -366,6 +366,29 @@ class VendorServiceAssignmentSafetyTest {
     }
 
     @Test
+    void replacementOfferTriesTheNextPreferredVendorBeforeRanking() {
+        Event event = event();
+        Vendor first = vendor(15L, "av", true, null);
+        Vendor second = vendor(16L, "av", true, null);
+        event.getInquiry().setPreferredVendorIds("[15,16]");
+        VendorAssignment failed = VendorAssignment.builder()
+                .id(10L).event(event).vendor(first).vendorName(first.getCompanyName())
+                .serviceCategory("av").status(VendorAssignmentStatus.DECLINED)
+                .selectionReason(SelectionReason.CLIENT_PREFERRED).build();
+        when(assignmentRepository.findTriedVendorIds(1L, "av")).thenReturn(List.of(15L));
+        when(vendorRepository.findById(16L)).thenReturn(Optional.of(second));
+        when(assignmentRepository.save(any(VendorAssignment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        vendorService.advanceAfterFailedAttempt(failed, Role.VENDOR);
+
+        ArgumentCaptor<VendorAssignment> captor = ArgumentCaptor.forClass(VendorAssignment.class);
+        verify(assignmentRepository).save(captor.capture());
+        assertThat(captor.getValue().getVendor()).isSameAs(second);
+        assertThat(captor.getValue().getSelectionReason()).isEqualTo(SelectionReason.CLIENT_PREFERRED);
+        org.mockito.Mockito.verifyNoInteractions(rankingService);
+    }
+
+    @Test
     void exhaustedRankingFlagsTheServiceWithoutCreatingAnotherOffer() {
         Event event = event();
 

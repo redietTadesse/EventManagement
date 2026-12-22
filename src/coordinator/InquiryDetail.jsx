@@ -12,6 +12,7 @@ import CoordinatorOwnership from '../components/CoordinatorOwnership';
 import ProposalReview from '../components/ProposalReview';
 import InquiryEditForm from './InquiryEditForm';
 import { useApp } from '../context/AppContext';
+import api from '../api/axios';
 import { formatEventRange, serviceLabel } from './eventDetailModel';
 import { PreferenceSummary } from '../components/InquiryPreferences';
 import { holdDeadline, inquiryNextAction, proposalTerms } from './bookingWorkspaceModel';
@@ -38,6 +39,7 @@ export default function InquiryDetail() {
   const tabs = useRef({});
   const defaultAppliedFor = useRef(null);
   const ownership = useRef(null);
+  const [ownershipKey, setOwnershipKey] = useState(0);
   const [now, setNow] = useState(Date.now());
   const validRequestedSection = sections.some(([value]) => value === requestedSection) ? requestedSection : null;
 
@@ -86,8 +88,23 @@ export default function InquiryDetail() {
     }, { replace: true });
     tabs.current[value]?.focus();
   }
+  async function claimFromNextStep() {
+    setBusy('claim');
+    try {
+      const { data } = await api.post(`/inquiries/${id}/coordinator/claim`);
+      setInquiry(previous => ({ ...previous, coordinator: data.coordinator }));
+      setOwnershipKey(value => value + 1);
+      setError('');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not claim this request.');
+    } finally {
+      setBusy('');
+    }
+  }
   function goTo(target) {
-    if (target === 'ownership') { ownership.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ownership.current?.focus(); }
+    // Coordinators claim straight from the next-step button; administrators still choose who handles it.
+    if (target === 'ownership' && state.currentUser?.role === 'COORDINATOR') claimFromNextStep();
+    else if (target === 'ownership') { ownership.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); ownership.current?.focus(); }
     else if (target === 'refresh') loadInquiry();
     else selectSection(['payment', 'booked'].includes(target) ? 'agreement' : target);
   }
@@ -115,7 +132,7 @@ export default function InquiryDetail() {
       <dl className="case-facts"><div><dt>Event dates</dt><dd>{formatEventRange(inquiry.eventDate, inquiry.endDate)}</dd></div><div><dt>Proposed venue</dt><dd>{proposal.venue || 'To be agreed'}</dd></div><div><dt>Attendance & seating</dt><dd>{inquiry.expectedAttendees} guests · {serviceLabel(inquiry.tableSetup || 'undecided')}</dd></div><div><dt>Proposal value</dt><dd>{price != null ? `ETB ${Number(price).toLocaleString()}` : 'To be agreed'}</dd></div></dl>
     </header>
     <BookingProgress inquiry={inquiry} contract={contract} onStep={goTo} />
-    <section className={`booking-next-action tone-${next.tone}`} aria-label="Next booking action" aria-live="polite"><div><p className="eyebrow">What happens next</p><h2>{next.title}</h2><p>{next.detail}</p></div>{next.href ? <Link className="btn-primary" to={next.href}>{next.action}<ArrowRightIcon className="h-4 w-4" /></Link> : <button type="button" className="btn-primary" onClick={() => goTo(next.target)}>{next.action}<ArrowRightIcon className="h-4 w-4" /></button>}</section>
+    <section className={`booking-next-action tone-${next.tone}`} aria-label="Next booking action" aria-live="polite"><div><p className="eyebrow">What happens next</p><h2>{next.title}</h2><p>{next.detail}</p></div>{next.href ? <Link className="btn-primary" to={next.href}>{next.action}<ArrowRightIcon className="h-4 w-4" /></Link> : <button type="button" className="btn-primary" disabled={busy === 'claim'} onClick={() => goTo(next.target)}>{busy === 'claim' ? 'Claiming…' : next.action}<ArrowRightIcon className="h-4 w-4" /></button>}</section>
     <div className="booking-workspace-grid"><div className="min-w-0">
       <div className="case-tabs" role="tablist" aria-label="Booking workspace sections">{sections.map(([value, label], index) => <button type="button" key={value} ref={node => { tabs.current[value] = node; }} id={`booking-tab-${value}`} role="tab" aria-selected={section === value} aria-controls={`booking-panel-${value}`} tabIndex={section === value ? 0 : -1} onClick={() => selectSection(value)} onKeyDown={event => {
         const position = event.key === 'ArrowRight' ? (index + 1) % sections.length : event.key === 'ArrowLeft' ? (index + sections.length - 1) % sections.length : event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1 : null;
@@ -140,7 +157,7 @@ export default function InquiryDetail() {
         {section === 'history' && <AuditTimeline referenceType="INQUIRY" referenceId={inquiry.id} refreshKey={inquiry.updatedAt || inquiry.status} title="Inquiry status history" showStaffDetails />}
       </section>
     </div><aside className="case-sidebar">
-      <div ref={ownership} tabIndex={-1} className="scroll-mt-6 rounded-xl outline-offset-4"><CoordinatorOwnership key={id} inquiryId={id} closed={closed} onChanged={coordinator => setInquiry(previous => ({ ...previous, coordinator }))} /></div>
+      <div ref={ownership} tabIndex={-1} className="scroll-mt-6 rounded-xl outline-offset-4"><CoordinatorOwnership key={`${id}-${ownershipKey}`} inquiryId={id} closed={closed} onChanged={coordinator => setInquiry(previous => ({ ...previous, coordinator }))} /></div>
       <section className={`case-deadline ${deadline?.tone === 'warning' ? 'is-warning' : ''}`}><ClockIcon className="h-5 w-5" aria-hidden="true" /><p className="eyebrow">{deadline ? 'Payment deadline' : 'Reservation status'}</p><h2>{deadline?.value || (contract?.state === 'BOOKED' ? 'Booking recorded' : accepted ? 'Tentative request' : 'No reservation yet')}</h2><p>{deadline?.detail || (contract?.state === 'BOOKED' ? 'Continue in the event workspace for commitments and preparation.' : 'Proposal acceptance is tentative. Both signatures create a seven-day hold; receipt verification records the booking.')}</p>{contract?.paymentDueAt && <time dateTime={contract.paymentDueAt}>{new Date(contract.paymentDueAt).toLocaleString()}</time>}{terms?.bookedFrom && <div className="case-window"><span>Full venue window</span><strong>{formatEventRange(terms.bookedFrom, terms.bookedThrough)}</strong><small>Includes required setup and takedown days.</small></div>}</section>
       {accepted && <button type="button" className="btn-outline w-full" onClick={openPreview} disabled={Boolean(busy)}>{busy === 'preview' ? 'Checking options…' : 'Check venue & vendor options'}</button>}
       {readOnly && <p className="rounded-xl bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">This request is handled by another coordinator. An administrator can record a handover if needed.</p>}

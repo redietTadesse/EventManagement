@@ -291,7 +291,10 @@ export default function VendorApplication() {
                     type="password"
                     name="password"
                     required
-                    minLength={6}
+                    minLength={12}
+                    maxLength={72}
+                    pattern="[ -~]{12,72}"
+                    title="Use 12 to 72 characters"
                     value={formData.password}
                     onChange={handleChange}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"

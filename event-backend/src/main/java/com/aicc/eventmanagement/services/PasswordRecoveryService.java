@@ -45,15 +45,38 @@ public class PasswordRecoveryService {
         Instant now = Instant.now();
         var recovery = recoveries.findForUpdate(user.getId()).orElseGet(PasswordRecovery::new);
         if (recovery.getRequestedAt() != null && recovery.getRequestedAt().plus(Duration.ofMinutes(5)).isAfter(now)) return;
-        byte[] bytes = new byte[32]; random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        recovery.setUserId(user.getId()); recovery.setTokenHash(hash(token));
-        recovery.setRequestedAt(now); recovery.setExpiresAt(now.plus(Duration.ofMinutes(30)));
-        recoveries.save(recovery);
+        String token = issueToken(recovery, user.getId(), now, Duration.ofMinutes(30));
         events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Reset your AICC password",
                 "A password reset was requested for your AICC account. This link expires in 30 minutes and can be used once."
                         + " If you did not request this, ignore this email; your password has not changed.",
                 "/reset-password#token=" + token, true));
+    }
+
+    /**
+     * Emails a new staff or vendor account its username and a single-use link to choose its own password,
+     * so the administrator never has to hand the initial password over. Valid for three days.
+     */
+    @Transactional
+    public void sendWelcomeLink(Long userId) {
+        var user = users.findForPasswordUpdate(userId).orElse(null);
+        if (user == null || !user.isActive()) return;
+        var recovery = recoveries.findForUpdate(user.getId()).orElseGet(PasswordRecovery::new);
+        String token = issueToken(recovery, user.getId(), Instant.now(), Duration.ofDays(3));
+        String role = user.getRole() == null ? "AICC" : user.getRole().name().toLowerCase(java.util.Locale.ROOT);
+        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Your AICC account is ready",
+                "An AICC administrator created a " + role + " account for you. Your username is " + user.getUsername()
+                        + ". Use this link within 3 days to choose your own password; it works once."
+                        + " After that, use Forgot password on the sign-in page.",
+                "/reset-password#token=" + token, true));
+    }
+
+    private String issueToken(PasswordRecovery recovery, Long userId, Instant now, Duration validFor) {
+        byte[] bytes = new byte[32]; random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        recovery.setUserId(userId); recovery.setTokenHash(hash(token));
+        recovery.setRequestedAt(now); recovery.setExpiresAt(now.plus(validFor));
+        recoveries.save(recovery);
+        return token;
     }
 
     /** Consumes a valid reset token, changes the password, and invalidates old sessions. */

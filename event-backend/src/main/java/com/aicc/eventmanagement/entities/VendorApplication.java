@@ -71,6 +71,10 @@ public class VendorApplication {
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
 
+    /** When the approving administrator confirmed checking the applicant's documents in person. */
+    @Column(name = "documents_verified_at")
+    private LocalDateTime documentsVerifiedAt;
+
     @Column(name = "vendor_id")
     private Long vendorId;
 

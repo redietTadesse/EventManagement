@@ -2,7 +2,7 @@ import AppearanceChoice from './Appearance';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Dialog, Menu } from '@headlessui/react';
-import { ArrowRightStartOnRectangleIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArrowRightStartOnRectangleIcon, EnvelopeIcon, Bars3Icon, XMarkIcon, Squares2X2Icon, InboxStackIcon, CalendarDaysIcon, BuildingOffice2Icon, UsersIcon, ClipboardDocumentListIcon, PlusIcon, ChevronDownIcon, ExclamationTriangleIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
 import NotificationsBell from './NotificationsBell';
 import Brand from './Brand';
@@ -36,6 +36,9 @@ export default function Navbar({ title }) {
   const [open, setOpen] = useState(false);
   const [pageSearch, setPageSearch] = useState('');
   const [pendingIncidents, setPendingIncidents] = useState(0);
+  const [emailNotifications, setEmailNotifications] = useState(currentUser?.emailNotifications !== false);
+  const [emailSaving, setEmailSaving] = useState(false);
+  useEffect(() => { setEmailNotifications(currentUser?.emailNotifications !== false); }, [currentUser?.emailNotifications]);
   const desktopSearch = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
@@ -81,6 +84,18 @@ export default function Navbar({ title }) {
   const name = currentUser.fullName || currentUser.name || currentUser.username || 'Account';
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const signOut = () => { logout(); closeNavigation(); navigate('/'); };
+  const toggleEmailNotifications = async () => {
+    const next = !emailNotifications;
+    setEmailSaving(true);
+    try {
+      const { data } = await api.patch('/users/me/email-notifications', { enabled: next });
+      setEmailNotifications(data.emailNotifications !== false);
+    } catch {
+      setEmailNotifications(!next);
+    } finally {
+      setEmailSaving(false);
+    }
+  };
   const renderSidebar = (searchRef) => <>
     <div className="nav-brand"><Brand light compact /><span className="nav-edition">{role} workspace</span></div>
     {currentUser.role === 'CLIENT' && (
@@ -154,6 +169,13 @@ export default function Navbar({ title }) {
             </Menu.Button>
             <Menu.Items className="account-menu">
               <div className="account-menu-identity"><strong>{name}</strong><span>{role} workspace</span></div>
+              <Menu.Item>{({ active }) => (
+                <button type="button" className={active ? 'is-focused' : ''} disabled={emailSaving}
+                  onClick={event => { event.preventDefault(); toggleEmailNotifications(); }}
+                  aria-pressed={emailNotifications}>
+                  <EnvelopeIcon aria-hidden="true" />Email notifications: {emailNotifications ? 'On' : 'Off'}
+                </button>
+              )}</Menu.Item>
               <Menu.Item>{({ active }) => (
                 <button type="button" className={active ? 'is-focused' : ''} onClick={signOut}>
                   <ArrowRightStartOnRectangleIcon aria-hidden="true" />Sign out

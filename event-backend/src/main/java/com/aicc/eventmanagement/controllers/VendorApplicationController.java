@@ -82,8 +82,9 @@ public class VendorApplicationController {
             @Valid @RequestBody(required = false) ReviewVendorApplicationRequest request,
             @AuthenticationPrincipal UserDetails principal) {
         String note = request == null ? null : request.getNote();
+        boolean documentsVerified = request != null && Boolean.TRUE.equals(request.getDocumentsVerified());
         return ResponseEntity.ok(VendorApplicationResponse.from(
-                applicationService.approve(id, note, principal.getUsername())));
+                applicationService.approve(id, note, documentsVerified, principal.getUsername())));
     }
 
     /** Rejects the application and attributes the review to the authenticated administrator. */

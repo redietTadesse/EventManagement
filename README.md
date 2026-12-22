@@ -43,6 +43,8 @@ $env:APP_EMAIL_PUBLIC_TEST_ENABLED = 'true'
 $env:APP_FRONTEND_URL = 'http://localhost:5173'
 ```
 
+Without a verified domain, Resend can still send from `onboarding@resend.dev`, but only to the email address that owns the Resend account. For local testing, set `APP_EMAIL_RECIPIENT_OVERRIDE` to that address: every workflow email is then redirected there, while password reset and welcome emails still go to their real owner. Remove the override when you finish testing.
+
 The public landing-page email test is for local development; leave `APP_EMAIL_PUBLIC_TEST_ENABLED` unset or false in deployed environments. The sender domain must be verified with Resend. Keep the API key on the backend; do not put it in a frontend `.env` file. To use SMTP instead, leave `RESEND_API_KEY` unset and configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address.
 
 ## Fayda sandbox verification
@@ -53,6 +55,10 @@ Fayda verification is optional during vendor application. Applicants can verify 
 - `FAYDA_PRIVATE_JWK`: standard Base64-encoded JSON for the sandbox client's RSA private JWK.
 - `FAYDA_REDIRECT_URI`: the exact callback URL registered with Fayda, normally `http://localhost:5173/vendor/fayda/callback` for local development.
 
+- `FAYDA_TICKET_KEY` (recommended): Base64 of 32 random bytes, for example from `openssl rand -base64 32`. It protects each verification attempt; without it, a backend restart while someone is on Fayda's page makes their check fail.
+
+The shared "Test Client 1" on Fayda's partner docs is registered for `http://localhost:3000/callback`. The frontend serves that path too, so for a quick local test run Vite on port 3000 and add `http://localhost:3000` to `CORS_ALLOWED_ORIGINS`. Its private key is public, so never use it on a deployed server; register your own client with your deployed callback URL instead.
+
 The service defaults `FAYDA_ISSUER` and `FAYDA_JWKS_URI` to Fayda's sandbox endpoints. Keep the client key on the backend and do not commit it. Applications store only the verification completion time; the Fayda identifier and ID token are not retained.
 
 ### Fayda sandbox assignment eligibility
@@ -62,5 +68,7 @@ Fayda sandbox verification is optional by default. To require it for new vendor 
 ## Deployed workflow email
 
 On Render, set `RESEND_API_KEY` to a Resend API key, `APP_EMAIL_FROM` to an address on your verified sending domain, and `APP_EMAIL_ENABLED=true` to enable delivery on the defense profile. Set `APP_FRONTEND_URL` to the deployed frontend so workflow email links open the right workspace. Resend sends through HTTPS. For SMTP environments, leave the Resend key unset and configure `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` for your SMTP server.
+
+Accounts that an administrator creates (coordinators and directly added vendors) receive a welcome email with their username and a single-use link, valid for three days, to choose their own password. Each person can turn workflow notification emails off from the account menu; their in-app notifications continue, and account security emails are always sent.
 
 The admin email log records delivery attempts and whether the mail provider accepted them. Use accounts with real inboxes to verify delivery.
