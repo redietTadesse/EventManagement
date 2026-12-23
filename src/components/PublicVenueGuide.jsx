@@ -4,15 +4,50 @@ import VenueLightField from './VenueLightField';
 import { RoomDiagram } from './SeatingPreview';
 
 const layouts = ['Theatre', 'Classroom', 'Banquet', 'Cabaret'];
-// Published AICC room sheet. These figures describe capacity, not calendar availability.
+// Published AICC flyer rows: name, area (m²), the four seating capacities, and 9 m² booths.
 const rooms = [
-  ['Multipurpose I',4535,4200,1509,2400,1680], ['Multipurpose II',4205,4000,1548,2500,1750],
-  ['Meeting Room 01',178.3,144,64,100,70], ['Meeting Room 02',214,168,68,100,70],
-  ['Meeting Room 03',335,288,132,250,175], ['Meeting Room 04',250,189,88,140,98],
-  ['Meeting Room 05',497,483,200,360,252], ['Meeting Room 06',313,264,132,200,140],
-  ['Meeting Room 07',310,264,132,200,140], ['Meeting Room 08',935,716,376,620,434],
+  ['Multipurpose I', 4535, 4200, 1509, 2400, 1680, 254],
+  ['Multipurpose II', 4205, 4000, 1548, 2500, 1750, 250],
+  ['Meeting Room 01', 178.3, 144, 64, 100, 70, 10],
+  ['Meeting Room 02', 214, 168, 68, 100, 70, 10],
+  ['Meeting Room 03', 335, 288, 132, 250, 175, 18],
+  ['Meeting Room 04', 250, 189, 88, 140, 98, 10],
+  ['Meeting Room 05', 497, 483, 200, 360, 252, 28],
+  ['Meeting Room 06', 313, 264, 132, 200, 140, 18],
+  ['Meeting Room 07', 310, 264, 132, 200, 140, 18],
+  ['Meeting Room 08', 935, 716, 376, 620, 434, 50],
 ];
+const combinedRoom = ['Meeting Room 02 - 07', 2187, 2200, 1000, 1500, 1050, 123];
 const descriptions = ['Forward-facing rows leave more floor space for guests.', 'Desks give participants space for notes and laptops.', 'Round tables seat guests on every side for a meal.', 'An open side at each table keeps the stage in view.'];
+
+function RoomCapacityTable() {
+  return <details className="mt-10 rounded-xl border border-current/25 p-4 sm:p-6">
+    <summary className="cursor-pointer text-lg font-semibold">Meeting room size and seat capacity</summary>
+    <div className="mt-4 overflow-x-auto" role="region" aria-label="Published room capacity table" tabIndex={0}>
+      <table className="w-full min-w-[42rem] border-collapse text-sm tabular-nums">
+        <thead>
+          <tr className="border-b border-current/30">
+            <th scope="col" className="p-2 text-left">Venue</th>
+            {['Total area (m²)', 'Booths (9 m² each)', ...layouts].map(heading => (
+              <th key={heading} scope="col" className="p-2 text-right">{heading}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[...rooms, combinedRoom].map(([name, area, theatre, classroom, banquet, cabaret, booths]) => (
+            <tr key={name} className="border-b border-current/15">
+              <th scope="row" className="p-2 text-left font-medium">{name}</th>
+              {[area, booths, theatre, classroom, banquet, cabaret].map((value, index) => (
+                <td key={index} className="p-2 text-right">{value.toLocaleString()}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p className="mt-3 text-sm">The combined Rooms 02–07 configuration is shown for reference.</p>
+  </details>;
+}
 
 export function RoomAtlas({ onPlan }) {
   const [roomIndex,setRoom] = useState(0);
@@ -48,7 +83,7 @@ export function RoomAtlas({ onPlan }) {
         <small>{fittingRooms.length} of {rooms.length} spaces fit this layout by capacity. Check your dates for availability.</small>
       </div>}
     </figure>
-  </div></section>;
+  </div><RoomCapacityTable /></section>;
 }
 
 const resources = [
