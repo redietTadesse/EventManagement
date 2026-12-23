@@ -818,7 +818,7 @@ useEffect(() => {
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className={`text-sm font-medium ${item.isComplete ? 'line-through text-gray-400' : 'text-gray-800'}`}>
+                                <span className={`text-sm font-medium ${item.isComplete ? 'line-through text-gray-500' : 'text-gray-800'}`}>
                                   {item.itemName}
                                 </span>
                                 <div className="flex items-center gap-2">

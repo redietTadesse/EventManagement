@@ -92,7 +92,7 @@ export default function MasterCalendar() {
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
           <p className="text-sm font-medium text-slate-500 mb-1">Days with events</p>
-          <p className="text-4xl font-bold text-slate-800">{coverage.daysWithEvents} <span className="text-lg text-slate-400 font-normal">/ {coverage.daysInMonth}</span></p>
+          <p className="text-4xl font-bold text-slate-800">{coverage.daysWithEvents} <span className="text-lg text-slate-500 font-normal">/ {coverage.daysInMonth}</span></p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
@@ -171,7 +171,7 @@ export default function MasterCalendar() {
           border-color: #eae3ef;
         }
         .fc-col-header-cell-cushion {
-          color: #7a658a; /* slate-500 */
+          color: #6b6172; /* slate-500 */
           font-weight: 600;
           text-transform: uppercase;
           font-size: 0.75rem;
@@ -181,6 +181,9 @@ export default function MasterCalendar() {
           color: #463454; /* slate-700 */
           font-weight: 500;
           padding: 8px;
+        }
+        .fc .fc-day-other .fc-daygrid-day-top {
+          opacity: 0.75;
         }
         .coordinator-calendar .fc .venue-unavailable {
           background-color: #eae3ef;
@@ -208,8 +211,8 @@ export default function MasterCalendar() {
           background-color: #f5f2f8 !important; /* slate-100 */
         }
         .fc-button-active {
-          background-color: #9e67c4 !important; /* indigo-600 */
-          border-color: #8953af !important;
+          background-color: #754c90 !important; /* indigo-600 */
+          border-color: #603b79 !important;
           color: white !important;
         }
       `}</style>

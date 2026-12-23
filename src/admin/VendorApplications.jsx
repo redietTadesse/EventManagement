@@ -167,12 +167,12 @@ export default function VendorApplications() {
                                 </div>
 
                                 <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                                    <div><dt className="text-slate-400">Contact person</dt><dd className="text-slate-700">{application.contactPerson}</dd></div>
-                                    <div><dt className="text-slate-400">Username</dt><dd className="font-mono text-slate-700">{application.username}</dd></div>
-                                    <div><dt className="text-slate-400">Email</dt><dd className="text-slate-700">{application.email}</dd></div>
-                                    <div><dt className="text-slate-400">Phone</dt><dd className="text-slate-700">{application.phone}</dd></div>
+                                    <div><dt className="text-slate-500">Contact person</dt><dd className="text-slate-700">{application.contactPerson}</dd></div>
+                                    <div><dt className="text-slate-500">Username</dt><dd className="font-mono text-slate-700">{application.username}</dd></div>
+                                    <div><dt className="text-slate-500">Email</dt><dd className="text-slate-700">{application.email}</dd></div>
+                                    <div><dt className="text-slate-500">Phone</dt><dd className="text-slate-700">{application.phone}</dd></div>
                                     <div>
-                                        <dt className="text-slate-400">Fayda identity check</dt>
+                                        <dt className="text-slate-500">Fayda identity check</dt>
                                         <dd className="text-slate-700">
                                             {application.faydaSandboxVerifiedAt
                                                 ? `Verified ${formatDate(application.faydaSandboxVerifiedAt)}`
@@ -180,10 +180,10 @@ export default function VendorApplications() {
                                         </dd>
                                     </div>
                                     {application.website && (
-                                        <div><dt className="text-slate-400">Website</dt><dd className="break-all text-slate-700">{application.website}</dd></div>
+                                        <div><dt className="text-slate-500">Website</dt><dd className="break-all text-slate-700">{application.website}</dd></div>
                                     )}
                                     {application.establishedYear && (
-                                        <div><dt className="text-slate-400">Established</dt><dd className="text-slate-700">{application.establishedYear}</dd></div>
+                                        <div><dt className="text-slate-500">Established</dt><dd className="text-slate-700">{application.establishedYear}</dd></div>
                                     )}
                                 </dl>
 

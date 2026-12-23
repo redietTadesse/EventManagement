@@ -134,7 +134,7 @@ export default function MyAssignments() {
                   : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
               }`}
             >
-              {f === 'ALL' ? 'All offers' : statusLabel(f)}<span className="ml-2 opacity-75">{f === 'ALL' ? assignments.length : assignments.filter(a => a.status === f).length}</span>
+              {f === 'ALL' ? 'All offers' : statusLabel(f)}<span className="ml-2">{f === 'ALL' ? assignments.length : assignments.filter(a => a.status === f).length}</span>
             </button>
           ))}
         </div>
@@ -214,11 +214,11 @@ export default function MyAssignments() {
                   </div>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <div>
-                      <dt className="text-xs font-medium uppercase tracking-wide text-gray-400">Service</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Service</dt>
                       <dd className="mt-0.5 text-gray-700">{a.serviceCategory?.replace(/_/g, ' ').toUpperCase() || '—'}</dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-gray-400">Venue</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">Venue</dt>
                       <dd className="mt-0.5 truncate text-gray-700">{a.eventVenue || '—'}</dd>
                     </div>
                   </dl>

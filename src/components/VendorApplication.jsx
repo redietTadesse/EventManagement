@@ -205,10 +205,11 @@ export default function VendorApplication() {
               </h3>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="vendor-application-company-name" className="block text-sm font-medium text-gray-700 mb-1">
                     Company Name *
                   </label>
                   <input
+                    id="vendor-application-company-name"
                     type="text"
                     name="companyName"
                     required
@@ -220,10 +221,11 @@ export default function VendorApplication() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="vendor-application-contact-person" className="block text-sm font-medium text-gray-700 mb-1">
                     Contact Person *
                   </label>
                   <input
+                    id="vendor-application-contact-person"
                     type="text"
                     name="contactPerson"
                     required
@@ -253,10 +255,11 @@ export default function VendorApplication() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="vendor-application-phone" className="block text-sm font-medium text-gray-700 mb-1">
                       Phone *
                     </label>
                     <input
+                      id="vendor-application-phone"
                       type="tel"
                       name="phone"
                       required
@@ -309,10 +312,11 @@ export default function VendorApplication() {
                 </p>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="vendor-application-service-category" className="block text-sm font-medium text-gray-700 mb-1">
                     Service Category *
                   </label>
                   <select
+                    id="vendor-application-service-category"
                     name="serviceCategory"
                     required
                     value={formData.serviceCategory}
@@ -330,10 +334,11 @@ export default function VendorApplication() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="vendor-application-website" className="block text-sm font-medium text-gray-700 mb-1">
                       Website (optional)
                     </label>
                     <input
+                      id="vendor-application-website"
                       type="text"
                       name="website"
                       value={formData.website}
@@ -344,10 +349,11 @@ export default function VendorApplication() {
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label htmlFor="vendor-application-established-year" className="block text-sm font-medium text-gray-700 mb-1">
                       Year Established (optional)
                     </label>
                     <input
+                      id="vendor-application-established-year"
                       type="number"
                       name="establishedYear"
                       value={formData.establishedYear}
@@ -364,10 +370,11 @@ export default function VendorApplication() {
 
             {/* Description */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="vendor-application-description" className="block text-sm font-medium text-gray-700 mb-1">
                 Company Description *
               </label>
               <textarea
+                id="vendor-application-description"
                 name="description"
                 required
                 value={formData.description}
@@ -395,7 +402,7 @@ export default function VendorApplication() {
         </div>
 
         <div className="mt-8 text-center text-sm text-gray-500">
-          <p>Already a vendor? <Link to="/login" className="text-indigo-600 hover:underline">Log in here</Link></p>
+          <p>Already a vendor? <Link to="/login" className="text-indigo-700 underline">Log in here</Link></p>
         </div>
       </div>
     </div>

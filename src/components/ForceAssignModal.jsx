@@ -60,10 +60,11 @@ export default function ForceAssignModal({
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="force-assign-vendor" className="block text-sm font-medium text-gray-700 mb-2">
               Select Vendor to Force Assign
             </label>
             <select
+              id="force-assign-vendor"
               value={selectedVendorId}
               onChange={(e) => { setSelectedVendorId(e.target.value); setFormError(''); }}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-indigo-500 focus:border-indigo-500"

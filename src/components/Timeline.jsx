@@ -35,7 +35,7 @@ const Timeline = ({ entries }) => (
                 <div className="mt-0.5 text-sm text-slate-700">
                   {entry.description}
                   {entry.fromStatus && (
-                    <span className="text-xs text-slate-400 ml-1">
+                    <span className="text-xs text-slate-500 ml-1">
                       ({entry.fromStatus} → {entry.toStatus})
                     </span>
                   )}

@@ -29,7 +29,7 @@ export default function ManagementOutlook() {
         <div className="min-w-0">
           <h3 className="font-semibold text-slate-900">Reserved venue days</h3>
           <p className="mt-1 text-sm text-slate-600">Confirmed reservation days, including setup and takedown.</p>
-          {data.venues.length ? <ul className="mt-4 max-h-64 space-y-3 overflow-y-auto pr-2">
+          {data.venues.length ? <ul className="mt-4 max-h-64 space-y-3 overflow-y-auto pr-2" tabIndex={0} aria-label="Reserved days by venue">
             {data.venues.map(venue => <li key={venue.id}>
               <div className="flex justify-between gap-3 text-sm"><span>{venue.name}</span>
                 <span className="shrink-0 font-semibold tabular-nums">{venue.reservedDays} of 30 days</span></div>

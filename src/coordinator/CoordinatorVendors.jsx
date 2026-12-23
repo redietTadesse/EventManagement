@@ -48,12 +48,14 @@ export default function CoordinatorVendors() {
       <div className="bg-white rounded-xl shadow p-4 mb-6 flex flex-wrap gap-3">
         <input
           type="text"
+          aria-label="Search vendors by name"
           placeholder="Search by name..."
           value={filters.search}
           onChange={(e) => setFilters({ ...filters, search: e.target.value })}
           className="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[150px]"
         />
         <select
+          aria-label="Filter by category"
           value={filters.category}
           onChange={(e) => setFilters({ ...filters, category: e.target.value })}
           className="px-3 py-2 border rounded-lg text-sm"
@@ -64,6 +66,7 @@ export default function CoordinatorVendors() {
           ))}
         </select>
         <select
+          aria-label="Filter by status"
           value={filters.active}
           onChange={(e) => setFilters({ ...filters, active: e.target.value })}
           className="px-3 py-2 border rounded-lg text-sm"
@@ -119,8 +122,8 @@ export default function CoordinatorVendors() {
                 </span>
               </div>
               <div className="mt-3 text-sm text-gray-500 grid grid-cols-2 gap-1">
-                <span>📞 {vendor.phone || 'N/A'}</span>
-                <span>✉️ {vendor.email || 'N/A'}</span>
+                <span className="min-w-0 break-words">📞 {vendor.phone || 'N/A'}</span>
+                <span className="min-w-0 break-words">✉️ {vendor.email || 'N/A'}</span>
               </div>
               <div className="mt-4 border-t border-gray-100 pt-3">
                 <button

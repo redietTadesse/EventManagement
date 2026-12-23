@@ -10,7 +10,7 @@ const Checklist = ({ items }) => (
         ) : (
           <XCircleIcon className="w-5 h-5 text-slate-300 mt-0.5" />
         )}
-        <span className={`text-sm ${item.isComplete ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+        <span className={`text-sm ${item.isComplete ? 'line-through text-slate-500' : 'text-slate-700'}`}>
           {item.itemName}
         </span>
       </li>

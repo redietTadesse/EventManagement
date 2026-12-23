@@ -104,7 +104,7 @@ function ScoreBar({ label, subtitle, value, color }) {
           style={{ width: `${value * 100}%` }}
         />
       </div>
-      <p className="text-[10px] text-slate-500">{subtitle}</p>
+      <p className="text-[10px] text-slate-400">{subtitle}</p>
     </div>
   );
 }
@@ -131,7 +131,7 @@ function LifecycleRail({ step }) {
   return (
     <div className="mb-7 rounded-2xl border border-slate-800 bg-slate-950/40 px-4 py-4 sm:px-6">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
           Automated lifecycle
         </p>
         <p className="text-xs font-medium text-indigo-300">
@@ -167,7 +167,7 @@ function LifecycleRail({ step }) {
                 )}
               </div>
               <p className={`mt-2 truncate text-[10px] font-semibold sm:text-xs ${
-                current ? 'text-indigo-200' : completed ? 'text-slate-300' : 'text-slate-500'
+                current ? 'text-indigo-200' : completed ? 'text-slate-300' : 'text-slate-400'
               }`}>
                 {stage.label}
               </p>
@@ -188,7 +188,7 @@ function SystemAction({ children, done = false, active = false }) {
       }`}>
         {done ? '✓' : active ? '•' : '○'}
       </span>
-      <p className={`text-sm ${done || active ? 'text-slate-200' : 'text-slate-500'}`}>{children}</p>
+      <p className={`text-sm ${done || active ? 'text-slate-200' : 'text-slate-400'}`}>{children}</p>
     </div>
   );
 }
@@ -302,7 +302,7 @@ function ReadyStage({ onStart }) {
         <PlayIcon className="h-5 w-5" />
         Start live replay
       </button>
-      <p className="mt-4 text-xs text-slate-500">The replay advances automatically. You can pause at any stage.</p>
+      <p className="mt-4 text-xs text-slate-400">The replay advances automatically. You can pause at any stage.</p>
     </div>
   );
 }
@@ -330,22 +330,22 @@ function IntakeStage() {
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl bg-slate-900/60 p-3">
               <CalendarDaysIcon className="h-4 w-4 text-indigo-300" />
-              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Event date</p>
+              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-400">Event date</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">{EVENT.date}</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
               <UserGroupIcon className="h-4 w-4 text-indigo-300" />
-              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Attendees</p>
+              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-400">Attendees</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">{EVENT.attendees}</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
               <SparklesIcon className="h-4 w-4 text-indigo-300" />
-              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Event type</p>
+              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-400">Event type</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">Tech gala</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
               <CheckCircleIcon className="h-4 w-4 text-indigo-300" />
-              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-500">Requirements</p>
+              <p className="mt-2 text-[10px] uppercase tracking-wide text-slate-400">Requirements</p>
               <p className="mt-1 text-sm font-semibold text-slate-200">3 services</p>
             </div>
           </div>
@@ -411,7 +411,7 @@ function RankingStage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-slate-300">Ranked vendor pool</p>
-              <p className="mt-1 text-sm text-slate-500">Top candidates after eligibility filtering</p>
+              <p className="mt-1 text-sm text-slate-400">Top candidates after eligibility filtering</p>
             </div>
             <Badge tone="indigo">3 eligible shown</Badge>
           </div>
@@ -437,7 +437,7 @@ function OfferRow({ service, vendor, status = 'pending', declined = false, accep
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <span className="hidden items-center gap-1 text-xs text-slate-500 sm:inline-flex"><ClockIcon className="h-3.5 w-3.5" />15 min window</span>
+        <span className="hidden items-center gap-1 text-xs text-slate-400 sm:inline-flex"><ClockIcon className="h-3.5 w-3.5" />15 min window</span>
         <Badge tone={declined ? 'rose' : accepted ? 'indigo' : 'amber'}>{status}</Badge>
       </div>
     </div>
@@ -476,7 +476,7 @@ function OffersStage() {
             ['Coordinator action', 'None'],
           ].map(([label, value]) => (
             <div key={label} className="rounded-xl bg-slate-900/50 p-3">
-              <p className="text-[10px] uppercase tracking-wide text-slate-500">{label}</p>
+              <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
               <p className="mt-1 text-sm font-bold text-slate-200">{value}</p>
             </div>
           ))}
@@ -502,7 +502,7 @@ function RecoveryStage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-slate-300">Offer lifecycle</p>
-              <p className="mt-1 text-sm text-slate-500">Audio visual service</p>
+              <p className="mt-1 text-sm text-slate-400">Audio visual service</p>
             </div>
             <Badge tone="rose">Conflict handled</Badge>
           </div>
@@ -588,15 +588,15 @@ function ConfirmedStage({ onReplay }) {
           <div className="mt-7 grid w-full max-w-md grid-cols-3 gap-3">
             <div className="rounded-xl bg-slate-900/60 p-3">
               <p className="text-2xl font-bold text-indigo-300">3 / 3</p>
-              <p className="mt-1 text-[10px] text-slate-500">services locked</p>
+              <p className="mt-1 text-[10px] text-slate-400">services locked</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
               <p className="text-2xl font-bold text-indigo-300">0</p>
-              <p className="mt-1 text-[10px] text-slate-500">interventions</p>
+              <p className="mt-1 text-[10px] text-slate-400">interventions</p>
             </div>
             <div className="rounded-xl bg-slate-900/60 p-3">
               <p className="text-2xl font-bold text-indigo-300">100%</p>
-              <p className="mt-1 text-[10px] text-slate-500">traceability</p>
+              <p className="mt-1 text-[10px] text-slate-400">traceability</p>
             </div>
           </div>
 
@@ -628,7 +628,7 @@ function ConfirmedStage({ onReplay }) {
                 </div>
                 <div className="pb-1">
                   <p className="text-sm font-semibold text-slate-200">{title}</p>
-                  <p className="mt-1 text-xs leading-5 text-slate-500">{detail}</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">{detail}</p>
                 </div>
               </div>
             ))}
@@ -736,7 +736,7 @@ export default function LiveSimulationModal({ isOpen, onClose }) {
 
           <div className="mt-5">
             <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-500">Simulation progress</span>
+              <span className="font-medium text-slate-400">Simulation progress</span>
               <span className="font-semibold text-indigo-300">
                 {step === 0 ? 'Ready to start' : step === 5 ? 'Complete' : `${Math.round(progress)}% complete`}
               </span>
@@ -765,7 +765,7 @@ export default function LiveSimulationModal({ isOpen, onClose }) {
         <footer className="border-t border-slate-800 px-5 py-4 sm:px-8">
           {step > 0 && step < 5 ? (
             <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
+              <div className="flex items-center gap-2 text-xs text-slate-400">
                 <span className={`h-2 w-2 rounded-full ${isPlaying ? 'animate-pulse bg-indigo-400' : 'bg-amber-400'}`} />
                 {isPlaying ? 'Auto-playing · next stage in a few seconds' : 'Paused · review this stage at your pace'}
               </div>
@@ -788,7 +788,7 @@ export default function LiveSimulationModal({ isOpen, onClose }) {
               </div>
             </div>
           ) : (
-            <p className="text-center text-xs text-slate-500">
+            <p className="text-center text-xs text-slate-400">
               {step === 0 ? 'Explore a sample event from the first offer through vendor confirmation.' : 'All required vendors accepted in this example.'}
             </p>
           )}
