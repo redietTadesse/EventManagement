@@ -70,6 +70,7 @@ class InquiryServiceTest {
     private VendorRatingService ratingService;
 
     @Mock private VendorRepository vendorRepository;
+    @Mock private com.aicc.eventmanagement.repositories.BookingAgreementRepository bookingAgreements;
     @Mock private VendorEligibilityService vendorEligibilityService;
 
     @Mock

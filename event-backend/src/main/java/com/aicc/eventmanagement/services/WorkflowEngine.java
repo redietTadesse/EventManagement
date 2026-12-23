@@ -39,7 +39,8 @@ public class WorkflowEngine {
                 Set.of(EventStatus.EVENT_CREATED, EventStatus.PROPOSAL_SENT));
         transitionTable.put(EventStatus.PROPOSAL_REJECTED, Set.of());
         transitionTable.put(EventStatus.EVENT_CREATED,
-                Set.of(EventStatus.AWAITING_VENDORS, EventStatus.NEEDS_COORDINATOR, EventStatus.CLOSED));
+                Set.of(EventStatus.AWAITING_VENDORS, EventStatus.NEEDS_COORDINATOR, EventStatus.CONFIRMED,
+                        EventStatus.CLOSED));
         transitionTable.put(EventStatus.CLOSED, Set.of());
 
         transitionTable.put(EventStatus.AWAITING_VENDORS,
@@ -63,6 +64,8 @@ public class WorkflowEngine {
 
         transitionRoleMap.put("EVENT_CREATED_AWAITING_VENDORS", Set.of(Role.COORDINATOR));
         transitionRoleMap.put("EVENT_CREATED_NEEDS_COORDINATOR", Set.of(Role.COORDINATOR));
+        // A booking with no external services has nothing left to wait for once the venue is reserved.
+        transitionRoleMap.put("EVENT_CREATED_CONFIRMED", Set.of(Role.COORDINATOR));
         transitionRoleMap.put("EVENT_CREATED_CLOSED", Set.of(Role.ADMIN));
 
         transitionRoleMap.put("AWAITING_VENDORS_CONFIRMED", Set.of(Role.VENDOR));

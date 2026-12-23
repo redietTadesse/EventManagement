@@ -1114,6 +1114,39 @@ test('a saved signature must be selected and consented to for a new agreement', 
   }]);
 });
 
+test('a date change after booking shows what changed and needs consent before signing the update', async () => {
+  const user = userEvent.setup();
+  const writes = [];
+  const booked = { ...receiptContract, state: 'BOOKED', clientSignedAt: '2027-01-01T09:30:00Z', clientSignature: 'Demo Signer' };
+  const before = { ...receiptContract.terms, eventDate: '2027-01-21', endDate: '2027-01-21', bookedFrom: '2027-01-20', bookedThrough: '2027-01-22' };
+  let update = {
+    id: 5, number: 1, changeType: 'DATE', state: 'AWAITING_SIGNATURES', canSign: true, revision: 'updated-terms',
+    previousTerms: before,
+    terms: { ...before, eventDate: '2027-01-28', endDate: '2027-01-28', bookedFrom: '2027-01-27', bookedThrough: '2027-01-29' },
+  };
+  api.defaults.adapter = async config => {
+    if (config.method === 'post') {
+      writes.push([config.url, JSON.parse(config.data)]);
+      update = { ...update, canSign: false, clientSignature: 'Demo Signer', clientSignedAt: '2027-01-10T09:30:00Z' };
+      return { data: update, status: 200, headers: {}, config };
+    }
+    return { data: config.url.endsWith('/amendments') ? [update] : booked, status: 200, headers: {}, config };
+  };
+  mountAgreement();
+  const change = within(await screen.findByRole('article', { name: 'Update 1' }));
+  assert.ok(change.getByText('Event dates:'));
+  assert.ok(change.getByText('Waiting for both signatures'));
+  assert.equal(change.queryByText('Venue:'), null);
+  await user.type(change.getByRole('textbox', { name: 'Full name to sign' }), 'Demo Signer');
+  const submit = change.getByRole('button', { name: 'Sign updated agreement' });
+  assert.equal(submit.disabled, true);
+  await user.click(change.getByRole('checkbox', { name: /I agree to these terms/ }));
+  await user.click(submit);
+  assert.ok(await screen.findByText('You signed. Your coordinator still needs to sign.'));
+  assert.deepEqual(writes, [['/inquiries/17/booking-agreement/amendments/5/signature',
+    { name: 'Demo Signer', consent: true, rememberName: false, revision: 'updated-terms' }]]);
+});
+
 test('receipt upload requires a source and carries it into the saved client and coordinator views', async () => {
   const user = userEvent.setup();
   let saved = { ...receiptContract };

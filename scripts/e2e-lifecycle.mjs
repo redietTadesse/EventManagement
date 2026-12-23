@@ -224,7 +224,8 @@ inquiry = await step('Coordinator sends a proposal with the E2E vendor shortlist
     body: {
       venue: venue.name,
       venueId: venue.id,
-      venueDetails: 'Theatre seating, stage, projector screen',
+      // The proposal screen sends venue facts as JSON, which is what the events.venue_details column stores.
+      venueDetails: JSON.stringify({ notes: 'Theatre seating, stage, projector screen' }),
       price: 120000,
       terms: '50 percent deposit on signing. Balance due 7 days before the event.',
       categories: ['av'],

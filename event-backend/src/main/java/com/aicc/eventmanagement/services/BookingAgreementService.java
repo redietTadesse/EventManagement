@@ -144,7 +144,7 @@ public class BookingAgreementService {
         return view(inquiry, user, agreement);
     }
 
-    private byte[] signaturePng(String image) {
+    byte[] signaturePng(String image) {
         if (image == null) return null;
         String invalid = "The signature image is invalid. Choose the image again before signing.";
         if (image.length() > ((MAX_SIGNATURE_BYTES + 2) / 3) * 4) throw error(invalid);
@@ -372,7 +372,7 @@ public class BookingAgreementService {
         }
     }
 
-    private Inquiry lock(Long id) {
+    Inquiry lock(Long id) {
         return inquiries.findForCoordinatorUpdate(id).orElseThrow(() -> new EntityNotFoundException("Inquiry", id));
     }
 
@@ -382,7 +382,7 @@ public class BookingAgreementService {
         return user;
     }
 
-    private User authorized(Inquiry inquiry, String username) {
+    User authorized(Inquiry inquiry, String username) {
         User user = users.findByUsername(username).orElseThrow(() -> new AccessDeniedException("Account unavailable."));
         if (user.getRole() == Role.CLIENT && user.getId().equals(inquiry.getClientId())) return user;
         if (user.getRole() == Role.COORDINATOR && inquiry.getCoordinator() != null
@@ -396,17 +396,17 @@ public class BookingAgreementService {
         }
     }
 
-    private String encode(Terms terms) {
+    String encode(Terms terms) {
         try { return json.writeValueAsString(terms); }
         catch (IOException e) { throw new IllegalStateException("Could not save contract terms", e); }
     }
 
-    private Terms decode(String snapshot) {
+    Terms decode(String snapshot) {
         try { return json.readValue(snapshot, Terms.class); }
         catch (IOException e) { throw new IllegalStateException("Could not read saved contract terms", e); }
     }
 
-    private static String revision(String snapshot) {
+    static String revision(String snapshot) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(snapshot.getBytes(StandardCharsets.UTF_8)));

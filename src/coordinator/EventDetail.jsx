@@ -985,7 +985,7 @@ useEffect(() => {
       />
       {!readOnly && showDateModal && <ChangeDateModal onClose={() => setShowDateModal(false)} eventId={id} currentDate={event.date} onDateChanged={async (newDate, record) => {
         setEvent(previous => ({ ...previous, status: record?.status || previous.status, date: record?.eventDate || newDate, endDate: record?.endDate || previous.endDate }));
-        setDateFeedback(`Event rescheduled to ${formatEventDate(newDate)}. Template task deadlines were refreshed where applicable.`);
+        setDateFeedback(`Event rescheduled to ${formatEventDate(newDate)}. Template task deadlines were refreshed where applicable. The client and the coordinator were asked to sign the updated agreement.`);
         await refreshAfterAction();
       }} />}
 
@@ -1009,7 +1009,7 @@ useEffect(() => {
       >
         {lifecycleConfirm === 'CANCELLED'
           ? 'Active vendor assignments and venue bookings will be cancelled.'
-          : 'Accepted vendor assignments will be marked completed.'}
+          : 'Every preparation task must be finished first. Accepted vendor assignments will be marked completed.'}
       </ConfirmDialog>
     </Layout>
   );

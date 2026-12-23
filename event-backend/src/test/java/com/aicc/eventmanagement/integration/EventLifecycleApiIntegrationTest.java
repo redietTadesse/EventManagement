@@ -114,6 +114,7 @@ class EventLifecycleApiIntegrationTest {
     @Autowired private com.aicc.eventmanagement.services.NotificationService notifications;
     @Autowired private com.aicc.eventmanagement.repositories.BookingFollowupRepository followupStates;
     @Autowired private com.aicc.eventmanagement.services.VendorService vendorService;
+    @Autowired private com.aicc.eventmanagement.services.WorkflowScheduler workflowScheduler;
     @org.springframework.boot.test.mock.mockito.SpyBean
     private com.aicc.eventmanagement.services.EmailService workflowEmail;
 
@@ -908,6 +909,150 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void venueOnlyBookingIsConfirmedAndCanBeCancelledOrCompleted() throws Exception {
+        long cancelled = venueOnlyEvent();
+        assertEventStatus(cancelled, "CONFIRMED");
+        assertThat(nodes(call(GET, "/history/event/" + cancelled, coordinator, null, 200))).anySatisfy(entry -> {
+            assertThat(entry.path("fromStatus").asText()).isEqualTo("EVENT_CREATED");
+            assertThat(entry.path("toStatus").asText()).isEqualTo("CONFIRMED");
+        });
+        call(PATCH, "/events/" + cancelled + "/status?status=CANCELLED", coordinator, null, 200);
+        assertThat(bookings.findByEventId(cancelled)).isNotEmpty()
+                .allSatisfy(row -> assertThat(row.getStatus()).isEqualTo(VenueBooking.BookingStatus.CANCELLED));
+
+        // The released days can be booked again, and this event runs to its normal end.
+        long completed = venueOnlyEvent();
+        finishTasks(completed);
+        call(PATCH, "/events/" + completed + "/status?status=COMPLETED", coordinator, null, 200);
+        assertEventStatus(completed, "COMPLETED");
+    }
+
+    @Test
+    void completionWaitsForEveryTaskAndEndedEventsWithOpenTasksNotifyTheCoordinatorOnce() throws Exception {
+        long event = venueOnlyEvent();
+        JsonNode refused = call(PATCH, "/events/" + event + "/status?status=COMPLETED", coordinator, null, 400);
+        assertThat(refused.path("code").asText()).isEqualTo("EVENT_TASKS_INCOMPLETE");
+        assertThat(refused.path("message").asText()).contains("Arrange AV equipment");
+        assertEventStatus(event, "CONFIRMED");
+
+        long inquiry = events.findById(event).orElseThrow().getInquiry().getId();
+        jdbc.update("update inquiries set event_date = ?, end_date = ? where id = ?",
+                LocalDate.now().minusDays(2), LocalDate.now().minusDays(1), inquiry);
+        workflowScheduler.autoCompletePastEvents();
+        workflowScheduler.autoCompletePastEvents();
+        assertEventStatus(event, "CONFIRMED");
+        assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")).stream()
+                .filter(item -> item.path("title").asText().equals("Finish the tasks to close this event"))).hasSize(1);
+
+        finishTasks(event);
+        workflowScheduler.autoCompletePastEvents();
+        assertEventStatus(event, "COMPLETED");
+    }
+
+    @Test
+    void coordinatorCannotConfirmAnEventBeforeEveryServiceHasAVendor() throws Exception {
+        long event = convert(acceptedInquiry(), 200).path("id").asLong();
+        assertEventStatus(event, "NEEDS_COORDINATOR");
+        JsonNode refused = call(PATCH, "/events/" + event + "/status?status=CONFIRMED", coordinator, null, 400);
+        assertThat(refused.path("code").asText()).isEqualTo("VENDOR_COVERAGE_INCOMPLETE");
+        assertThat(refused.path("message").asText()).contains("av", "security");
+        assertEventStatus(event, "NEEDS_COORDINATOR");
+    }
+
+    @Test
+    void changingABookedDateRequiresBothPartiesToSignAndKeepsTheOriginalAgreement() throws Exception {
+        long event = venueOnlyEvent();
+        long inquiry = events.findById(event).orElseThrow().getInquiry().getId();
+        String path = agreementPath(inquiry) + "/amendments";
+        String originalTerms = agreements.findById(inquiry).orElseThrow().getTermsSnapshot();
+        assertThat(call(GET, path, client, null, 200)).isEmpty();
+
+        LocalDate newDate = date.plusDays(7);
+        call(PUT, "/events/" + event + "/date?newDate=" + newDate, coordinator, null, 200);
+        assertNotice(client, "Sign your updated booking agreement", "/client/inquiries/" + inquiry);
+        assertNotice(coordinator, "Sign your updated booking agreement", "/coordinator/inquiries/" + inquiry);
+        JsonNode update = call(GET, path, client, null, 200).get(0);
+        assertThat(update.path("state").asText()).isEqualTo("AWAITING_SIGNATURES");
+        assertThat(update.path("canSign").asBoolean()).isTrue();
+        assertThat(update.path("previousTerms").path("eventDate").asText()).isEqualTo(date.toString());
+        assertThat(update.path("terms").path("eventDate").asText()).isEqualTo(newDate.toString());
+        assertThat(update.path("terms").path("bookedFrom").asText()).isEqualTo(newDate.minusDays(1).toString());
+        assertThat(update.path("terms").path("totalEtb").asInt()).isEqualTo(120000);
+
+        String sign = path + "/" + update.path("id").asLong() + "/signature";
+        String revision = update.path("revision").asText();
+        call(GET, path, user("amendment-outsider", Role.CLIENT), null, 403);
+        call(POST, sign, user("amendment-other-coordinator", Role.COORDINATOR),
+                Map.of("name", "Not assigned", "revision", revision, "consent", true), 403);
+        call(POST, sign, client, Map.of("name", "Client", "revision", revision, "consent", false), 400);
+        call(POST, sign, client, Map.of("name", "Client", "revision", "old-revision", "consent", true), 400);
+
+        JsonNode clientSigned = call(POST, sign, client, Map.of("name", "Client", "revision", revision, "consent", true), 200);
+        assertThat(clientSigned.path("state").asText()).isEqualTo("AWAITING_SIGNATURES");
+        assertThat(clientSigned.path("canSign").asBoolean()).isFalse();
+        JsonNode bothSigned = call(POST, sign, coordinator,
+                Map.of("name", "Coordinator", "revision", revision, "consent", true), 200);
+        assertThat(bothSigned.path("state").asText()).isEqualTo("SIGNED");
+        assertNotice(client, "Updated booking agreement signed", "/client/inquiries/" + inquiry);
+        assertThat(agreements.findById(inquiry).orElseThrow().getTermsSnapshot()).isEqualTo(originalTerms);
+        assertThat(call(GET, agreementPath(inquiry), client, null, 200).path("terms").path("eventDate").asText())
+                .isEqualTo(date.toString());
+    }
+
+    @Test
+    void aNewerDateChangeReplacesAnUnsignedUpdateAndReturningToSignedTermsNeedsNoSignature() throws Exception {
+        long event = venueOnlyEvent();
+        long inquiry = events.findById(event).orElseThrow().getInquiry().getId();
+        String path = agreementPath(inquiry) + "/amendments";
+        call(PUT, "/events/" + event + "/date?newDate=" + date.plusDays(7), coordinator, null, 200);
+        JsonNode first = call(GET, path, client, null, 200).get(0);
+        call(PUT, "/events/" + event + "/date?newDate=" + date.plusDays(14), coordinator, null, 200);
+
+        JsonNode both = call(GET, path, client, null, 200);
+        assertThat(both).hasSize(2);
+        assertThat(both.get(0).path("state").asText()).isEqualTo("SUPERSEDED");
+        assertThat(both.get(1).path("state").asText()).isEqualTo("AWAITING_SIGNATURES");
+        JsonNode stale = call(POST, path + "/" + first.path("id").asLong() + "/signature", client,
+                Map.of("name", "Client", "revision", first.path("revision").asText(), "consent", true), 400);
+        assertThat(stale.path("code").asText()).isEqualTo("AGREEMENT_AMENDMENT_INVALID");
+
+        call(PUT, "/events/" + event + "/date?newDate=" + date, coordinator, null, 200);
+        JsonNode returned = call(GET, path, client, null, 200);
+        assertThat(returned).hasSize(2);
+        assertThat(nodes(returned)).allSatisfy(item -> assertThat(item.path("state").asText()).isEqualTo("SUPERSEDED"));
+    }
+
+    @Test
+    void movingABookedEventToAnotherVenueAlsoRequiresNewSignatures() throws Exception {
+        long event = venueOnlyEvent();
+        long inquiry = events.findById(event).orElseThrow().getInquiry().getId();
+        Venue other = venues.save(Venue.builder().name("Second Hall " + run).capacity(300)
+                .setupBufferDays(1).teardownBufferDays(1).active(true).build());
+        call(PUT, "/events/" + event, coordinator, Map.of("venueId", other.getId(), "venue", other.getName()), 200);
+        JsonNode update = call(GET, agreementPath(inquiry) + "/amendments", client, null, 200).get(0);
+        assertThat(update.path("changeType").asText()).isEqualTo("VENUE");
+        assertThat(update.path("previousTerms").path("venue").asText()).isEqualTo(venue.getName());
+        assertThat(update.path("terms").path("venue").asText()).isEqualTo(other.getName());
+    }
+
+    private long venueOnlyEvent() throws Exception {
+        long inquiry = submittedInquiry();
+        var venueOnly = new java.util.HashMap<>(proposal());
+        venueOnly.put("categories", List.of());
+        call(POST, "/inquiries/" + inquiry + "/proposal", coordinator, venueOnly, 200);
+        call(PATCH, "/inquiries/" + inquiry + "/accept", client, Map.of(), 200);
+        return convert(inquiry, 200).path("id").asLong();
+    }
+
+    private void finishTasks(long event) throws Exception {
+        for (JsonNode task : nodes(checklist(event))) {
+            if (!task.path("isComplete").asBoolean()) {
+                call(PATCH, "/checklists/" + task.path("id").asLong() + "/complete", coordinator, null, 200);
+            }
+        }
+    }
+
+    @Test
     void intentionallyEmptyProposalDoesNotRestoreRequestedServicesInTheContractOrBooking() throws Exception {
         assertEmptyContractAndBooking(submittedInquiry());
     }
@@ -1623,11 +1768,12 @@ class EventLifecycleApiIntegrationTest {
             JsonNode reviewed = call(POST, "/vendor-applications/" + id + "/" + decision, admin, body, 200);
             if (decision.equals("approve")) {
                 String username = reviewed.path("username").asText();
-                String token = assertVendorSetupEmail(email, "Your vendor application was approved", username);
-                String password = "New vendor setup password!";
-                publicPost("/api/auth/reset-password", Map.of("token", token, "password", password), 200);
-                publicPost("/api/auth/reset-password", Map.of("token", token, "password", password), 400);
-                JsonNode login = publicPost("/api/auth/login", Map.of("username", username, "password", password), 200);
+                // The applicant already chose a password while verifying the email, so no setup link is sent.
+                var approval = accountEmail(email, "Your vendor application was approved");
+                assertThat(approval.message()).contains("Your username is " + username + ".");
+                assertThat(approval.path()).isEqualTo("/login/vendor");
+                JsonNode login = publicPost("/api/auth/login",
+                        Map.of("username", username, "password", "Strong registration password"), 200);
                 assertThat(login.path("role").asText()).isEqualTo("VENDOR");
             } else {
                 assertWorkflowEmail(email, "Your vendor application was declined", null);

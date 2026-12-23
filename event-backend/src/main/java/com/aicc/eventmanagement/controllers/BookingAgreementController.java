@@ -21,6 +21,7 @@ import java.io.IOException;
 @PreAuthorize("hasAnyRole('CLIENT','COORDINATOR')")
 public class BookingAgreementController {
     private final BookingAgreementService agreements;
+    private final com.aicc.eventmanagement.services.AgreementAmendmentService amendments;
 
     public record Signature(String name, String revision, boolean consent, boolean rememberName,
                             String image, boolean rememberImage) {}
@@ -41,6 +42,26 @@ public class BookingAgreementController {
                     "Confirm that you agree to the terms before signing.", "SIGNATURE_CONSENT_REQUIRED");
         }
         return agreements.sign(id, user.getUsername(), signature.name(), signature.revision(),
+                signature.rememberName(), signature.image(), signature.rememberImage());
+    }
+
+    /** Lists the updated agreements created when a booked event moved to another date or venue. */
+    @GetMapping("/amendments")
+    public java.util.List<com.aicc.eventmanagement.services.AgreementAmendmentService.View> amendments(
+            @PathVariable Long id, @AuthenticationPrincipal UserDetails user) {
+        return amendments.list(id, user.getUsername());
+    }
+
+    /** Records a party's signature on updated terms after consent. */
+    @PostMapping("/amendments/{amendmentId}/signature")
+    public com.aicc.eventmanagement.services.AgreementAmendmentService.View signAmendment(
+            @PathVariable Long id, @PathVariable Long amendmentId, @RequestBody Signature signature,
+            @AuthenticationPrincipal UserDetails user) {
+        if (!signature.consent()) {
+            throw new com.aicc.eventmanagement.exceptions.BusinessException(
+                    "Confirm that you agree to the terms before signing.", "SIGNATURE_CONSENT_REQUIRED");
+        }
+        return amendments.sign(id, amendmentId, user.getUsername(), signature.name(), signature.revision(),
                 signature.rememberName(), signature.image(), signature.rememberImage());
     }
 

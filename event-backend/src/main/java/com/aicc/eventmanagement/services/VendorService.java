@@ -407,7 +407,8 @@ public class VendorService {
         List<String> requiredCategories = requiredCategoriesFor(event);
 
         if (requiredCategories.isEmpty()) {
-            log.warn("No category mapping found for event type: {}", eventType);
+            log.info("Event {} needs no external services", event.getId());
+            evaluateEventRollup(event, Role.COORDINATOR);
             return List.of();
         }
 
@@ -1020,9 +1021,8 @@ public class VendorService {
 
         List<CategoryEscalation> escalations = buildEscalations(event);
 
-        if (escalations.isEmpty()) {
-            log.warn("Event {} has unknown event type '{}' - skipping rollup evaluation",
-                    event.getId(), event.getInquiry().getEventType());
+        if (escalations.isEmpty() && !isVenueOnly(event)) {
+            log.warn("Event {} has no recorded service selection - skipping rollup evaluation", event.getId());
             return;
         }
 
@@ -1295,6 +1295,19 @@ public class VendorService {
                         candidate.vendorId(), candidate.vendorName(), candidate.reason()))
                 .toList();
         return new VendorDecisionPreviewResponse(eventId, category, eventDate, eligible, excluded);
+    }
+
+    /** True when the booking recorded an empty external service list and holds a venue. */
+    private boolean isVenueOnly(Event event) {
+        String stored = event.getRequiredCategories();
+        return event.getVenueId() != null && stored != null && !stored.isBlank()
+                && requiredCategoriesFor(event).isEmpty();
+    }
+
+    /** Names the required services that no vendor has accepted. */
+    public List<String> unfilledCategories(Event event) {
+        return buildEscalations(event).stream().filter(escalation -> !escalation.isResolved())
+                .map(CategoryEscalation::category).toList();
     }
 
     public boolean hasAllCategoriesFilled(Event event) {

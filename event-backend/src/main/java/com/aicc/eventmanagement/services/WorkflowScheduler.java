@@ -46,6 +46,10 @@ public class WorkflowScheduler {
 
         for (Event event : pastEvents) {
             try {
+                if (eventService.holdEndedEventWithOpenTasks(event.getId())) {
+                    log.info("Event {} has ended with unfinished tasks and stays open", event.getId());
+                    continue;
+                }
                 // Use the same transaction and assignment cascade as manual completion.
                 // Each event commits separately, so one failure cannot undo the others.
                 eventService.updateEventStatus(event.getId(), EventStatus.COMPLETED, Role.ADMIN);
