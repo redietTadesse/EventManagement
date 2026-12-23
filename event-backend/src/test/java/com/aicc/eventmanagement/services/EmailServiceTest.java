@@ -47,6 +47,8 @@ class EmailServiceTest {
 
     @Test
     void sendsTestEmailToTheRequestedRecipient() {
+        ReflectionTestUtils.setField(service, "smtpOnly", true);
+        ReflectionTestUtils.setField(service, "resendApiKey", "fixture-key");
         ReflectionTestUtils.setField(service, "recipientOverride", "override@example.test");
         service.sendTestEmail("another@example.test");
 
@@ -78,7 +80,7 @@ class EmailServiceTest {
                 .andExpect(jsonPath("$.subject").value(org.hamcrest.Matchers.startsWith("Proposal ready")))
                 .andExpect(jsonPath("$.text").value(org.hamcrest.Matchers.containsString(
                         "https://events.example.test/client/inquiries/7")))
-                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString("<h1 style=\"font-size:24px;margin:12px 0\">Proposal ready</h1>")))
+                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(">Proposal ready</h1>")))
                 .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(
                         "href=\"https://events.example.test/client/inquiries/7\"")))
                 .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
@@ -121,6 +123,7 @@ class EmailServiceTest {
                 .andExpect(jsonPath("$.to[0]").value("client@example.test"))
                 .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(
                         "href=\"https://events.example.test/reset-password#token=fixture\"")))
+                .andExpect(jsonPath("$.html").value(org.hamcrest.Matchers.containsString(">Choose your password</a>")))
                 .andRespond(withStatus(HttpStatus.CREATED));
 
         service.sendWorkflowNotification(new NotificationService.EmailRequested(

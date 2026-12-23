@@ -50,6 +50,9 @@ public class EmailService {
     @Value("${app.email.resend-api-key:}")
     private String resendApiKey;
 
+    @Value("${app.email.smtp-only:true}")
+    private boolean smtpOnly;
+
     @Value("${app.email.enabled:true}")
     private boolean emailEnabled;
 
@@ -77,8 +80,22 @@ public class EmailService {
     /** Sends an email request published by NotificationService. */
     public void sendWorkflowNotification(NotificationService.EmailRequested notice) {
         String url = notice.path() == null ? "" : frontendUrl.replaceAll("/+$", "") + notice.path();
-        String textLink = url.isEmpty() ? "" : "\n\nOpen in AICC: " + url;
-        String htmlLink = url.isEmpty() ? "" : "<p><a href=\"" + HtmlUtils.htmlEscape(url) + "\">Open in AICC</a></p>";
+        String action = "Open in AICC";
+        if (!url.isEmpty() && notice.path().startsWith("/vendor-application/verify-email")) {
+            action = "Verify email and set password";
+        } else if (!url.isEmpty() && notice.path().startsWith("/reset-password")) {
+            action = "Choose your password";
+        } else if ("/login/vendor".equals(notice.path())) {
+            action = "Sign in to the vendor portal";
+        }
+        String textLink = url.isEmpty() ? "" : "\n\n" + action + ": " + url;
+        String htmlLink = url.isEmpty() ? "" : """
+                <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:22px">
+                  <tr><td bgcolor="#65427a" style="border-radius:8px;mso-padding-alt:12px 18px">
+                    <a href="%s" style="display:inline-block;padding:12px 18px;color:#ffffff;font-size:15px;line-height:1.3;font-weight:bold;text-decoration:none">%s</a>
+                  </td></tr>
+                </table>
+                """.formatted(HtmlUtils.htmlEscape(url), HtmlUtils.htmlEscape(action));
         sendEmail(notice.recipient(), notice.title() + " – AICC",
                 WORKFLOW_TEXT.formatted(notice.title(), notice.message(), textLink),
                 WORKFLOW_HTML.formatted(HtmlUtils.htmlEscape(notice.title()), HtmlUtils.htmlEscape(notice.message()), htmlLink),
@@ -99,7 +116,7 @@ public class EmailService {
     }
 
     private boolean sendThroughEmailApi(String to, String subject, String textBody, String htmlBody) {
-        if (resendApiKey == null || resendApiKey.isBlank()) return false;
+        if (smtpOnly || resendApiKey == null || resendApiKey.isBlank()) return false;
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("from", fromEmail);

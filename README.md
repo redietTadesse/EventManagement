@@ -45,7 +45,7 @@ $env:APP_FRONTEND_URL = 'http://localhost:5173'
 
 Without a verified domain, Resend can still send from `onboarding@resend.dev`, but only to the email address that owns the Resend account. For local testing, set `APP_EMAIL_RECIPIENT_OVERRIDE` to that address: every workflow email is then redirected there, while password reset, account setup and email verification emails still go to their real owner. Remove the override when you finish testing.
 
-The public landing-page email test is for local development; leave `APP_EMAIL_PUBLIC_TEST_ENABLED` unset or false in deployed environments. The sender domain must be verified with Resend. Keep the API key on the backend; do not put it in a frontend `.env` file. To use SMTP instead, leave `RESEND_API_KEY` unset and configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address.
+The public landing-page email test is for local development. Leave `APP_EMAIL_PUBLIC_TEST_ENABLED` unset or false in deployed environments. Local email uses SMTP by default. Configure `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and `APP_EMAIL_FROM` with your provider's SMTP credentials and an accepted sender address. To test Resend locally, set `APP_EMAIL_SMTP_ONLY=false`, use a verified sender domain, and keep `RESEND_API_KEY` in the backend environment.
 
 ## Fayda sandbox verification
 
