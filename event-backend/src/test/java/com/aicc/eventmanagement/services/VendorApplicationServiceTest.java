@@ -36,7 +36,6 @@ class VendorApplicationServiceTest {
     @Mock private VendorRepository vendors;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private NotificationService notifications;
-    @Mock private PasswordRecoveryService passwordRecovery;
     @Mock private ApplicationEventPublisher events;
     @InjectMocks private VendorApplicationService service;
 
@@ -57,7 +56,7 @@ class VendorApplicationServiceTest {
     }
 
     @Test
-    void approvalCarriesTheApplicationVerificationTimeToTheVendorAccount() {
+    void approvalKeepsTheVendorPasswordAndEmailsTheSignInLink() {
         Instant verifiedAt = Instant.parse("2026-12-20T10:00:00Z");
         VendorApplication application = VendorApplication.builder()
                 .id(12L)
@@ -86,8 +85,12 @@ class VendorApplicationServiceTest {
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         verify(users).save(savedUser.capture());
         assertThat(savedUser.getValue().getFaydaSandboxVerifiedAt()).isEqualTo(verifiedAt);
+        assertThat(savedUser.getValue().getPasswordHash()).isEqualTo("hashed-password");
         assertThat(approved.getDocumentsVerifiedAt()).isNotNull();
-        verify(passwordRecovery).sendVendorSetupLink(savedUser.getValue(), "Your vendor application was approved");
+        verify(events).publishEvent(new NotificationService.EmailRequested("applicant@example.test",
+                "Your vendor application was approved",
+                "Your vendor account is ready. Your username is applicant. Sign in with the password you chose when you verified your email.",
+                "/login/vendor", true));
     }
 
     @Test

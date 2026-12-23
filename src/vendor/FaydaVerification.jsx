@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import useApiResource from '../hooks/useApiResource';
 import Layout from '../components/Layout';
+import FaydaVerifiedBadge from '../components/FaydaVerifiedBadge';
+import { faydaAuthorizationUrl } from '../utils/faydaRedirect';
 
 const path = '/vendors/me/fayda';
 const attemptKey = 'aicc.fayda.sandbox';
@@ -24,10 +26,11 @@ export default function FaydaVerification({ status, headingLevel = 'h2' }) {
     setError('');
     try {
       const { data } = await api.post(path + '/start');
+      const authorizationUrl = faydaAuthorizationUrl(data.authorizationUrl, window.location.origin);
       sessionStorage.setItem(attemptKey, JSON.stringify({ state: data.state, ticket: data.ticket }));
-      window.location.assign(data.authorizationUrl);
-    } catch {
-      setError('Could not open the Fayda sandbox. Please try again.');
+      window.location.assign(authorizationUrl);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message || 'Could not open the Fayda sandbox. Please try again.');
       setStarting(false);
     }
   }
@@ -37,7 +40,7 @@ export default function FaydaVerification({ status, headingLevel = 'h2' }) {
     <Heading className="font-semibold">{restricted ? 'Complete your identity verification' : 'Fayda sandbox verification'}</Heading>
     {status.loading ? <p role="status" className="mt-2 text-sm">Checking verification status…</p>
       : status.error ? <p role="alert" className="mt-2 text-sm">Verification status is unavailable. <button className="underline" onClick={status.reload}>Try again</button></p>
-      : status.data.verifiedAt ? <p className="mt-2 text-sm">Sandbox check completed on {new Date(status.data.verifiedAt).toLocaleDateString()}.</p>
+      : status.data.verifiedAt ? <div className="mt-2"><FaydaVerifiedBadge /><p className="mt-2 text-sm">Sandbox check completed on {new Date(status.data.verifiedAt).toLocaleDateString()}.</p></div>
       : <>
         <p className="mt-2 text-sm">{restricted
           ? 'Complete the Fayda sandbox check to receive, claim, and accept new assignments in this environment. You can still manage existing commitments.'
@@ -59,6 +62,15 @@ export function VendorFaydaPage() {
   </Layout>;
 }
 
+function readAttempt(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || 'null');
+  } catch {
+    sessionStorage.removeItem(key);
+    return null;
+  }
+}
+
 export function FaydaCallback() {
   const { search } = useLocation();
   const navigate = useNavigate();
@@ -68,18 +80,20 @@ export function FaydaCallback() {
   useEffect(() => {
     if (!request.current) {
       request.current = Promise.resolve().then(async () => {
-        let applicationAttempt = null;
-        try {
-          applicationAttempt = JSON.parse(sessionStorage.getItem(applicationAttemptKey) || 'null');
-        } catch {
-          sessionStorage.removeItem(applicationAttemptKey);
-        }
-        if (applicationAttempt) {
-          sessionStorage.removeItem(applicationAttemptKey);
-          const response = new URLSearchParams(search);
-          if (!response.has('error') && response.get('code') && response.get('state') === applicationAttempt.state) {
+        const response = new URLSearchParams(search);
+        const state = response.get('state');
+        const code = response.get('code');
+        const applicationAttempt = readAttempt(applicationAttemptKey);
+        const vendorAttempt = readAttempt(attemptKey);
+        const matchesApplication = !!state && state === applicationAttempt?.state;
+        const matchesVendor = !!state && state === vendorAttempt?.state;
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+
+        if (matchesApplication || (applicationAttempt && !vendorAttempt)) {
+          if (matchesApplication) sessionStorage.removeItem(applicationAttemptKey);
+          if (matchesApplication && code && !response.has('error')) {
             sessionStorage.setItem(applicationCompletionKey, JSON.stringify({
-              code: response.get('code'),
+              code,
               state: applicationAttempt.state,
               ticket: applicationAttempt.ticket,
               email: applicationAttempt.email,
@@ -89,19 +103,15 @@ export function FaydaCallback() {
             sessionStorage.removeItem(applicationCompletionKey);
             sessionStorage.setItem(applicationMessageKey, 'Fayda verification was cancelled or could not be completed. You can try again or submit without it.');
           }
-          window.history.replaceState(window.history.state, '', window.location.pathname);
           navigate('/vendor-application', { replace: true });
           return 'application';
         }
 
-        const attempt = JSON.parse(sessionStorage.getItem(attemptKey) || 'null');
-        sessionStorage.removeItem(attemptKey);
-        window.history.replaceState(window.history.state, '', window.location.pathname);
-        const response = new URLSearchParams(search);
-        if (!attempt || response.has('error') || !response.get('code') || response.get('state') !== attempt.state) {
+        if (matchesVendor) sessionStorage.removeItem(attemptKey);
+        if (!matchesVendor || response.has('error') || !code) {
           throw new Error('Invalid Fayda callback');
         }
-        const { data } = await api.post(path + '/complete', { ...attempt, code: response.get('code') });
+        const { data } = await api.post(path + '/complete', { state, ticket: vendorAttempt.ticket, code });
         if (!data.verifiedAt) throw new Error('Missing Fayda verification record');
         return 'success';
       });
@@ -116,9 +126,13 @@ export function FaydaCallback() {
 
   return <Layout title="Fayda verification"><section className="surface p-6">
     <h1 className="text-xl font-semibold">Fayda sandbox verification</h1>
+    {outcome === 'success' && <div className="mt-3"><FaydaVerifiedBadge /></div>}
     <p role={outcome === 'failed' ? 'alert' : 'status'} className="my-3">
       {outcome === 'success' ? 'Your sandbox check is recorded.' : outcome === 'failed' ? 'The check did not finish. Return to Fayda verification to try again.' : 'Checking the response from Fayda…'}
     </p>
-    <Link to="/vendor/fayda" className="btn-outline">Back to Fayda verification</Link>
+    <div className="flex flex-wrap gap-3">
+      <Link to="/vendor/fayda" className="btn-outline">Back to Fayda verification</Link>
+      {outcome === 'failed' && <Link to="/vendor/dashboard" className="btn-outline">Return to vendor dashboard</Link>}
+    </div>
   </section></Layout>;
 }

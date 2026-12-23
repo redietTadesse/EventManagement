@@ -79,7 +79,7 @@ export default function VendorForm() {
           description: form.description,
           insuranceExpiryDate: form.insuranceExpiryDate || null
         });
-        showToast(`${form.companyName} was added. ${form.username} will get an email with a link to set their own password.`, 'success', 6000);
+        showToast(`${form.companyName} was added. The vendor can sign in now as ${form.username} using the password you entered. A password setup email was queued.`, 'success', 6000);
         navigate('/admin/vendors');
       }
     } catch (err) {

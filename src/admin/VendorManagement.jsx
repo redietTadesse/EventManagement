@@ -47,9 +47,10 @@ export default function VendorManagement() {
         }
     };
 
+    const search = filters.search.trim().toLowerCase();
     const filteredVendors = vendors.filter(v => {
         if (filters.category && v.serviceCategory !== filters.category) return false;
-        if (filters.search && !v.companyName.toLowerCase().includes(filters.search.toLowerCase())) return false;
+        if (search && ![v.companyName, v.email].some(value => value?.toLowerCase().includes(search))) return false;
         if (filters.minRating && (v.rating || 0) < parseFloat(filters.minRating)) return false;
         if (filters.active === 'true' && !v.isActive) return false;
         if (filters.active === 'false' && v.isActive) return false;
@@ -125,7 +126,7 @@ export default function VendorManagement() {
             <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200/60 p-4 mb-6 flex flex-wrap gap-3">
                 <input
                     type="text"
-                    placeholder="Search by name..."
+                    placeholder="Search by company or email…"
                     value={filters.search}
                     onChange={(e) => setFilters({...filters, search: e.target.value})}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm flex-1 min-w-[150px]"

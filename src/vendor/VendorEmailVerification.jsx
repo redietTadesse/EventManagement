@@ -7,6 +7,7 @@ export default function VendorEmailVerification() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname);
@@ -16,6 +17,10 @@ export default function VendorEmailVerification() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const password = form.get('password');
+    if (token && (!/^[ -~]{8,72}$/.test(password) || !password.trim())) {
+      setError('Use 8–72 characters. English letters, numbers, spaces, and standard keyboard symbols are allowed.');
+      return;
+    }
     if (token && password !== form.get('confirmation')) {
       setError('Enter the same password in both fields.');
       return;
@@ -44,13 +49,17 @@ export default function VendorEmailVerification() {
           {token ? <>
             <label className="grid gap-2 text-sm font-medium">
               Choose a password
-              <input name="password" type="password" required minLength={15} maxLength={72} pattern="[ -~]{15,72}"
+              <input name="password" type={showPassword ? 'text' : 'password'} required maxLength={72}
                 autoComplete="new-password" aria-describedby="vendor-password-help" className="rounded-lg border p-3" />
             </label>
-            <p id="vendor-password-help" className="text-sm text-slate-600">Use 15–72 printable characters. Spaces are allowed.</p>
+            <p id="vendor-password-help" className="text-sm text-slate-600">Use 8–72 characters. A phrase with spaces works. Numbers and symbols are optional.</p>
             <label className="grid gap-2 text-sm font-medium">
               Confirm password
-              <input name="confirmation" type="password" required autoComplete="new-password" className="rounded-lg border p-3" />
+              <input name="confirmation" type={showPassword ? 'text' : 'password'} required maxLength={72} autoComplete="new-password" className="rounded-lg border p-3" />
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={showPassword} onChange={event => setShowPassword(event.target.checked)} />
+              Show passwords
             </label>
           </> : <label className="grid gap-2 text-sm font-medium">
             Application email

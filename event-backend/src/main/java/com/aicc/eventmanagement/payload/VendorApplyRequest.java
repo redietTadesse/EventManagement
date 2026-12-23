@@ -15,8 +15,8 @@ import lombok.Setter;
 @Setter
 public class VendorApplyRequest {
 
-    public static final String PASSWORD_PATTERN = "[ -~]{15,72}";
-    public static final String PASSWORD_MESSAGE = "Use 15–72 printable characters for your password.";
+    public static final String PASSWORD_PATTERN = "[ -~]{8,72}";
+    public static final String PASSWORD_MESSAGE = "Use a password of 8 to 72 characters (letters, numbers, spaces or symbols).";
 
     @NotBlank
     @Size(max = 255)

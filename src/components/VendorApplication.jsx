@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserIcon, BuildingOfficeIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
 import api from '../api/axios';
+import FaydaVerifiedBadge from './FaydaVerifiedBadge';
+import { faydaAuthorizationUrl } from '../utils/faydaRedirect';
 
 const faydaAttemptKey = 'aicc.fayda.application.attempt';
 const faydaDraftKey = 'aicc.fayda.application.draft';
@@ -74,6 +76,7 @@ export default function VendorApplication() {
     sessionStorage.removeItem(faydaMessageKey);
     try {
       const { data } = await api.post('/vendor-applications/fayda/start', { email: formData.email.trim() });
+      const authorizationUrl = faydaAuthorizationUrl(data.authorizationUrl, window.location.origin);
       sessionStorage.setItem(faydaDraftKey, JSON.stringify(formData));
       sessionStorage.setItem(faydaAttemptKey, JSON.stringify({
         state: data.state,
@@ -81,9 +84,9 @@ export default function VendorApplication() {
         email: normalizeEmail(formData.email),
       }));
       sessionStorage.removeItem(faydaCompletionKey);
-      window.location.assign(data.authorizationUrl);
+      window.location.assign(authorizationUrl);
     } catch (err) {
-      const message = err.response?.data?.message || 'Could not open the Fayda sandbox. Please try again.';
+      const message = err.response?.data?.message || err.message || 'Could not open the Fayda sandbox. Please try again.';
       sessionStorage.setItem(faydaMessageKey, message);
       setFaydaMessage(message);
     } finally {
@@ -109,12 +112,25 @@ export default function VendorApplication() {
           ticket: faydaCompletion.ticket,
         };
       }
-      const res = await api.post('/vendor-applications', payload);
+      let response;
+      let faydaFailed = false;
+      try {
+        response = await api.post('/vendor-applications', payload);
+      } catch (err) {
+        const code = err.response?.data?.code;
+        if (!payload.fayda || !['FAYDA_VERIFICATION_FAILED', 'FAYDA_DISABLED'].includes(code)) throw err;
+        faydaFailed = true;
+        delete payload.fayda;
+        sessionStorage.removeItem(faydaCompletionKey);
+        setFaydaCompletion(null);
+        setFaydaMessage('Fayda could not be confirmed. You can submit without it.');
+        response = await api.post('/vendor-applications', payload);
+      }
       sessionStorage.removeItem(faydaAttemptKey);
       sessionStorage.removeItem(faydaDraftKey);
       sessionStorage.removeItem(faydaCompletionKey);
       sessionStorage.removeItem(faydaMessageKey);
-      setSubmitted(res.data);
+      setSubmitted({ ...response.data, faydaVerified: Boolean(payload.fayda), faydaFailed });
     } catch (err) {
       const data = err.response?.data;
       if (faydaCompletion) {
@@ -139,6 +155,8 @@ export default function VendorApplication() {
         <div className="max-w-md w-full bg-white rounded-xl shadow-lg p-8 text-center">
           <CheckCircleIcon className="h-16 w-16 text-indigo-500 mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-gray-800 mb-2">Application Submitted!</h2>
+          {submitted.faydaVerified && <p role="status" className="mb-4"><FaydaVerifiedBadge /></p>}
+          {submitted.faydaFailed && <p role="status" className="mb-4 text-sm text-amber-900">Fayda could not be confirmed. Your application was submitted without it.</p>}
           <p className="text-gray-600 mb-6">
             {submitted.message ||
               'Thank you for your interest in becoming a vendor at AICC. An administrator will review your application before you can sign in.'}

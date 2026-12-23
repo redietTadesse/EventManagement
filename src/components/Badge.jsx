@@ -29,9 +29,9 @@ export function FaydaVerifiedBadge({ verifiedAt, className = '' }) {
   return (
     <span
       title={`Fayda verified on ${dateLabel}`}
-      className={`inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700 ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-100 px-3.5 py-1.5 text-sm font-semibold text-emerald-900 ${className}`}
     >
-      <CheckBadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <CheckBadgeIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span>Fayda verified</span>
     </span>
   );

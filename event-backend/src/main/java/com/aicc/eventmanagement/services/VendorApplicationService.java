@@ -45,7 +45,6 @@ public class VendorApplicationService {
     private final VendorRepository vendorRepository;
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notifications;
-    private final PasswordRecoveryService passwordRecovery;
     private final ApplicationEventPublisher events;
     private final SecureRandom random = new SecureRandom();
 
@@ -212,7 +211,10 @@ public class VendorApplicationService {
         application.setStatus(VendorApplicationStatus.APPROVED);
         application.setVendorId(vendor.getId());
         markReviewed(application, note, adminUsername);
-        passwordRecovery.sendVendorSetupLink(user, "Your vendor application was approved");
+        events.publishEvent(new NotificationService.EmailRequested(user.getEmail(), "Your vendor application was approved",
+                "Your vendor account is ready. Your username is " + username
+                        + ". Sign in with the password you chose when you verified your email.",
+                "/login/vendor", true));
 
         log.info("Vendor application {} approved by {} -> vendor {} username {}",
                 id, adminUsername, vendor.getId(), username);

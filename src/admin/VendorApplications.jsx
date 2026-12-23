@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { FaydaVerifiedBadge } from '../components/Badge';
 import api from '../api/axios';
 
 const TABS = [
@@ -69,7 +70,7 @@ export default function VendorApplications() {
             );
             setToast(
                 review.action === 'approve'
-                    ? `${res.data.companyName} is now a vendor. The account setup email includes their username and a password setup link.`
+                    ? `${res.data.companyName} is now a vendor. They can sign in with the password they chose during email verification.`
                     : `${res.data.companyName}'s application was rejected.`
             );
             closeReview();
@@ -151,15 +152,18 @@ export default function VendorApplications() {
                                             {formatCategory(application.serviceCategory)} · Applied {formatDate(application.createdAt)}
                                         </p>
                                     </div>
-                                    <span className={`rounded-full px-2 py-1 text-xs ${
-                                        application.status === 'PENDING'
-                                            ? 'bg-amber-100 text-amber-700'
-                                            : application.status === 'APPROVED'
-                                                ? 'bg-indigo-100 text-indigo-700'
-                                                : 'bg-slate-100 text-slate-600'
-                                    }`}>
-                                        {application.status === 'PENDING' ? (application.emailVerifiedAt ? 'Ready for review' : 'Awaiting email verification') : formatCategory(application.status)}
-                                    </span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={`rounded-full px-2 py-1 text-xs ${
+                                            application.status === 'PENDING'
+                                                ? 'bg-amber-100 text-amber-700'
+                                                : application.status === 'APPROVED'
+                                                    ? 'bg-indigo-100 text-indigo-700'
+                                                    : 'bg-slate-100 text-slate-600'
+                                        }`}>
+                                            {application.status === 'PENDING' ? (application.emailVerifiedAt ? 'Ready for review' : 'Awaiting email verification') : formatCategory(application.status)}
+                                        </span>
+                                        <FaydaVerifiedBadge verifiedAt={application.faydaSandboxVerifiedAt} />
+                                    </div>
                                 </div>
 
                                 <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
