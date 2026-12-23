@@ -3,6 +3,7 @@ package com.aicc.eventmanagement.controllers;
 import com.aicc.eventmanagement.entities.User;
 import com.aicc.eventmanagement.enums.Role;
 import com.aicc.eventmanagement.enums.VendorApplicationStatus;
+import com.aicc.eventmanagement.entities.VendorApplication;
 import com.aicc.eventmanagement.payload.JwtResponse;
 import com.aicc.eventmanagement.payload.LoginRequest;
 import com.aicc.eventmanagement.payload.SignupRequest;
@@ -50,22 +51,30 @@ public class AuthController {
     /** Signs in active users; pending vendor applicants get a status message only when their password matches. */
     @PostMapping("/login")
     public ResponseEntity<?> authenticateUser(@RequestBody LoginRequest loginRequest, HttpServletRequest request) {
-        String username = loginRequest.getUsername();
+        String identifier = loginRequest.getUsername() == null ? "" : loginRequest.getUsername().strip();
+        boolean email = identifier.contains("@");
+        User user = userRepository.findByUsername(identifier).orElse(null);
+        if (user == null && email) user = userRepository.findByEmailIgnoreCase(identifier).orElse(null);
+        VendorApplication pending = user == null ? (email
+                ? vendorApplicationRepository.findTopByEmailIgnoreCaseAndStatusOrderByIdDesc(identifier, VendorApplicationStatus.PENDING)
+                : vendorApplicationRepository.findFirstByUsernameAndStatus(identifier, VendorApplicationStatus.PENDING))
+                .orElse(null) : null;
+        String username = user != null ? user.getUsername() : pending != null ? pending.getUsername() : identifier;
         var locked = loginAttempts.lockRemaining(username);
         if (locked.isPresent()) {
             log.warn("Refused sign-in for locked username '{}' from {}", forLog(username), clientAddress(request));
             return tooManyAttempts(locked.get());
         }
 
-        User user = userRepository.findByUsername(username).orElse(null);
-
-        if (user == null && isPendingVendorApplicant(loginRequest)) {
+        String password = loginRequest.getPassword();
+        if (pending != null && password != null && pending.getPasswordHash() != null
+                && encoder.matches(password, pending.getPasswordHash())) {
             loginAttempts.recordSuccess(username);
             return ResponseEntity.status(403).body(
                     "Your vendor application is still awaiting approval. You can sign in once an administrator approves it.");
         }
 
-        if (user == null || !encoder.matches(loginRequest.getPassword(), user.getPasswordHash())) {
+        if (user == null || password == null || !encoder.matches(password, user.getPasswordHash())) {
             boolean nowLocked = loginAttempts.recordFailure(username);
             log.warn("Failed sign-in for username '{}' from {}", forLog(username), clientAddress(request));
             if (nowLocked) {
@@ -74,7 +83,7 @@ public class AuthController {
                         forLog(username), lock.toMinutes());
                 return tooManyAttempts(lock);
             }
-            return ResponseEntity.badRequest().body("Error: Invalid username or password!");
+            return ResponseEntity.badRequest().body("Invalid username, email, or password.");
         }
         loginAttempts.recordSuccess(username);
         if (!user.isActive()) return ResponseEntity.status(403).body("This account is inactive. Contact the administrator.");
@@ -103,17 +112,6 @@ public class AuthController {
         String forwarded = request.getHeader("X-Forwarded-For");
         String remote = request.getRemoteAddr();
         return forwarded == null || forwarded.isBlank() ? remote : forLog(forwarded) + " via " + remote;
-    }
-
-    // Only true when the password also matches, so this cannot be used to discover who has applied.
-    private boolean isPendingVendorApplicant(LoginRequest loginRequest) {
-        if (loginRequest.getUsername() == null || loginRequest.getPassword() == null) {
-            return false;
-        }
-        return vendorApplicationRepository
-                .findFirstByUsernameAndStatus(loginRequest.getUsername(), VendorApplicationStatus.PENDING)
-                .filter(a -> encoder.matches(loginRequest.getPassword(), a.getPasswordHash()))
-                .isPresent();
     }
 
     /** Creates only client accounts, preventing public requests from provisioning staff or vendor roles. */

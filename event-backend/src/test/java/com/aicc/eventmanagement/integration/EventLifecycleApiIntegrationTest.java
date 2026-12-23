@@ -270,10 +270,11 @@ class EventLifecycleApiIntegrationTest {
         for (int attempt = 1; attempt <= 4; attempt++) {
             signIn(target.getUsername(), "wrong-" + attempt).andExpect(status().isBadRequest());
         }
-        signIn(target.getUsername(), "wrong-5")
+        signIn(target.getEmail(), "wrong-5")
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
         signIn(target.getUsername(), "Admin@123").andExpect(status().isTooManyRequests());
+        signIn(target.getEmail(), "Admin@123").andExpect(status().isTooManyRequests());
         signIn(bystander.getUsername(), "Admin@123").andExpect(status().isOk());
     }
 
@@ -302,10 +303,12 @@ class EventLifecycleApiIntegrationTest {
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", "short"), 400);
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 200);
         publicPost("/api/v1/vendor-applications/verify-email", Map.of("token", verificationToken, "password", password), 400);
+        signIn(application.get("email"), password).andExpect(status().isForbidden());
         JsonNode approved = call(POST, approvalPath, admin, Map.of("documentsVerified", true), 200);
         assertThat(approved.path("emailVerifiedAt").isTextual()).isTrue();
         long id = approved.path("vendorId").asLong();
         User account = users.findByUsername(approved.path("username").asText()).orElseThrow();
+        signIn(account.getEmail().toUpperCase(java.util.Locale.ROOT), password).andExpect(status().isOk());
         call(PATCH, "/vendors/" + id + "/toggle-active", coordinator, null, 403);
         call(PATCH, "/vendors/" + id + "/toggle-active", client, null, 403);
         assertThat(users.findById(account.getId()).orElseThrow().isActive()).isTrue();

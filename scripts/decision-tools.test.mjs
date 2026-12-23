@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { JSDOM } from 'jsdom';
+import { faydaAuthorizationUrl } from '../src/utils/faydaRedirect.js';
 
 // Real components, a DOM and a fake HTTP transport. No test writes to AICC's server.
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost:5174', pretendToBeVisual: true });
@@ -158,7 +159,7 @@ test('a visitor carries venue search criteria through client sign-in', async () 
     assert.equal(screen.getByLabelText('Seating setup').value, 'CLASSROOM');
     await user.click(screen.getByRole('button', {name:'Find venues'}));
     assert.equal(window.location.pathname, '/login/client');
-    await user.type(await screen.findByLabelText('Username'), 'democlient');
+    await user.type(await screen.findByLabelText('Username or email'), 'democlient@example.test');
     await user.type(screen.getByLabelText('Password'), 'fixture-only');
     await user.click(screen.getByRole('button', {name:/^sign in$/i}));
     await waitFor(() => assert.equal(window.location.pathname, '/client/venues'));
@@ -182,7 +183,7 @@ test('a chosen portal rejects an account from another role without signing in', 
   try {
     window.history.replaceState({}, '', '/login/client');
     render(h(App));
-    await user.type(await screen.findByLabelText('Username'), 'coord');
+    await user.type(await screen.findByLabelText('Username or email'), 'coord');
     await user.type(screen.getByLabelText('Password'), 'fixture-only');
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
     await screen.findByText(/belongs to the Coordinator portal/);
@@ -285,17 +286,32 @@ test('vendors can open the Fayda verification page from workspace navigation', a
   assert.ok(await screen.findByRole('button', { name: 'Verify with Fayda sandbox' }));
 });
 
-test('vendor Fayda callback consumes the matching browser attempt once', async () => {
+test('vendor Fayda callback consumes the matching attempt even with an older application in the tab', async () => {
   sessionStorage.setItem('aicc.fayda.sandbox', JSON.stringify({state:'matched', ticket:'signed-ticket'}));
+  sessionStorage.setItem('aicc.fayda.application.attempt', JSON.stringify({state:'older', ticket:'older-ticket'}));
   const writes = [];
   openWorkspace('VENDOR', {}, '/vendor/fayda/callback?state=matched&code=example-code', config => {
     writes.push([config.url, JSON.parse(config.data)]);
     return { verifiedAt:'2026-11-19T13:00:00Z' };
   });
   await screen.findByText('Your sandbox check is recorded.');
+  assert.ok(screen.getByText('Fayda sandbox verified'));
   assert.deepEqual(writes, [['/vendors/me/fayda/complete', {state:'matched',ticket:'signed-ticket',code:'example-code'}]]);
   assert.equal(sessionStorage.getItem('aicc.fayda.sandbox'), null);
+  assert.equal(JSON.parse(sessionStorage.getItem('aicc.fayda.application.attempt')).state, 'older');
   assert.equal(window.location.search, '');
+});
+
+test('Fayda starts only when the registered callback returns to the current frontend', () => {
+  const authorization = new URL('https://fayda.example.test/authorize');
+  const origin = 'http://localhost:3000';
+  for (const route of ['/callback', '/vendor/fayda/callback']) {
+    authorization.searchParams.set('redirect_uri', origin + route);
+    assert.equal(faydaAuthorizationUrl(authorization.href, origin), authorization.href);
+    assert.throws(() => faydaAuthorizationUrl(authorization.href, 'http://localhost:5173'), /configured to return to http:\/\/localhost:3000/);
+  }
+  authorization.searchParams.set('redirect_uri', origin + '/login');
+  assert.throws(() => faydaAuthorizationUrl(authorization.href, origin), /invalid callback URL/);
 });
 
 test('vendor Fayda callback rejects a mismatched state with no provider exchange', async () => {
@@ -334,17 +350,23 @@ test('vendor email verification confirms the password before sending the token',
     writes.push([config.url, JSON.parse(config.data)]);
     return { message: 'Email verified. AICC can now review your application.' };
   });
-  await user.type(await screen.findByLabelText('Choose a password'), 'A strong vendor password');
+  const password = await screen.findByLabelText('Choose a password');
+  await user.type(password, 'red room');
   const confirmation = screen.getByLabelText('Confirm password');
+  await user.click(screen.getByRole('checkbox', { name: 'Show passwords' }));
+  assert.equal(password.type, 'text');
+  assert.equal(confirmation.type, 'text');
+  await user.click(screen.getByRole('checkbox', { name: 'Show passwords' }));
+  assert.equal(password.type, 'password');
   await user.type(confirmation, 'A different password');
   await user.click(screen.getByRole('button', { name: 'Verify email and save password' }));
   assert.match(screen.getByRole('alert').textContent, /same password/);
   assert.deepEqual(writes, []);
   await user.clear(confirmation);
-  await user.type(confirmation, 'A strong vendor password');
+  await user.type(confirmation, 'red room');
   await user.click(screen.getByRole('button', { name: 'Verify email and save password' }));
   await screen.findByText('Email verified. AICC can now review your application.');
-  assert.deepEqual(writes, [['/vendor-applications/verify-email', { token, password: 'A strong vendor password' }]]);
+  assert.deepEqual(writes, [['/vendor-applications/verify-email', { token, password: 'red room' }]]);
   assert.equal(window.location.hash, '');
 });
 
@@ -373,6 +395,7 @@ test('vendor application submits returned Fayda proof only when the email still 
   await screen.findAllByText('Fayda returned successfully. Submit to finish verification.');
   await user.click(screen.getByRole('button', { name: 'Submit Application' }));
   await screen.findByText('Application Submitted!');
+  assert.ok(screen.getByText('Fayda sandbox verified'));
   assert.deepEqual(applicationPayload.fayda, {
     code: 'signed-code',
     state: 'matched',
@@ -438,7 +461,7 @@ test('the admin can filter vendor accounts by Fayda sandbox verification', async
   const user = userEvent.setup();
   openWorkspace('ADMIN', { '/vendors/management': [
     { vendor: { id: 5, companyName: 'Verified AV', serviceCategory: 'av', active: true }, applicationStatus: 'APPROVED', faydaSandboxVerifiedAt: '2026-11-19T13:00:00Z', identityRestricted: false },
-    { vendor: { id: 6, companyName: 'Pending AV', serviceCategory: 'av', active: true }, applicationStatus: 'APPROVED', faydaSandboxVerifiedAt: null, identityRestricted: true },
+    { vendor: { id: 6, companyName: 'Pending AV', email: 'applicant@example.test', serviceCategory: 'av', active: true }, applicationStatus: 'APPROVED', faydaSandboxVerifiedAt: null, identityRestricted: true },
   ] }, '/admin/vendors');
   const filter = await screen.findByRole('combobox', { name: 'Fayda sandbox verification' });
   await screen.findAllByText('Verified AV');
@@ -446,6 +469,10 @@ test('the admin can filter vendor accounts by Fayda sandbox verification', async
   assert.equal(screen.queryByText('Verified AV'), null);
   assert.ok(screen.getAllByText('Pending AV').length > 0);
   assert.ok(screen.getAllByText('Restricted').length > 0);
+  await user.selectOptions(filter, '');
+  await user.type(screen.getByPlaceholderText('Search by company or email…'), 'APPLICANT@example.test');
+  assert.equal(screen.queryByText('Verified AV'), null);
+  assert.ok(screen.getAllByText('Pending AV').length > 0);
 });
 
 test('the coordinator follows two overlapping proposals to their room and sees the actual hold on the shared day', async () => {
@@ -942,7 +969,14 @@ test('visitors compare published room capacities and filter organizer resources 
   render(h(App));
   await user.selectOptions(await screen.findByLabelText('Explore a room'), '4');
   await user.click(within(screen.getByRole('group', { name: 'Compare room layouts' })).getByRole('button', { name: 'Classroom' }));
-  assert.ok(screen.getByText('132'));
+  assert.ok(screen.getByText('132', { selector: '.atlas-drawing strong' }));
+  await user.click(screen.getByText('Meeting room size and seat capacity'));
+  const table = within(screen.getByRole('region', { name: 'Published room capacity table' }));
+  assert.equal(table.getAllByRole('row').length, 12);
+  const combined = within(table.getByRole('row', { name: /^Meeting Room 02 - 07/ }));
+  assert.deepEqual(combined.getAllByRole('cell').map(cell => Number(cell.textContent.replace(/,/g, ''))),
+    [2187, 123, 2200, 1000, 1500, 1050]);
+  assert.equal(screen.queryByRole('option', { name: 'Meeting Room 02 - 07' }), null);
   await user.click(screen.getByRole('button', { name: 'Exhibitors' }));
   assert.ok(screen.getByRole('link', { name: /Read the exhibitor manual/ }));
   assert.equal(screen.queryByRole('link', { name: /Read the summit guide/ }), null);

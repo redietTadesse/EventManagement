@@ -241,7 +241,7 @@ export default function Login() {
                   htmlFor="login-username"
                   className="block text-sm font-medium text-slate-700 mb-1.5"
                 >
-                  Username
+                  Username or email
                 </label>
 
                 <input
@@ -253,7 +253,7 @@ export default function Login() {
                   value={form.username}
                   onChange={handleChange}
                   required
-                  placeholder="Enter your username"
+                  placeholder="Enter your username or email"
                 />
               </div>
 

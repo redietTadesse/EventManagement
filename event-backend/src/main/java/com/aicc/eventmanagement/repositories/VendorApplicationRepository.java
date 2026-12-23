@@ -26,6 +26,8 @@ public interface VendorApplicationRepository extends JpaRepository<VendorApplica
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<VendorApplication> findFirstByEmailIgnoreCaseAndStatusOrderByIdDesc(String email, VendorApplicationStatus status);
 
+    Optional<VendorApplication> findTopByEmailIgnoreCaseAndStatusOrderByIdDesc(String email, VendorApplicationStatus status);
+
     List<VendorApplication> findByStatusOrderByCreatedAtAsc(VendorApplicationStatus status);
 
     List<VendorApplication> findAllByOrderByCreatedAtDesc();
