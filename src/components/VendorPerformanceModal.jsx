@@ -135,7 +135,7 @@ export default function VendorPerformanceModal({ vendorId, onClose }) {
                       <article key={review.assignmentId || index} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <RatingStars rating={review.rating || 0} readonly />
-                          <time className="text-xs text-slate-400">
+                          <time className="text-xs text-slate-500">
                             {review.reviewedAt ? new Date(review.reviewedAt).toLocaleDateString() : 'Date unavailable'}
                           </time>
                         </div>

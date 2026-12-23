@@ -2,6 +2,7 @@ package com.aicc.eventmanagement.repositories;
 
 import com.aicc.eventmanagement.entities.Inquiry;
 import com.aicc.eventmanagement.enums.EventStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,6 +26,13 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
     @Query("select i from Inquiry i left join fetch i.coordinator left join fetch i.event where i.createdAt >= :from and i.createdAt < :through")
     List<Inquiry> receivedForManagement(@Param("from") LocalDateTime from, @Param("through") LocalDateTime through);
 
+    // Load the coordinator and event with each list, so a row does not need its own query.
+    @Override
+    @EntityGraph(attributePaths = {"coordinator", "event"})
+    @Query("SELECT i FROM Inquiry i ORDER BY i.id")
+    List<Inquiry> findAll();
+
+    @EntityGraph(attributePaths = {"coordinator", "event"})
     List<Inquiry> findByStatus(EventStatus status);
 
     @Query("select i.status, count(i) from Inquiry i left join i.event e where e.id is null group by i.status")
@@ -32,6 +40,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     long countByStatusAndUpdatedAtBeforeAndEventIsNull(EventStatus status, LocalDateTime cutoff);
 
+    @EntityGraph(attributePaths = {"coordinator", "event"})
     List<Inquiry> findByClientId(Long clientId);
 
     List<Inquiry> findByClientIdAndStatus(Long clientId, EventStatus status);
@@ -65,6 +74,7 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
     // ----------------------------------------------------------------
     // Advanced filter query (findByFilters)
     // ----------------------------------------------------------------
+    @EntityGraph(attributePaths = {"coordinator", "event"})
     @Query("SELECT i FROM Inquiry i WHERE " +
             "(:status IS NULL OR i.status = :status) AND " +
             "(:clientId IS NULL OR i.clientId = :clientId) AND " +

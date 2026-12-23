@@ -22,7 +22,7 @@ export default function EventReadinessWidget({ eventId, refreshKey = 0 }) {
   }, [eventId, refreshKey]);
 
   if (error) return <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</div>;
-  if (!readiness) return <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-400">Loading preparation progress…</div>;
+  if (!readiness) return <div className="animate-pulse rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">Loading preparation progress…</div>;
 
   const percentage = Math.max(0, Math.min(100, readiness.readinessPercentage || 0));
   const barColor = percentage >= 80 ? 'bg-indigo-500' : percentage >= 50 ? 'bg-amber-500' : 'bg-rose-500';

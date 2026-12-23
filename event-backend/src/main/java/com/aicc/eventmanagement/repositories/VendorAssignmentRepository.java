@@ -52,6 +52,7 @@ public interface VendorAssignmentRepository extends JpaRepository<VendorAssignme
     @Query("select va from VendorAssignment va where va.vendor.id = :vendorId")
     List<VendorAssignment> findDetailedByVendorId(@Param("vendorId") Long vendorId);
 
+    @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})
     List<VendorAssignment> findByStatus(VendorAssignmentStatus status);
 
     @EntityGraph(attributePaths = {"event", "event.inquiry", "event.inquiry.coordinator", "vendor"})

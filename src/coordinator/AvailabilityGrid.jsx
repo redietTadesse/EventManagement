@@ -128,6 +128,7 @@ export default function AvailabilityGrid() {
             </div>
 
             <select
+              aria-label="Service category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="px-4 py-2 border rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none uppercase font-medium text-sm"
@@ -147,7 +148,7 @@ export default function AvailabilityGrid() {
           <div className="text-center py-10 text-red-500 bg-white rounded-xl shadow">{error}</div>
         ) : (
           <div className="bg-white rounded-xl shadow overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" role="region" aria-label="Vendor availability by date" tabIndex={0}>
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>

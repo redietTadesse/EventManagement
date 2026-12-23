@@ -22,6 +22,12 @@ import java.util.Optional;
 @Repository
 public interface EventRepository extends JpaRepository<Event, Long> {
 
+    // Load the inquiry and its coordinator with the list, so each row does not need its own query.
+    @Override
+    @EntityGraph(attributePaths = {"inquiry", "inquiry.coordinator", "inquiry.event"})
+    @Query("SELECT e FROM Event e ORDER BY e.id")
+    List<Event> findAll();
+
     // Fetch event checklist and inquiry together.
     @EntityGraph(attributePaths = {"checklist", "inquiry"})
     @Query("SELECT DISTINCT e FROM Event e WHERE e.id = :id")
@@ -60,7 +66,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     @EntityGraph(attributePaths = {"checklist", "inquiry"})
     Optional<Event> findByInquiryId(Long inquiryId);
 
-    @EntityGraph(attributePaths = {"checklist", "inquiry"})
+    @EntityGraph(attributePaths = {"checklist", "inquiry", "inquiry.coordinator", "inquiry.event"})
     List<Event> findByInquiry_ClientId(Long clientId);
 
     @EntityGraph(attributePaths = {"checklist", "inquiry"})

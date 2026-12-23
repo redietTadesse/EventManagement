@@ -159,6 +159,67 @@ class EventLifecycleApiIntegrationTest {
 
 
 
+    @Autowired private jakarta.persistence.EntityManagerFactory entityManagers;
+
+    @Test
+    void requestsWithMissingOrInvalidValuesReturn400WithTheNameOfTheValue() throws Exception {
+        JsonNode missing = call(GET, "/venues/available", coordinator, null, 400);
+        assertThat(missing.path("code").asText()).isEqualTo("MISSING_VALUE");
+        assertThat(missing.path("message").asText()).contains("date");
+        JsonNode invalid = call(GET, "/venues/available?date=not-a-date", coordinator, null, 400);
+        assertThat(invalid.path("code").asText()).isEqualTo("INVALID_VALUE");
+        assertThat(invalid.path("message").asText()).contains("date").doesNotContain("LocalDate");
+        assertThat(call(POST, "/inquiries", client, null, 400).path("code").asText()).isEqualTo("INVALID_REQUEST");
+    }
+
+    @Test
+    void eventAndInquiryListsDoNotRunOneQueryPerRow() throws Exception {
+        var statistics = entityManagers.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            bookedEventRows(2);
+            long eventsBefore = queriesFor(statistics, "/events");
+            long inquiriesBefore = queriesFor(statistics, "/inquiries");
+            long clientBefore = queriesFor(statistics, "/inquiries/client/" + client.getId());
+            bookedEventRows(20);
+            assertThat(queriesFor(statistics, "/events")).isLessThanOrEqualTo(eventsBefore + 3);
+            assertThat(queriesFor(statistics, "/inquiries")).isLessThanOrEqualTo(inquiriesBefore + 3);
+            assertThat(queriesFor(statistics, "/inquiries/client/" + client.getId())).isLessThanOrEqualTo(clientBefore + 3);
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
+    }
+
+    @Test
+    void staffCanListOpenVendorOffers() throws Exception {
+        bookedEventRows(1);
+        var event = events.findByInquiry_ClientId(client.getId()).get(0);
+        var offer = assignments.save(com.aicc.eventmanagement.entities.VendorAssignment.builder()
+                .event(event).serviceCategory("av")
+                .status(com.aicc.eventmanagement.enums.VendorAssignmentStatus.OPEN).build());
+        assertThat(nodes(call(GET, "/assignments/open", coordinator, null, 200)))
+                .anySatisfy(item -> assertThat(item.path("id").asLong()).isEqualTo(offer.getId()));
+    }
+
+    private long queriesFor(org.hibernate.stat.Statistics statistics, String path) throws Exception {
+        statistics.clear();
+        call(GET, path, path.contains("/client/") ? client : coordinator, null, 200);
+        return statistics.getPrepareStatementCount();
+    }
+
+    private void bookedEventRows(int count) {
+        for (int row = 0; row < count; row++) {
+            var inquiry = inquiries.save(com.aicc.eventmanagement.entities.Inquiry.builder()
+                    .clientId(client.getId()).clientName(client.getFullName()).coordinator(coordinator)
+                    .eventType("conference").eventDate(date).expectedAttendees(50)
+                    .status(EventStatus.EVENT_CREATED).build());
+            var event = events.save(com.aicc.eventmanagement.entities.Event.builder()
+                    .inquiry(inquiry).name("List row " + row).status(EventStatus.CANCELLED).build());
+            tasks.save(com.aicc.eventmanagement.entities.Checklist.builder()
+                    .event(event).itemName("Task").isComplete(false).build());
+        }
+    }
+
     @Test
     void inquiryStoresTableSetupAndAcceptsTheNewServiceCategories() throws Exception {
         Map<String, Object> request = new java.util.HashMap<>();

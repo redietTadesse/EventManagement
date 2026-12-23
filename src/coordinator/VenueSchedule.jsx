@@ -11,8 +11,8 @@ import { proposalOverlaps } from './proposalOverlapModel';
 import { formatEventRange } from './eventDetailModel';
 
 const colors = {
-  free: 'bg-white text-slate-400 hover:bg-indigo-50',
-  inactive: 'bg-slate-100 text-slate-400',
+  free: 'bg-white text-slate-600 hover:bg-indigo-50',
+  inactive: 'bg-slate-100 text-slate-600',
   setup: 'bg-indigo-100 text-indigo-900 hover:bg-indigo-200',
   event: 'bg-indigo-600 text-white hover:bg-indigo-700',
   takedown: 'bg-violet-100 text-violet-900 hover:bg-violet-200',

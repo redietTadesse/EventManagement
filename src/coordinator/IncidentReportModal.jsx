@@ -62,11 +62,12 @@ export default function IncidentReportModal({
 
         <form onSubmit={handleSubmit}>
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="incident-vendor" className="block text-sm font-medium text-gray-700 mb-1">
               Select Vendor
             </label>
 
             <select
+              id="incident-vendor"
               value={vendorId}
               onChange={(e) => setVendorId(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"
@@ -83,11 +84,12 @@ export default function IncidentReportModal({
           </div>
 
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="incident-type" className="block text-sm font-medium text-gray-700 mb-1">
               Incident Type
             </label>
 
             <select
+              id="incident-type"
               value={incidentType}
               onChange={(e) => setIncidentType(e.target.value)}
               className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500"

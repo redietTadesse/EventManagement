@@ -126,12 +126,14 @@ export default function VendorManagement() {
             <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200/60 p-4 mb-6 flex flex-wrap gap-3">
                 <input
                     type="text"
+                    aria-label="Search vendors by company or email"
                     placeholder="Search by company or email…"
                     value={filters.search}
                     onChange={(e) => setFilters({...filters, search: e.target.value})}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm flex-1 min-w-[150px]"
                 />
                 <select
+                    aria-label="Filter by category"
                     value={filters.category}
                     onChange={(e) => setFilters({...filters, category: e.target.value})}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
@@ -142,6 +144,7 @@ export default function VendorManagement() {
                     ))}
                 </select>
                 <select
+                    aria-label="Filter by rating"
                     value={filters.minRating}
                     onChange={(e) => setFilters({...filters, minRating: e.target.value})}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
@@ -152,6 +155,7 @@ export default function VendorManagement() {
                     <option value="5">5 Stars</option>
                 </select>
                 <select
+                    aria-label="Filter by status"
                     value={filters.active}
                     onChange={(e) => setFilters({...filters, active: e.target.value})}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
@@ -229,7 +233,7 @@ export default function VendorManagement() {
                                     </Link>
                                     <button
                                         onClick={() => handleToggleVendor(vendor.id)}
-                                        className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
+                                        className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-700 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
                                     >
                                         {vendor.isActive ? 'Deactivate' : 'Activate'}
                                     </button>
@@ -305,8 +309,8 @@ function VendorCard({ vendor, onToggle }) {
             </div>
 
             <div className="mt-3 text-sm text-slate-500 grid grid-cols-2 gap-1">
-                <span>📞 {vendor.phone || 'N/A'}</span>
-                <span>✉️ {vendor.email || 'N/A'}</span>
+                <span className="min-w-0 break-words">📞 {vendor.phone || 'N/A'}</span>
+                <span className="min-w-0 break-words">✉️ {vendor.email || 'N/A'}</span>
             </div>
 
             <VendorIdentitySummary vendor={vendor} />
@@ -317,7 +321,7 @@ function VendorCard({ vendor, onToggle }) {
                 <button
                     onClick={handleToggle}
                     disabled={toggling}
-                    className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-600 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
+                    className={`text-xs px-3 py-1 rounded-lg ${vendor.isActive ? 'bg-rose-100 text-rose-700 hover:bg-rose-200' : 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'}`}
                 >
                     {toggling ? '...' : vendor.isActive ? 'Deactivate' : 'Activate'}
                 </button>

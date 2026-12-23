@@ -82,7 +82,7 @@ export default function OpenAssignments() {
                     {a?.eventVenue ? ` · ${a.eventVenue}` : ''}
                   </p>
                   {a?.expectedAttendees && (
-                    <p className="text-xs text-gray-400 mt-1">
+                    <p className="text-xs text-gray-500 mt-1">
                       {a.expectedAttendees} expected attendees
                     </p>
                   )}

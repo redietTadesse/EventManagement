@@ -193,7 +193,7 @@ export default function Calendar() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Calendar</h1>
-            {loading && <p className="text-xs text-slate-400 mt-1">Refreshing…</p>}
+            {loading && <p className="text-xs text-slate-500 mt-1">Refreshing…</p>}
             <p className="text-sm text-slate-500 mt-1">
               Inquiries and converted events by event date.
             </p>
@@ -417,7 +417,7 @@ export default function Calendar() {
                         </svg>
                       </div>
                       <p className="text-sm text-slate-500">No events on this date</p>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="text-xs text-slate-500 mt-1">
                         Select an active date to see events
                       </p>
                     </div>
@@ -436,7 +436,7 @@ export default function Calendar() {
                     </svg>
                   </div>
                   <p className="text-sm text-slate-500">Select a date</p>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     Click on any date to view its events
                   </p>
                 </div>
@@ -462,7 +462,7 @@ export default function Calendar() {
                           }`}
                         />
                         <span className="text-slate-700 truncate flex-1">{event.name}</span>
-                        <span className="text-xs text-slate-400 flex-shrink-0">
+                        <span className="text-xs text-slate-500 flex-shrink-0">
                           {new Date(event.date + 'T00:00:00').toLocaleDateString('en-US', {
                             month: 'short',
                             day: 'numeric',
