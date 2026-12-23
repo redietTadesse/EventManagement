@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRightIcon, BuildingOffice2Icon } from '@heroicons/react/24/outline';
 import StatusBadge from '../components/StatusBadge';
+import { proposalLabel } from '../utils/proposalReview';
 import useApiResource from '../hooks/useApiResource';
 import { calendarDateKey } from '../hooks/useVenueAvailabilityCalendar';
 import { formatEventRange } from './eventDetailModel';
@@ -28,7 +29,7 @@ export default function ProposalOverlaps({ inquiries, loaded, error, refresh }) 
         <header><BuildingOffice2Icon aria-hidden="true"/><div><h3>{first.room.name}</h3><p>Shared dates · {formatEventRange(from, through)}</p></div>
           <Link to={'/coordinator/venue-schedule?inquiry=' + first.inquiry.id + '&compare=' + second.inquiry.id}>Check schedule <ArrowUpRightIcon/></Link></header>
         <div className="overlap-records">{[first, second].map(({ inquiry, from: start, through: end }) => <Link key={inquiry.id} to={'/coordinator/inquiries/' + inquiry.id}>
-          <StatusBadge status={inquiry.status}/><strong>{inquiry.eventName || inquiry.eventType}</strong><span>{inquiry.clientName} · {inquiry.coordinator?.name || 'Unclaimed'}</span><span>Full window · {formatEventRange(start, end)}</span>
+          <StatusBadge status={inquiry.status}/><strong>{inquiry.eventName || (inquiry.eventType ? proposalLabel(inquiry.eventType) : 'Event request')}</strong><span>{inquiry.clientName} · {inquiry.coordinator?.name || 'Unclaimed'}</span><span>Dates needed · {formatEventRange(start, end)}</span>
         </Link>)}</div>
       </article>)}
       {visible.length > limit && <button className="btn-outline m-4" onClick={() => setLimit(limit + 8)}>Show more overlaps</button>}</>}

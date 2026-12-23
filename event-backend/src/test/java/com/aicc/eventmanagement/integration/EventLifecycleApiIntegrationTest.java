@@ -709,6 +709,41 @@ class EventLifecycleApiIntegrationTest {
         });
         JsonNode trail = call(GET, "/events/" + event + "/vendor-trail", coordinator, null, 200);
         assertThat(byCategory(trail.path("categories"), "av").path("attempts").size()).isEqualTo(2);
+
+        String reportsPath = "/events/" + event + "/reports";
+        Map<String, Object> clientIncident = Map.of(
+                "vendorId", nextAv.vendor().getId(), "incidentType", "NO_SHOW", "notes", "Crew never arrived");
+        User outsider = user("unrelated-reporter", Role.CLIENT);
+        call(POST, "/events/" + event + "/report", outsider, clientIncident, 403);
+        call(POST, "/events/" + event + "/report", security.user(), clientIncident, 403);
+        call(POST, "/events/" + event + "/report", coordinator, clientIncident, 403);
+        JsonNode submitted = call(POST, "/events/" + event + "/report", client, clientIncident, 200);
+        long submittedId = submitted.path("id").asLong();
+        assertThat(submitted.path("status").asText()).isEqualTo("PENDING");
+        assertThat(submitted.path("source").asText()).isEqualTo("CLIENT_REPORT");
+        assertThat(nodes(call(GET, reportsPath, client, null, 200))).anyMatch(row -> row.path("id").asLong() == submittedId);
+        call(GET, reportsPath, outsider, null, 403);
+        call(GET, reportsPath, security.user(), null, 403);
+        assertThat(nodes(call(GET, reportsPath, coordinator, null, 200))).anyMatch(row -> row.path("id").asLong() == submittedId);
+        assertThat(nodes(call(GET, "/incidents/pending", coordinator, null, 200))).anyMatch(row -> row.path("id").asLong() == submittedId);
+        call(GET, "/incidents", client, null, 403);
+        JsonNode confirmed = call(POST, "/incidents/" + submittedId + "/confirm", coordinator, null, 200);
+        assertThat(confirmed.path("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(nodes(call(GET, "/incidents/pending", coordinator, null, 200)))
+                .noneMatch(row -> row.path("id").asLong() == submittedId);
+        assertThat(nodes(call(GET, "/incidents?status=CONFIRMED", coordinator, null, 200)))
+                .anyMatch(row -> row.path("id").asLong() == submittedId);
+        assertThat(nodes(call(GET, "/incidents", user("report-admin", Role.ADMIN), null, 200)))
+                .anyMatch(row -> row.path("id").asLong() == submittedId);
+        JsonNode coordinatorReport = call(POST, "/incidents/coordinator-report", coordinator, Map.of(
+                "eventId", event, "vendorId", security.vendor().getId(),
+                "incidentType", "LATE", "notes", "Arrived 90 minutes late"), 200);
+        assertThat(coordinatorReport.path("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(coordinatorReport.path("source").asText()).isEqualTo("COORDINATOR_REPORT");
+        assertThat(nodes(call(GET, "/incidents?status=CONFIRMED", coordinator, null, 200)))
+                .anyMatch(row -> row.path("id").asLong() == coordinatorReport.path("id").asLong());
+        assertThat(nodes(call(GET, reportsPath, coordinator, null, 200)))
+                .extracting(row -> row.path("incidentType").asText()).contains("NO_SHOW", "LATE");
     }
 
     @Test
@@ -1447,8 +1482,9 @@ class EventLifecycleApiIntegrationTest {
         assertThat(days.stream().map(day -> day.path("available").asBoolean()))
                 .containsExactly(false, true, false);
         assertThat(days).allSatisfy(day -> {
-            assertThat(day.size()).isEqualTo(2);
+            assertThat(day.size()).isEqualTo(3);
             assertThat(day.hasNonNull("date")).isTrue();
+            assertThat(day.path("held").asBoolean()).isFalse();
         });
         assertThat(nodes(call(GET, calendar + "&attendees=901", client, null, 200)))
                 .allSatisfy(day -> assertThat(day.path("available").asBoolean()).isFalse());
@@ -1462,6 +1498,12 @@ class EventLifecycleApiIntegrationTest {
                     .doesNotContain("Private maintenance note");
         }
         call(GET, "/venues/availability/calendar?start=" + date + "&end=" + date.plusDays(31), client, null, 400);
+
+        venues.saveAndFlush(Venue.builder().name("Open calendar hall " + run).capacity(900).active(true).build());
+        String bookingDay = "/venues/availability/calendar?start=" + date + "&end=" + date;
+        assertThat(call(GET, bookingDay, client, null, 200).get(0).path("available").asBoolean()).isTrue();
+        assertThat(call(GET, bookingDay + "&venueId=" + venue.getId(), client, null, 200)
+                .get(0).path("available").asBoolean()).isFalse();
     }
 
     private long submittedInquiry() throws Exception {
@@ -1707,6 +1749,15 @@ class EventLifecycleApiIntegrationTest {
             assertThat(row.getStatus()).isEqualTo(VenueBooking.BookingStatus.HELD);
             assertThat(row.getHeldBy()).isEqualTo("contract:" + first);
         });
+        String heldDay = "/venues/availability/calendar?start=" + date + "&end=" + date + "&venueId=" + venue.getId();
+        JsonNode held = call(GET, heldDay, client, null, 200).get(0);
+        assertThat(held.path("available").asBoolean()).isFalse();
+        assertThat(held.path("held").asBoolean()).isTrue();
+        var overlappingRequest = Map.of("clientId", client.getId(), "clientName", client.getFullName(),
+                "eventType", "conference", "eventDate", date.toString(), "preferredVenueId", venue.getId(),
+                "expectedAttendees", 150, "tableSetup", "UNDECIDED");
+        assertThat(call(POST, "/inquiries", client, overlappingRequest, 409).path("code").asText())
+                .isEqualTo("VENUE_HELD");
         Long heldId = bookings.findByVenueId(venue.getId()).get(0).getId();
         call(org.springframework.http.HttpMethod.DELETE, "/venues/holds/" + heldId, coordinator, null, 400);
         call(POST, agreementPath(first) + "/receipt/reject", coordinator,
@@ -1727,6 +1778,10 @@ class EventLifecycleApiIntegrationTest {
         assertThat(agreements.findById(second).orElseThrow().getCoordinatorSignedAt()).isNull();
         assertThat(events.findByInquiryId(second)).isEmpty();
         expireContractHolds(first);
+        JsonNode released = call(GET, heldDay, client, null, 200).get(0);
+        assertThat(released.path("available").asBoolean()).isTrue();
+        assertThat(released.path("held").asBoolean()).isFalse();
+        call(POST, "/inquiries", client, overlappingRequest, 201);
         call(POST, agreementPath(second) + "/signature", coordinator,
                 Map.of("name", "Coordinator", "revision", revision, "consent", true), 200);
         call(POST, agreementPath(first) + "/receipt/verify", coordinator,

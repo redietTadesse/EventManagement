@@ -132,7 +132,7 @@ function LifecycleRail({ step }) {
     <div className="mb-7 rounded-2xl border border-slate-800 bg-slate-950/40 px-4 py-4 sm:px-6">
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-          Automated lifecycle
+          How offers progress
         </p>
         <p className="text-xs font-medium text-indigo-300">
           {step === 5 ? 'Complete' : `Stage ${step} of 5`}
@@ -229,7 +229,7 @@ function VendorCard({ vendor, status = 'available' }) {
       </div>
 
       {declined && <div className="mt-4"><Badge tone="rose">Declined · schedule conflict</Badge></div>}
-      {accepted && <div className="mt-4"><Badge tone="indigo">Accepted · fallback offer</Badge></div>}
+      {accepted && <div className="mt-4"><Badge tone="indigo">Replacement offer accepted</Badge></div>}
     </div>
   );
 }
@@ -324,7 +324,7 @@ function IntakeStage() {
               <h3 className="mt-2 text-xl font-bold text-white">{EVENT.name}</h3>
               <p className="mt-1 text-sm text-slate-400">Submitted by {EVENT.client}</p>
             </div>
-            <Badge tone="peach">INQUIRY_SUBMITTED</Badge>
+            <Badge tone="peach">New event request</Badge>
           </div>
 
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -411,9 +411,9 @@ function RankingStage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold text-slate-300">Ranked vendor pool</p>
-              <p className="mt-1 text-sm text-slate-400">Top candidates after eligibility filtering</p>
+              <p className="mt-1 text-sm text-slate-400">Highest-ranked vendors who meet the requirements</p>
             </div>
-            <Badge tone="indigo">3 eligible shown</Badge>
+            <Badge tone="indigo">3 vendors shown</Badge>
           </div>
           <div className="mt-4 grid gap-3 xl:grid-cols-3">
             {VENDORS.map(vendor => <VendorCard key={vendor.name} vendor={vendor} />)}
@@ -450,7 +450,7 @@ function OffersStage() {
       <SectionHeading
         eyebrow="03 · Offer dispatch"
         title="The system coordinates the vendor wave"
-        description="The ranked results become real offers, each tied to a service, deadline, and current lifecycle state."
+        description="See which vendor receives an offer for each service and when a reply is due."
       />
 
       <Panel className="p-5 sm:p-6">
@@ -501,7 +501,7 @@ function RecoveryStage() {
         <Panel className="p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold text-slate-300">Offer lifecycle</p>
+              <p className="text-xs font-semibold text-slate-300">Offer progress</p>
               <p className="mt-1 text-sm text-slate-400">Audio visual service</p>
             </div>
             <Badge tone="rose">Conflict handled</Badge>
@@ -581,7 +581,7 @@ function ConfirmedStage({ onReplay }) {
           <div className="flex h-20 w-20 items-center justify-center rounded-full bg-indigo-500/15 text-indigo-400 shadow-2xl shadow-indigo-950/40">
             <CheckCircleIcon className="h-12 w-12" />
           </div>
-          <Badge tone="indigo">EVENT_CONFIRMED</Badge>
+          <Badge tone="indigo">Event confirmed</Badge>
           <h3 className="mt-4 text-3xl font-bold tracking-tight text-white">Tech Gala confirmed</h3>
           <p className="mt-3 max-w-md text-sm leading-6 text-slate-300">All 3 services locked. The coordinator was not required to intervene.</p>
 

@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import Layout from '../components/Layout';
 import api from '../api/axios';
 import { useToast } from '../context/ToastContext';
+import useApiResource from '../hooks/useApiResource';
+import { proposalLabel } from '../utils/proposalReview';
+import { formatEventDate } from './eventDetailModel';
 
 const CATEGORIES = [
   'av',
@@ -11,6 +14,8 @@ const CATEGORIES = [
   'photography',
   'music',
 ];
+
+const availabilityNames = { FREE: 'Available', PENDING: 'Offer awaiting reply', BOOKED: 'Booked' };
 
 export default function AvailabilityGrid() {
   const { showToast } = useToast();
@@ -26,6 +31,9 @@ export default function AvailabilityGrid() {
   const [assignReason, setAssignReason] = useState('');
   const [serviceOrder, setServiceOrder] = useState('');
   const [assigning, setAssigning] = useState(false);
+  const events = useApiResource(selectedCell?.day.status === 'FREE' ? '/events' : null);
+  const openEvents = events.data.filter(event => !['COMPLETED', 'CANCELLED', 'CLOSED'].includes(event.status));
+  const chosenEvent = openEvents.find(event => String(event.id) === assignEventId);
 
   useEffect(() => {
     fetchGrid();
@@ -74,8 +82,8 @@ export default function AvailabilityGrid() {
   };
 
   const handleAssign = async () => {
-    if (!assignEventId) {
-      setFormError('Please enter an Event ID.');
+    if (!chosenEvent) {
+      setFormError('Choose an event.');
       return;
     }
 
@@ -95,7 +103,7 @@ export default function AvailabilityGrid() {
         serviceOrder: serviceOrder.trim(),
       });
 
-      showToast(`Successfully assigned ${selectedCell.vendor.companyName} to Event #${assignEventId}`, 'success');
+      showToast(`Sent ${selectedCell.vendor.companyName} an offer for ${chosenEvent.name || 'the selected event'}.`, 'success');
       closeModal();
       fetchGrid();
     } catch (err) {
@@ -135,7 +143,7 @@ export default function AvailabilityGrid() {
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {proposalLabel(cat)}
                 </option>
               ))}
             </select>
@@ -143,7 +151,7 @@ export default function AvailabilityGrid() {
         </div>
 
         {loading ? (
-          <div className="text-center py-10 bg-white rounded-xl shadow">Loading grid...</div>
+          <div className="text-center py-10 bg-white rounded-xl shadow">Loading vendor availability…</div>
         ) : error ? (
           <div className="text-center py-10 text-red-500 bg-white rounded-xl shadow">{error}</div>
         ) : (
@@ -184,10 +192,10 @@ export default function AvailabilityGrid() {
                         {vendor.days.map((day) => (
                           <td
                             key={day.date}
-                            onClick={() => handleCellClick(vendor, day)}
                             className={`p-1 border-r text-center transition ${getCellColor(day.status)}`}
                           >
-                            <div className="w-full h-8"></div>
+                            <button type="button" className="h-8 w-full" onClick={() => handleCellClick(vendor, day)}
+                              aria-label={`${vendor.companyName}, ${formatEventDate(day.date)}, ${availabilityNames[day.status] || 'Availability unknown'}`} />
                           </td>
                         ))}
                       </tr>
@@ -203,7 +211,7 @@ export default function AvailabilityGrid() {
       {selectedCell && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-            <h3 className="text-xl font-bold mb-2">Cell Details</h3>
+            <h3 className="text-xl font-bold mb-2">Vendor availability</h3>
 
             <div className="mb-4 text-sm text-gray-600 space-y-1">
               <p>
@@ -223,41 +231,38 @@ export default function AvailabilityGrid() {
                         : 'bg-red-100 text-red-700'
                   }`}
                 >
-                  {selectedCell.day.status}
+                  {availabilityNames[selectedCell.day.status] || 'Availability unknown'}
                 </span>
               </p>
 
               {selectedCell.day.status !== 'FREE' && (
                 <div className="mt-4 p-3 bg-gray-50 rounded border">
                   <p>
-                    <strong>Blocked By:</strong> {selectedCell.day.eventName || 'Manual Block'}
+                    <strong>Reason:</strong> {selectedCell.day.eventName || 'Vendor unavailable'}
                   </p>
-                  {selectedCell.day.eventId && (
-                    <p>
-                      <strong>Event ID:</strong> {selectedCell.day.eventId}
-                    </p>
-                  )}
                 </div>
               )}
             </div>
 
             {selectedCell.day.status === 'FREE' && (
               <div className="mt-4 pt-4 border-t border-gray-200">
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Assign to Event (Enter Event ID)
-                </label>
-                <input
-                  type="number"
-                  placeholder="e.g. 5"
-                  value={assignEventId}
+                <label htmlFor="vendor-offer-event" className="block text-sm font-medium text-gray-700 mb-1">Event</label>
+                <select id="vendor-offer-event" value={assignEventId} disabled={events.loading || Boolean(events.error)}
                   onChange={(e) => { setAssignEventId(e.target.value); setFormError(''); }}
-                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
-                />
+                  className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 mb-3">
+                  <option value="">{events.loading ? 'Loading events…' : openEvents.length ? 'Choose an event' : 'No events available'}</option>
+                  {openEvents.map(event => <option key={event.id} value={event.id}>
+                    {[event.name || 'Unnamed event', event.clientName, event.eventDate && formatEventDate(event.eventDate)].filter(Boolean).join(' · ')}
+                  </option>)}
+                </select>
+                {events.error && <p role="alert" className="mb-3 text-sm text-rose-800">Could not load events.{' '}
+                  <button type="button" className="underline" onClick={events.reload}>Try again</button></p>}
 
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Reason for manual assignment
+                <label htmlFor="vendor-offer-reason" className="block text-sm font-medium text-gray-700 mb-1">
+                  Why are you choosing this vendor?
                 </label>
                 <textarea
+                  id="vendor-offer-reason"
                   value={assignReason}
                   onChange={(e) => { setAssignReason(e.target.value); setFormError(''); }}
                   maxLength={500}
@@ -266,10 +271,11 @@ export default function AvailabilityGrid() {
                   className="w-full px-3 py-2 border rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 mb-3"
                 />
 
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Smart Job Packet Instructions
+                <label htmlFor="vendor-offer-instructions" className="block text-sm font-medium text-gray-700 mb-1">
+                  Instructions for the vendor
                 </label>
                 <textarea
+                  id="vendor-offer-instructions"
                   value={serviceOrder}
                   onChange={(e) => setServiceOrder(e.target.value)}
                   rows={3}
@@ -281,10 +287,10 @@ export default function AvailabilityGrid() {
 
                 <button
                   onClick={handleAssign}
-                  disabled={assigning || !assignEventId || !assignReason.trim()}
+                  disabled={assigning || !chosenEvent || !assignReason.trim()}
                   className="mt-4 w-full bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium transition disabled:opacity-50"
                 >
-                  {assigning ? 'Assigning...' : 'Assign'}
+                  {assigning ? 'Sending offer…' : 'Send offer'}
                 </button>
               </div>
             )}

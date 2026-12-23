@@ -48,7 +48,7 @@ function DecisionPanel({ row, stage, currentUserId, onClaim, onConflict }) {
       <p>{needsAgreement && agreement.error ? 'Contract details could not be loaded.' : detail}</p>
       {agreement.error && needsAgreement && <button type="button" onClick={agreement.reload}>Retry contract check</button>}
       {claimable ? <button type="button" disabled={saving || currentUserId == null} onClick={claim}>{saving ? 'Claiming…' : 'Claim this work'}<ArrowRightIcon/></button> :
-        <Link to={href}>{hasEvent || stage.id === 'unknown' || next.target === 'refresh' ? 'Open full record' : next.action}<ArrowRightIcon/></Link>}
+        <Link to={href}>{hasEvent || stage.id === 'unknown' || next.target === 'refresh' ? 'Open details' : next.action}<ArrowRightIcon/></Link>}
       {failure && <p role="alert">{failure}</p>}
     </section>
     <dl className="brief-facts">
@@ -71,7 +71,7 @@ export default function BookingJourneyBoard({ inquiries, currentUserId, loaded, 
   const [limit, setLimit] = useState(15);
   const report = useMemo(() => bookingJourney(inquiries, scope, currentUserId), [inquiries, scope, currentUserId]);
   const query = search.trim().toLowerCase();
-  const matches = row => [row.name, row.clientName, row.coordinator?.name || 'Unassigned', row.id, row.event?.id]
+  const matches = row => [row.name, row.clientName, row.coordinator?.name || 'Unassigned', row.eventDate, formatEventRange(row.eventDate, row.endDate), row.id, row.event?.id]
     .some(value => String(value ?? '').toLowerCase().includes(query));
   const stages = report.stages.map(stage => ({ ...stage, rows: stage.rows.filter(matches) }));
   const allStages = { id: 'all', label: 'All stages', rows: report.rows.filter(matches) };
@@ -93,22 +93,22 @@ export default function BookingJourneyBoard({ inquiries, currentUserId, loaded, 
           <strong>{item.rows.length}</strong><span>{item.label}</span>
         </button>)}</div>
       <div className="booking-split"><div className="booking-index">
-        <label className="desk-search"><MagnifyingGlassIcon aria-hidden="true"/><span className="sr-only">Search booking requests</span><input type="search" value={search} onChange={e => {setSearch(e.target.value); resetSelection();}} placeholder="Search name or ID"/></label>
+        <label className="desk-search"><MagnifyingGlassIcon aria-hidden="true"/><span className="sr-only">Search booking requests</span><input type="search" value={search} onChange={e => {setSearch(e.target.value); resetSelection();}} placeholder="Search by event, client or date"/></label>
         {row && <label className="booking-mobile-picker">Selected request<select value={row.id} onChange={event => {
           const index = selectedStage.rows.findIndex(item => String(item.id) === event.target.value);
           if (index >= 0) { setLimit(Math.max(limit, index + 1)); setChosenId(selectedStage.rows[index].id); }
-        }}>{selectedStage.rows.map(item => <option key={item.id} value={item.id}>#{item.id} · {item.name}</option>)}</select></label>}
+        }}>{selectedStage.rows.map(item => <option key={item.id} value={item.id}>{[item.name, item.clientName, formatEventRange(item.eventDate, item.endDate)].filter(Boolean).join(' · ')}</option>)}</select></label>}
         <ul>{selectedStage.rows.slice(0, limit).map(item => <li key={item.id} className="booking-list-row">
           <button type="button" aria-pressed={row?.id === item.id} onClick={() => setChosenId(item.id)}>
             <strong>{item.name}</strong>
-            <small>#{item.id} · {item.coordinator?.name || 'Unassigned'}</small>
+            <small>{[item.clientName, formatEventRange(item.eventDate, item.endDate), item.coordinator?.name || 'Unassigned'].filter(Boolean).join(' · ')}</small>
             {selectedStage.id === 'all' && <StatusBadge status={item.currentStatus} />}
           </button>
-          <Link to={item.href} aria-label={`Open ${item.name}, inquiry ${item.id}`} title="Open full record"><ArrowUpRightIcon aria-hidden="true" /></Link>
+          <Link to={item.href} aria-label={['Open ' + item.name, item.clientName, formatEventRange(item.eventDate, item.endDate)].filter(Boolean).join(', ')} title="Open details"><ArrowUpRightIcon aria-hidden="true" /></Link>
         </li>)}</ul>
         {selectedStage.rows.length > limit && <button className="lane-more" type="button" onClick={() => setLimit(limit + 15)}>Show more requests</button>}
       </div>{row ? <DecisionPanel key={row.id} row={row} stage={stage} currentUserId={currentUserId} onClaim={onClaim} onConflict={onConflict}/> :
-        <div className="booking-empty"><h3>{query ? 'No matching requests' : 'No requests in this view'}</h3><p>{query ? 'Try another name or ID, or clear your search.' : 'Choose another stage or ownership filter.'}</p>{query && <button className="lane-more" onClick={() => {setSearch(''); resetSelection();}}>Clear search</button>}</div>}</div>
+        <div className="booking-empty"><h3>{query ? 'No matching requests' : 'No requests in this view'}</h3><p>{query ? 'Try another event, client or date, or clear your search.' : 'Choose another stage or coordinator.'}</p>{query && <button className="lane-more" onClick={() => {setSearch(''); resetSelection();}}>Clear search</button>}</div>}</div>
     </> : !error && <p role="status" className="desk-notice">Loading the booking desk…</p>}
   </section>;
 }

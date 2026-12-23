@@ -4,6 +4,7 @@ import { Popover } from '@headlessui/react';
 import { ArrowUpRightIcon, BellIcon } from '@heroicons/react/24/outline';
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
+import { readableActivity } from '../utils/helpers';
 
 export default function NotificationsBell() {
   const { state: { currentUser } } = useApp();
@@ -73,8 +74,8 @@ export default function NotificationsBell() {
             <div className="flex items-start gap-2">
               {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" aria-label="Unread" />}
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.message}</p>
+                <p className="text-sm font-semibold text-slate-900">{readableActivity(item.title)}</p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">{readableActivity(item.message)}</p>
                 {item.path && <Link to={item.path} onClick={() => {
                   if (!item.read) markRead(item.id);
                   close();

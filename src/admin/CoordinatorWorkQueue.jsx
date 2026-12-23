@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import useApiResource from '../hooks/useApiResource';
 import CoordinatorOwnership from '../components/CoordinatorOwnership';
+import { proposalDate } from '../utils/proposalReview';
 
 export default function CoordinatorWorkQueue() {
   const work = useApiResource('/inquiries');
@@ -29,7 +30,7 @@ export default function CoordinatorWorkQueue() {
         className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
         <option value="">Select work to assign or reassign</option>
         {active.map((inquiry) => <option key={inquiry.id} value={inquiry.id}>
-          #{inquiry.id} · {inquiry.event?.name || inquiry.clientName} · {inquiry.eventDate} · {inquiry.coordinator?.name || 'Unassigned'}
+          {[inquiry.event?.name || inquiry.eventName, inquiry.clientName, proposalDate(inquiry.eventDate)].filter(Boolean).join(' · ')} · {inquiry.coordinator?.name || 'Unassigned'}
         </option>)}
       </select>
     </label>

@@ -104,11 +104,12 @@ public class VenueController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate end,
             @RequestParam(required = false) Integer attendees,
             @RequestParam(required = false) String eventType,
-            @RequestParam(required = false) String tableSetup) {
-        return venueService.getAvailabilityCalendar(start, end, attendees, eventType, tableSetup);
+            @RequestParam(required = false) String tableSetup,
+            @RequestParam(required = false) Long venueId) {
+        return venueService.getAvailabilityCalendar(start, end, attendees, eventType, tableSetup, venueId);
     }
 
-    public record VenueAvailabilityReason(Long venueId, String name, boolean available, List<String> reasons) {}
+    public record VenueAvailabilityReason(Long venueId, String name, boolean available, boolean held, List<String> reasons) {}
 
     @GetMapping("/availability/reasons")
     @PreAuthorize("hasAnyRole('CLIENT', 'COORDINATOR', 'ADMIN')")
@@ -119,7 +120,7 @@ public class VenueController {
             @RequestParam(required = false) String eventType,
             @RequestParam(required = false) String tableSetup) {
         return venueService.explainVenueFit(date, endDate, attendees, null, eventType, tableSetup).stream()
-                .map(v -> new VenueAvailabilityReason(v.venueId(), v.name(), v.eligible(), v.blockers())).toList();
+                .map(v -> new VenueAvailabilityReason(v.venueId(), v.name(), v.eligible(), v.held(), v.blockers())).toList();
     }
 
     @GetMapping("/availability/explanations")

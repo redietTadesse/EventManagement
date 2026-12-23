@@ -46,7 +46,7 @@ const amenities = [
 
 const questions = [
   ['What if my guests fit in theatre seating but need desks?', 'Choose classroom in the room guide and enter your attendance. The guide calculates the seat shortfall and can suggest a room that fits everyone with desks.'],
-  ['Can two clients inquire about the same dates?', 'Yes. Inquiries and proposals can overlap. Once both parties sign the agreement, the venue is held for seven days while payment is arranged.'],
+  ['Can two clients inquire about the same dates?', 'Inquiries and proposals can overlap until both parties sign an agreement. The signed agreement holds that venue for seven days, so new inquiries must use a different available venue or date.'],
   ['What should I include if I need external services?', 'List the services, your preferred vendors and any setup requirements in the inquiry. A preference guides the coordinator. A vendor commitment is recorded when an offer is accepted.'],
   ['Can I check dates before submitting an inquiry?', 'Yes. Sign in to the client workspace to see active venues that fit your dates, event type, and expected attendance.'],
   ['When is my venue reserved?', 'Accepting a proposal does not book the venue yet. You and AICC sign the agreement, the venue is held for seven days while you pay, and your coordinator confirms the booking once payment is verified.'],

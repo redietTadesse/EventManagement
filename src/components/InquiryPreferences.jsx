@@ -42,7 +42,7 @@ export function VendorChoices({ resource, categories, eventType, selected, onCha
         {candidates.length ? candidates.map(v => <label key={v.id}><input type="checkbox" checked={selected.includes(v.id)} onChange={() => toggle(v.id)} />{v.companyName}{recommendations.includes(v.id) && <small>Suggested for your date</small>}</label>) : <small>AICC can help source this service.</small>}
       </fieldset>;
     }))}
-    {missing.map(id => <label key={id}><input type="checkbox" checked onChange={() => toggle(id)} />{savedNames?.[id] || 'Vendor #' + id} · no longer offered for these services</label>)}
+    {missing.map(id => <label key={id}><input type="checkbox" checked onChange={() => toggle(id)} />{savedNames?.[id] || 'Vendor name unavailable'} · no longer offered for these services</label>)}
   </div>;
 }
 
@@ -53,7 +53,7 @@ export function PreferenceSummary({ inquiry, proposal }) {
   return <section className="preference-summary"><h3>{proposal ? 'How the offer compares with your preferences' : 'Client preferences'}</h3>
     {inquiry.requestedGuestsPerTable && <p><strong>{proposalLabel(inquiry.requestedTableLayout)} · {inquiry.requestedGuestsPerTable} guests per table</strong> · Client’s requested table setting</p>}
     {inquiry.preferredVenueId && <p><strong>{inquiry.preferredVenueName || 'Requested venue'}</strong> · {proposal ? Number(proposal.venueId) === inquiry.preferredVenueId ? 'Your preferred venue is in the proposal.' : 'The proposal offers ' + (proposal.venue || 'a venue still to be agreed') + '.' : 'Preferred venue'}</p>}
-    {ids.map(id => <p key={id}><strong>{inquiry.preferredVendorNames?.[id] || 'Vendor #' + id}</strong> · {proposal ? shortlist.some(v => Number(v.id) === id) ? 'On the proposal shortlist' : 'Requested separately from the proposal shortlist' : 'Requested vendor'}</p>)}
+    {ids.map(id => <p key={id}><strong>{inquiry.preferredVendorNames?.[id] || 'Vendor name unavailable'}</strong> · {proposal ? shortlist.some(v => Number(v.id) === id) ? 'On the proposal shortlist' : 'Requested separately from the proposal shortlist' : 'Requested vendor'}</p>)}
     <small>Preferences guide planning. Vendors confirm when they respond to an offer.</small>
   </section>;
 }

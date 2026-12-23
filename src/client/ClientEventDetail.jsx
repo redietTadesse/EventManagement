@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import StatusBadge from '../components/StatusBadge';
+import { statusLabel } from '../utils/status';
+import { proposalLabel } from '../utils/proposalReview';
 import VendorRatingForm from '../components/VendorRatingForm';
 import NoShowReportButton from '../components/NoShowReportButton';
 import { useApp } from '../context/AppContext';
@@ -16,18 +18,25 @@ export default function ClientEventDetail() {
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [reportedNoShows, setReportedNoShows] = useState(new Set());
+  const [incidentReports, setIncidentReports] = useState([]);
 
   useEffect(() => {
     const loadEvent = async () => {
       setLoading(true);
       setEvent(null);
       setAssignments([]);
+      setIncidentReports([]);
       try {
         const { data } = await api.get(`/events/${id}`);
         setEvent(data);
         const assignmentsData = await fetchAssignmentsForEvent(data.id);
         setAssignments(assignmentsData || []);
+        try {
+          const reportResponse = await api.get(`/events/${data.id}/reports`);
+          setIncidentReports(Array.isArray(reportResponse.data) ? reportResponse.data : []);
+        } catch {
+          setIncidentReports([]);
+        }
 
         setError('');
       } catch (err) {
@@ -86,6 +95,21 @@ export default function ClientEventDetail() {
     ? assignments.filter(a => a.vendorId && ['ACCEPTED', 'COMPLETED'].includes(a.status))
     : [];
 
+  const latestNoShowByVendor = new Map();
+  for (const report of incidentReports) {
+    if (report.incidentType !== 'NO_SHOW') continue;
+    if (!latestNoShowByVendor.has(report.vendorId)) latestNoShowByVendor.set(report.vendorId, report);
+  }
+
+  const refreshIncidentReports = async (eventId) => {
+    try {
+      const { data } = await api.get(`/events/${eventId}/reports`);
+      setIncidentReports(Array.isArray(data) ? data : []);
+    } catch {
+      // The report submission succeeded; keep the last known status if refresh fails.
+    }
+  };
+
   return (
     <Layout title="Event Detail">
       <div className="max-w-6xl mx-auto space-y-6">
@@ -94,7 +118,7 @@ export default function ClientEventDetail() {
             ← Back
           </button>
           <h1 className="text-2xl font-bold text-gray-800">
-            {eventData.name || event?.eventType}
+            {eventData.name || (event?.eventType ? proposalLabel(event.eventType) : 'Event details')}
           </h1>
           {eventData.status && <StatusBadge status={eventData.status} />}
         </div>
@@ -167,30 +191,38 @@ export default function ClientEventDetail() {
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Report a no-show
                 </p>
-                {reportableAssignments.map(assignment =>
-                  reportedNoShows.has(assignment.id) ? (
-                    <p
-                      key={`reported-${assignment.id}`}
-                      className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"
-                    >
-                      ⏳ No-show report for <strong>{assignment.vendorName}</strong> — awaiting
-                      coordinator review.
-                    </p>
-                  ) : (
-                    <NoShowReportButton
-                      key={`ns-${assignment.id}`}
-                      eventId={eventData.id}
-                      assignment={assignment}
-                      onReported={id =>
-                        setReportedNoShows(prev => {
-                          const next = new Set(prev);
-                          next.add(id);
-                          return next;
-                        })
-                      }
-                    />
-                  )
-                )}
+                {reportableAssignments.map(assignment => {
+                  const report = latestNoShowByVendor.get(assignment.vendorId);
+                  const status = report?.status;
+                  return (
+                    <div key={assignment.id} className="space-y-2">
+                      {status === 'PENDING' && (
+                        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                          No-show report for <strong>{assignment.vendorName}</strong> - awaiting coordinator review.
+                        </p>
+                      )}
+                      {status === 'CONFIRMED' && (
+                        <p className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-800">
+                          No-show report for <strong>{assignment.vendorName}</strong> - confirmed by a coordinator.
+                        </p>
+                      )}
+                      {status === 'REJECTED' && (
+                        <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                          Your earlier no-show report for <strong>{assignment.vendorName}</strong> was reviewed and dismissed
+                          {report.reviewNotes ? `: ${report.reviewNotes}` : '.'}
+                        </p>
+                      )}
+                      {(!report || status === 'REJECTED') && (
+                        <NoShowReportButton
+                          key={`ns-${assignment.id}`}
+                          eventId={eventData.id}
+                          assignment={assignment}
+                          onReported={() => refreshIncidentReports(eventData.id)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -237,7 +269,7 @@ export default function ClientEventDetail() {
                               {assignment.vendorName || 'Unassigned'}
                             </p>
                             <p className="text-xs text-gray-500">
-                              {assignment.status}
+                              {statusLabel(assignment.status)}
                               {assignment.respondedAt && ` · ${new Date(assignment.respondedAt).toLocaleDateString()}`}
                             </p>
                           </div>

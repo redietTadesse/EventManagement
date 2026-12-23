@@ -28,7 +28,7 @@ export function mapCalendarEvents(records) {
     const [backgroundColor, borderColor] = colors[record.status] || ['#9e67c4', '#8953af'];
     events.push({
       id: String(record.id),
-      title: `${record.name || `Event #${record.id}`} (${record.venue || 'Venue not assigned'})`,
+      title: `${record.name || 'Unnamed event'} (${record.venue || 'Venue not assigned'})`,
       start: record.eventDate,
       // The API's final day is inclusive; FullCalendar all-day ends are exclusive.
       end: new Date(inclusiveEnd + DAY_MS).toISOString().slice(0, 10),

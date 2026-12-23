@@ -8,7 +8,7 @@ export default function BookingProgress({ inquiry, contract, onStep }) {
     <ol>{stages.map((stage, index) => <li key={stage.id} className={`booking-stage is-${stage.state}`} aria-current={stage.state === 'current' ? 'step' : undefined}>
       <button type="button" onClick={() => onStep(stage.id)} className="booking-stage-button">
         <span className="booking-stage-number" aria-hidden="true">{stage.state === 'complete' ? <CheckIcon className="h-4 w-4" /> : String(index + 1).padStart(2, '0')}</span>
-        <span><strong>{stage.label}</strong><small>{stage.detail}</small><span className="sr-only">{stage.state}</span></span>
+        <span><strong>{stage.label}</strong><small>{stage.detail}</small><span className="sr-only">{stage.state === 'complete' ? 'Completed' : stage.state === 'current' ? 'Current step' : 'Upcoming'}</span></span>
       </button>
     </li>)}</ol>
   </section>;

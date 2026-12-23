@@ -46,7 +46,7 @@ export function ProposalReviewCard({ inquiry, client = false, revisions = [], lo
   return <section className="proposal-review" aria-label={client ? 'Your current proposal' : 'Current client proposal'}>
     <header className="proposal-review-header">
       <div className="proposal-document-mark" aria-hidden="true"><DocumentTextIcon /></div>
-      <div className="min-w-0 flex-1"><p className="proposal-eyebrow">{proposal.proposalNumber || 'AICC proposal'} <span aria-hidden="true">/</span> Version {inquiry.proposalVersion ?? '—'}</p><h2>{proposal.eventName || 'Your event proposal'}</h2><p className="proposal-sent-date">{sentLabel ? `Sent ${sentLabel}` : 'Current sent proposal'}</p></div>
+      <div className="min-w-0 flex-1"><p className="proposal-eyebrow">{inquiry.proposalVersion ? `Proposal version ${inquiry.proposalVersion}` : 'AICC proposal'}</p><h2>{proposal.eventName || 'Your event proposal'}</h2><p className="proposal-sent-date">{sentLabel ? `Sent ${sentLabel}` : 'Current sent proposal'}</p></div>
       <span className={`proposal-state ${accepted ? 'is-accepted' : ''}`}>{accepted ? <><CheckIcon aria-hidden="true" />Accepted</> : pending ? client ? 'Your decision is needed' : 'Awaiting client decision' : 'Saved proposal'}</span>
     </header>
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import api from '../api/axios';
 import { statusLabel } from '../utils/status';
+import { readableActivity } from '../utils/helpers';
 
 const actorLabels = { SYSTEM: 'System', CLIENT: 'Client', COORDINATOR: 'Coordinator', ADMIN: 'Administrator', VENDOR: 'Vendor' };
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
@@ -29,9 +30,9 @@ function HistoryEntries({ referenceType, referenceId, refreshKey, showStaffDetai
     const role = entry.performedByUsername === 'SYSTEM'
       ? 'SYSTEM'
       : (entry.triggeredBy || entry.actor || '').toUpperCase();
-    const actor = actorLabels[role] || 'Actor unavailable';
+    const actor = actorLabels[role] || 'Name unavailable';
     const username = showStaffDetails && role !== 'SYSTEM' ? entry.performedByUsername : null;
-    const reason = showStaffDetails ? entry.reason || entry.description : null;
+    const reason = showStaffDetails ? entry.reason || readableActivity(entry.description) : null;
     return { entry, actor, username, reason, from: statusLabel(entry.fromStatus), to: statusLabel(entry.toStatus) };
   });
   const actors = [...new Set(rows.map(row => row.actor))];
@@ -50,9 +51,9 @@ function HistoryEntries({ referenceType, referenceId, refreshKey, showStaffDetai
         <label><span className="sr-only">Search status history</span>
           <input type="search" placeholder="Search status history" value={search} onChange={event => setSearch(event.target.value)} />
         </label>
-        <label><span className="sr-only">Filter history by actor</span>
+        <label><span className="sr-only">Filter by who made the change</span>
           <select value={actorFilter} onChange={event => setActorFilter(event.target.value)}>
-            <option value="">All actors</option>
+            <option value="">Everyone</option>
             {actors.map(actor => <option key={actor}>{actor}</option>)}
           </select>
         </label>

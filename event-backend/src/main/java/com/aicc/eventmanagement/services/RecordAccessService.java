@@ -146,6 +146,17 @@ public class RecordAccessService {
         deny();
     }
 
+    /** Allows only the client who owns the event's inquiry. */
+    public void requireEventClientOwner(Long eventId, String username) {
+        User user = requireUser(username);
+        Event event = eventRepository.findById(eventId)
+                .orElseThrow(() -> new EntityNotFoundException("Event", eventId));
+        if (user.getRole() != Role.CLIENT || event.getInquiry() == null
+                || !user.getId().equals(event.getInquiry().getClientId())) {
+            deny();
+        }
+    }
+
     public void requireAssignmentAccess(Long assignmentId, String username) {
         User user = requireUser(username);
         if (isStaff(user.getRole())) return;

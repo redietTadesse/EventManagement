@@ -67,7 +67,7 @@ export default function LifecycleDashboard() {
                 <h3 className="font-semibold text-slate-900">Pending proposals, least recently updated</h3>
                 <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white px-3">
                   {followUps.map(inquiry => <li key={inquiry.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5">
-                    <span className="font-medium">#{inquiry.id} · {snakeToTitleCase(inquiry.eventType) || 'Event inquiry'}</span>
+                    <span className="font-medium">{inquiry.eventName || snakeToTitleCase(inquiry.eventType) || 'Event request'}</span>
                     <span className="text-xs text-slate-600">{inquiry.coordinator?.name || 'Unassigned'} · {inquiry.updatedAt ? `Updated ${formatDate(inquiry.updatedAt)}` : 'Update date unavailable'}</span>
                   </li>)}
                 </ul>

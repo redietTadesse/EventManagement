@@ -6,9 +6,9 @@ export function calendarDateKey(date) {
     .map((part) => String(part).padStart(2, '0')).join('-');
 }
 
-export default function useVenueAvailabilityCalendar(start, end, attendees, revision, eventType, tableSetup) {
+export default function useVenueAvailabilityCalendar(start, end, attendees, revision, eventType, tableSetup, venueId) {
   const [result, setResult] = useState(null);
-  const key = [start, end, attendees, revision, eventType, tableSetup].join('/');
+  const key = [start, end, attendees, revision, eventType, tableSetup, venueId].join('/');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -17,12 +17,16 @@ export default function useVenueAvailabilityCalendar(start, end, attendees, revi
     async function load(retrying = false) {
       try {
         const { data } = await api.get('/venues/availability/calendar', {
-          params: { start, end, attendees, eventType, tableSetup },
+          params: { start, end, attendees, eventType, tableSetup, venueId },
           signal: controller.signal,
         });
         if (!Array.isArray(data)) throw new Error('Invalid calendar response');
         if (!controller.signal.aborted) {
-          setResult({ key, dates: new Map(data.map((day) => [day.date, day.available])) });
+          setResult({
+            key,
+            dates: new Map(data.map((day) => [day.date, day.available])),
+            heldDates: new Set(data.filter((day) => day.held).map((day) => day.date)),
+          });
         }
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -40,7 +44,7 @@ export default function useVenueAvailabilityCalendar(start, end, attendees, revi
 
     const timer = setTimeout(() => load(), 200);
     return () => { clearTimeout(timer); clearTimeout(retryTimer); controller.abort(); };
-  }, [start, end, attendees, eventType, tableSetup, key]);
+  }, [start, end, attendees, eventType, tableSetup, venueId, key]);
 
   return result?.key === key ? result : null;
 }

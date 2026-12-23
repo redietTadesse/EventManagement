@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import useApiResource from '../hooks/useApiResource';
 import StatusBadge from '../components/StatusBadge';
+import { proposalDate, proposalLabel } from '../utils/proposalReview';
 
 function Evidence({ booking, onClose }) {
   const timeline = useApiResource('/history/inquiry/' + booking.inquiryId);
@@ -11,7 +12,7 @@ function Evidence({ booking, onClose }) {
   useEffect(() => { panel.current?.focus({ preventScroll: true }); panel.current?.scrollIntoView({ block: 'nearest' }); }, []);
   const changes = [...timeline.data, ...eventTimeline.data].sort((a,b) => new Date(b.occurredAt) - new Date(a.occurredAt));
   return <section ref={panel} tabIndex={-1} className="surface space-y-4 border-l-4 border-indigo-500 p-5" aria-label="Booking review evidence" aria-live="polite">
-    <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">Inquiry #{booking.inquiryId}{booking.eventId && ' · Event #' + booking.eventId}</p><h3 className="mt-1 text-lg font-semibold">{booking.client}</h3></div><button className="text-sm underline" onClick={onClose}>Close details</button></div>
+    <div className="flex items-start justify-between gap-3"><div><h3 className="mt-1 text-lg font-semibold">{booking.eventName || booking.client}</h3>{booking.eventName && <p className="text-sm text-slate-600">{booking.client}</p>}</div><button className="text-sm underline" onClick={onClose}>Close details</button></div>
     <p className="text-sm"><strong>Coordinator handling the work</strong> · {booking.coordinator}</p>
     <p className="text-sm"><strong>Next action</strong> · {booking.nextAction}</p>
     <div className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">
@@ -91,7 +92,7 @@ export default function BookingPerformance() {
       <section className="surface p-5">
         <h2 className="font-semibold">Which event types are bringing inquiries?</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{report.demand.map(segment => <div key={segment.eventType} className="rounded-lg border border-slate-200 p-4">
-          <p className="text-sm font-medium capitalize">{segment.eventType.replaceAll('_',' ')}</p>
+          <p className="text-sm font-medium capitalize">{proposalLabel(segment.eventType)}</p>
           <p className="mt-2 text-sm text-slate-600">{segment.inquiries} inquiries · {segment.paidBookings} paid bookings</p>
           <div className="mt-3 h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: (100 * segment.paidBookings / segment.inquiries) + '%' }} /></div>
         </div>)}</div>
@@ -107,7 +108,7 @@ export default function BookingPerformance() {
         <div className="max-h-[32rem] overflow-auto"><table className="w-full text-left text-sm">
           <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600"><tr>{['Booking / inquiry','Stage','Days at this step','Next action','Coordinator handling the work'].map(label => <th className="px-4 py-3" key={label}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{rows.map(row => <tr key={row.inquiryId} className={row.review ? 'bg-amber-50/40' : ''}>
-            <th className="px-4 py-4 font-medium"><button className="text-left text-indigo-700 underline" onClick={() => setSelected(row)}>#{row.inquiryId} · {row.eventName || row.client}</button><p className="mt-1 text-xs font-normal text-slate-500">{row.eventDate} · {row.type}</p></th>
+            <th className="px-4 py-4 font-medium"><button className="text-left text-indigo-700 underline" onClick={() => setSelected(row)}>{row.eventName || row.client}</button><p className="mt-1 text-xs font-normal text-slate-500">{proposalDate(row.eventDate)} · {proposalLabel(row.type)}</p></th>
             <td className="px-4 py-4"><StatusBadge status={row.status} />{row.reviewReason && <p className="mt-2 max-w-48 text-xs text-amber-900">{row.reviewReason}</p>}</td>
             <td className="px-4 py-4 tabular-nums">{row.daysInStage ?? 'Unavailable'}</td>
             <td className="px-4 py-4"><p>{row.nextAction}</p><p className="mt-1 text-xs text-slate-500">{row.waitingOn}</p></td>

@@ -1,8 +1,12 @@
 // Utility helper functions for the AICC application
 
-export function formatInquiryName(name, id) {
-  const title = name?.trim() || 'Inquiry';
-  return id == null ? title : `${title} · #${String(id).padStart(3, '0')}`;
+export function formatInquiryName(name) {
+  return name?.trim() || 'Event request';
+}
+
+export function readableActivity(text) {
+  return text?.replace(/\b([iI])nquiry\s*#\s*\d+\b/g, (_, first) =>
+    first === 'I' ? 'The event request' : 'this event request');
 }
 
 export const formatDate = (dateString) => {

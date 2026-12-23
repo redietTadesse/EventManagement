@@ -256,7 +256,8 @@ function openWorkspace(role, data, path = '/' + role.toLowerCase() + '/dashboard
     }
     const result = fixtures[config.url];
     if (result instanceof Error) throw result;
-    return { data: structuredClone(result ?? []), status: 200, statusText: 'OK', headers: {}, config };
+    const data = typeof result === 'function' ? result(config) : result;
+    return { data: structuredClone(data ?? []), status: 200, statusText: 'OK', headers: {}, config };
   };
   localStorage.setItem('token', 'local-ui-fixture');
   window.history.replaceState({}, '', path);
@@ -495,17 +496,39 @@ test('the coordinator follows two overlapping proposals to their room and sees t
   assert.equal(screen.queryByRole('link', {name:'Room B'}), null);
 });
 
-test('the inquiry directory distinguishes matching event names by their displayed IDs', async () => {
+test('the inquiry directory distinguishes matching event names by client without showing record IDs', async () => {
   const user = userEvent.setup();
   openWorkspace('COORDINATOR', {
-    '/inquiries': [{ ...inquiry, id: 7 }, { ...inquiry, id: 1007 }],
+    '/inquiries': [{ ...inquiry, id: 7, clientName: 'First client' }, { ...inquiry, id: 1007, clientName: 'Second client' }],
   }, '/coordinator/inquiries');
   const results = await screen.findByRole('region', { name: 'Client inquiry results' });
-  assert.ok((await within(results).findAllByText('Forum · #007')).length);
-  assert.ok(within(results).getAllByText('Forum · #1007').length);
-  await user.type(screen.getByRole('searchbox', { name: 'Search event name, client or inquiry number' }), '#007');
-  assert.ok(within(results).getAllByText('Forum · #007').length);
-  assert.equal(within(results).queryByText('Forum · #1007'), null);
+  await within(results).findAllByText('First client');
+  assert.ok(within(results).getAllByText('Second client').length);
+  assert.doesNotMatch(results.textContent, /#\d+/);
+  await user.type(screen.getByRole('searchbox', { name: 'Search by event name, client or date' }), 'First client');
+  assert.ok(within(results).getAllByText('First client').length);
+  assert.equal(within(results).queryByText('Second client'), null);
+});
+
+test('a coordinator sends a vendor offer by choosing a named event', async () => {
+  const user = userEvent.setup();
+  const writes = [];
+  openWorkspace('COORDINATOR', {
+    '/vendors/availability-grid?category=av&daysAhead=30': {
+      vendors: [{ vendorId: 51, companyName: 'Forum Sound', days: [{ date, status: 'FREE' }] }],
+    },
+    '/events': [{ id: 14, name: 'Conference', clientName: 'Conference organizer', eventDate: date, status: 'NEEDS_COORDINATOR' }],
+  }, '/coordinator/availability', config => { writes.push(config); return {}; });
+
+  await user.click(await screen.findByRole('button', { name: /Forum Sound, .*Available/ }));
+  const eventPicker = screen.getByRole('combobox', { name: 'Event' });
+  const option = await within(eventPicker).findByRole('option', { name: /Conference · Conference organizer/ });
+  await user.selectOptions(eventPicker, option);
+  await user.type(screen.getByLabelText('Why are you choosing this vendor?'), 'Available for setup.');
+  await user.click(screen.getByRole('button', { name: 'Send offer' }));
+  await screen.findByText('Sent Forum Sound an offer for Conference.');
+  assert.equal(writes[0].url, '/assignments/event/14/manual');
+  assert.equal(JSON.parse(writes[0].data).vendorId, 51);
 });
 
 test('the client sees the receipt decision, opens the agreement, and finds the converted event once in history', async () => {
@@ -655,13 +678,11 @@ test('a client previews a layout, can inspect room availability and sends nonbin
     writes.push([config.url, JSON.parse(config.data)]); return {id:42};
   });
   await screen.findByText(/28 fewer than requested/);
-  const availability = await screen.findByText('See availability across all rooms');
-  assert.equal(availability.closest('details').open, false);
+  const availability = await screen.findByRole('region', { name: 'Selected room availability' });
+  assert.ok(within(availability).getByText('Room A is unavailable'));
   assert.equal(screen.queryByText('Your preferred room does not match this request.'), null);
   assert.equal(screen.queryByText('You can keep this preference and ask your coordinator for alternatives.'), null);
-  await user.click(availability);
-  assert.equal(availability.closest('details').open, true);
-  assert.ok(screen.getByText('Room is held for another booking.'));
+  assert.ok(within(availability).getByText('Room is held for another booking.'));
   await user.click(screen.getByRole('button',{name:'View from above'}));
   assert.equal(screen.getByRole('button',{name:'View from above'}).getAttribute('aria-pressed'), 'true');
   await user.click(screen.getByText('Which setups fit 160 guests?'));
@@ -700,14 +721,65 @@ test('the inquiry calendar highlights tentative dates for the selected venue', a
 
   const venueChoice = screen.getByRole('combobox', { name: 'Preferred venue' });
   await user.selectOptions(venueChoice, '14');
-  assert.ok(screen.getByRole('button', { name: `${date}, Venue available` }));
+  assert.ok(await screen.findByRole('button', { name: `${date}, Venue available` }));
   assert.ok(screen.getByRole('button', { name: `${roomBDate}, Tentative proposal` }));
   assert.equal(screen.queryByText(`Room A: ${date} to ${date}`), null);
   assert.ok(screen.getByText(`Room B: ${roomBDate} to ${roomBDate}`));
 
   await user.selectOptions(venueChoice, '');
-  assert.ok(screen.getByRole('button', { name: `${date}, Tentative proposal` }));
+  assert.ok(await screen.findByRole('button', { name: `${date}, Tentative proposal` }));
   assert.ok(screen.getByRole('button', { name: `${roomBDate}, Tentative proposal` }));
+});
+
+test('the inquiry calendar shows a booked preferred room as unavailable even when another room is open', async () => {
+  const user = userEvent.setup();
+  const nextDay = nextYear + '-06-16';
+  openWorkspace('CLIENT', {
+    '/venues': venues.map(room => ({ ...room, active: true })),
+    '/venues/availability/calendar': ({ params }) => [date, nextDay].map(day => ({
+      date: day, available: params.venueId !== 12,
+    })),
+    '/venues/availability/reasons': [
+      { venueId: 12, name: 'Room A', available: false, reasons: ['Reserved.'] },
+      { venueId: 14, name: 'Room B', available: true },
+    ],
+  }, `/client/new-inquiry?preferredVenueId=12&date=${date}`);
+
+  const availability = await screen.findByRole('region', { name: 'Selected room availability' });
+  assert.ok(within(availability).getByText('Room A is unavailable'));
+  assert.equal(within(availability).queryByText(/Room B/), null);
+  for (const day of [date, nextDay]) {
+    assert.ok(await screen.findByRole('button', { name: `${day}, Preferred venue unavailable` }));
+  }
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Preferred venue' }), '14');
+  assert.ok(within(availability).getByText('Room B is available'));
+  for (const day of [date, nextDay]) {
+    assert.ok(await screen.findByRole('button', { name: `${day}, Venue available` }));
+  }
+});
+
+test('a live venue hold appears yellow and blocks sending an inquiry for that room', async () => {
+  const user = userEvent.setup();
+  const nextDay = nextYear + '-06-16';
+  openWorkspace('CLIENT', {
+    '/venues': venues.map(room => ({ ...room, active: true })),
+    '/venues/availability/calendar': ({ params }) => [date, nextDay].map(day => ({
+      date: day, available: params.venueId !== 12, held: params.venueId === 12,
+    })),
+    '/venues/availability/reasons': [
+      { venueId: 12, name: 'Room A', available: false, held: true, reasons: ['A live venue hold overlaps.'] },
+      { venueId: 14, name: 'Room B', available: true },
+    ],
+  }, `/client/new-inquiry?preferredVenueId=12&date=${date}&endDate=${nextDay}`);
+
+  assert.ok((await screen.findByRole('button', { name: `${date}, Venue held` })).classList.contains('bg-amber-200'));
+  assert.ok(await screen.findByRole('button', { name: `${nextDay}, Venue held` }));
+  const submit = screen.getByRole('button', { name: 'Send event request' });
+  assert.equal(submit.disabled, true);
+
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Preferred venue' }), '14');
+  await screen.findByRole('button', { name: `${date}, Venue available` });
+  assert.equal(submit.disabled, false);
 });
 
 test('a prefilled inquiry range can be changed on the calendar even when a date has no available venue', async () => {
@@ -730,11 +802,11 @@ test('a prefilled inquiry range can be changed on the calendar even when a date 
   const endInput = screen.getByLabelText('End date (optional)');
   assert.equal(startInput.value, date);
   assert.equal(endInput.value, end);
-  await user.click(await screen.findByRole('button', { name: `${newStart}, No suitable venue available` }));
+  await user.click(await screen.findByRole('button', { name: `${newStart}, Preferred venue unavailable` }));
   assert.equal(startInput.value, newStart);
   assert.equal(endInput.value, '');
   await user.click(screen.getByRole('button', { name: 'Choose end date' }));
-  await user.click(screen.getByRole('button', { name: `${newEnd}, No suitable venue available` }));
+  await user.click(screen.getByRole('button', { name: `${newEnd}, Preferred venue unavailable` }));
   assert.equal(endInput.value, newEnd);
   await user.type(screen.getByRole('textbox', { name: 'Event name' }), 'Demo meeting');
   await user.click(screen.getByRole('button', { name: 'Send event request' }));
@@ -833,7 +905,7 @@ test('a coordinator resumes an autofilled draft after a send conflict and can di
     preferredVendorIds: [51], preferredVendorNames: { 51: 'Forum Sound' } };
   const path = '/coordinator/inquiries/17?section=proposal';
   const fixtures = { '/inquiries/17': request, '/venues/available': venues,
-    '/vendors/service-categories': ['av'], '/vendors/preference-options': [{ id: 51, serviceCategory: 'av' }] };
+    '/vendors/service-categories': ['av'], '/vendors/preference-options': [{ id: 51, companyName: 'Forum Sound', serviceCategory: 'av' }] };
   const conflict = 'Review the vendor shortlist before sending. Forum Sound has a booked date during the event.';
   let attempted;
   openWorkspace('COORDINATOR', fixtures, path, config => {
@@ -847,7 +919,7 @@ test('a coordinator resumes an autofilled draft after a send conflict and can di
   await user.type(screen.getByLabelText('Quoted total in ETB'), '7200');
   await user.type(screen.getByLabelText('Terms for the client'), 'Agreed revised terms');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
-  await screen.findByRole('button', { name: 'Remove vendor 51' });
+  await screen.findByRole('button', { name: 'Remove Forum Sound' });
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.click(screen.getByRole('button', { name: 'Send proposal' }));
   await screen.findByText(conflict, { selector: '.composer-error' });

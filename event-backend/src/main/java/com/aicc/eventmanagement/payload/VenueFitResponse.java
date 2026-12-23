@@ -11,6 +11,7 @@ public record VenueFitResponse(
         Integer capacity,
         boolean active,
         boolean eligible,
+        boolean held,
         LocalDate blockedFrom,
         LocalDate blockedThrough,
         List<String> explanation,

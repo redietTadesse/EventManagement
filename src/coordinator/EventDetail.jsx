@@ -19,6 +19,18 @@ import { useApp } from '../context/AppContext';
 import api from '../api/axios';
 import { buildServiceRows, eventActions, formatEventDate, formatEventRange, latestOfferHandoff, nextEventAction, serviceLabel, venueReservation } from './eventDetailModel';
 
+const INCIDENT_TYPE_LABELS = { NO_SHOW: 'No-Show', LATE: 'Late Arrival', DAMAGE: 'Property Damage' };
+const INCIDENT_SOURCE_LABELS = { CLIENT_REPORT: 'Client report', COORDINATOR_REPORT: 'Coordinator report', COMMENT_FLAG: 'Suggested by review text' };
+const INCIDENT_STATUS_STYLES = {
+  PENDING: 'bg-amber-100 text-amber-800',
+  CONFIRMED: 'bg-indigo-100 text-indigo-800',
+  REJECTED: 'bg-slate-100 text-slate-700',
+};
+function formatIncidentDate(iso) {
+  if (!iso) return '-';
+  try { return new Date(iso).toLocaleString(); } catch { return iso; }
+}
+
 export default function EventDetail() {
   const { id } = useParams();
   const { search } = useLocation();
@@ -75,6 +87,10 @@ export default function EventDetail() {
   const [decisionErrorByCategory, setDecisionErrorByCategory] = useState({});
   const [showDateModal, setShowDateModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [incidentReports, setIncidentReports] = useState([]);
+  const [incidentReportsLoading, setIncidentReportsLoading] = useState(true);
+  const [incidentReportsError, setIncidentReportsError] = useState('');
+  const [incidentReportsRefresh, setIncidentReportsRefresh] = useState(0);
   const [readinessRefresh, setReadinessRefresh] = useState(0);
   const [venueOptions, setVenueOptions] = useState([]);
   const [venueOptionsLoading, setVenueOptionsLoading] = useState(false);
@@ -96,10 +112,30 @@ export default function EventDetail() {
 
   useEffect(() => {
     const tab = new URLSearchParams(search).get('tab');
-    setActiveTab(['vendors', 'issues', 'tasks'].includes(tab) ? tab : 'overview');
+    setActiveTab(['vendors', 'issues', 'tasks', 'reports'].includes(tab) ? tab : 'overview');
     setHighlightedCategory(null);
     setHistoryCategory(null);
   }, [id, search]);
+
+  useEffect(() => {
+    let active = true;
+    setIncidentReports([]);
+    setIncidentReportsLoading(true);
+    api.get(`/events/${id}/reports`)
+      .then(response => {
+        if (!active) return;
+        setIncidentReports(Array.isArray(response.data) ? response.data : []);
+        setIncidentReportsError('');
+      })
+      .catch(err => {
+        if (!active) return;
+        setIncidentReportsError(err.response?.data?.message || 'Incident reports could not be loaded.');
+      })
+      .finally(() => {
+        if (active) setIncidentReportsLoading(false);
+      });
+    return () => { active = false; };
+  }, [id, incidentReportsRefresh]);
 
   useEffect(() => {
     isMounted.current = true;
@@ -416,6 +452,7 @@ useEffect(() => {
   const refreshDerivedData = () => {
     setReadinessRefresh(value => value + 1);
     setHistoryRefresh(value => value + 1);
+    setIncidentReportsRefresh(value => value + 1);
   };
 
   const refreshAfterAction = async () => {
@@ -623,6 +660,7 @@ useEffect(() => {
   const tabs = [
     { id: 'overview', label: 'Overview' }, { id: 'vendors', label: 'Vendors' },
     { id: 'tasks', label: 'Tasks' }, { id: 'issues', label: 'Issues' }, { id: 'history', label: 'History' },
+    { id: 'reports', label: 'Incident reports' },
   ];
 
   return (
@@ -633,7 +671,7 @@ useEffect(() => {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-3">
-                <p className="case-eyebrow">Event workspace · Event #{event.id}</p><h1>{event.name}</h1>
+                <p className="case-eyebrow">Event workspace</p><h1>{event.name}</h1>
               </div>
               <p className="case-subtitle">Handled by {event.coordinator?.name || 'a coordinator to be assigned'}{event.expectedAttendees ? ` · ${event.expectedAttendees} guests` : ''}{event.tableSetup ? ` · ${serviceLabel(event.tableSetup)} seating` : ''}</p><dl className="case-facts">
                 <div><dt className="text-xs">Event dates</dt><dd className="mt-1 font-medium text-slate-800">{formatEventRange(event.date, event.endDate)}</dd></div>
@@ -966,6 +1004,62 @@ useEffect(() => {
             <AuditTimeline referenceType="EVENT" referenceId={id} refreshKey={historyRefresh} title="Event status history" showStaffDetails />
             <VendorDecisionHistory eventId={id} refreshKey={historyRefresh} expandedCategory={historyCategory} />
           </>}
+          {activeTab === 'reports' && (
+            <section className="surface p-4 md:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold text-slate-900">Incident reports</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Reports recorded for this event. Coordinator reports are confirmed on submission; client no-show reports
+                    appear here while pending review and after the decision.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIncidentReportsRefresh(value => value + 1)}
+                  disabled={incidentReportsLoading}
+                  className="btn-outline"
+                >
+                  {incidentReportsLoading ? 'Refreshing.' : 'Refresh reports'}
+                </button>
+              </div>
+              {incidentReportsError && <p role="alert" className="mt-3 text-sm text-rose-700">{incidentReportsError}</p>}
+              {incidentReportsLoading && <p role="status" className="mt-3 text-sm text-slate-500">Loading incident reports.</p>}
+              {!incidentReportsLoading && !incidentReportsError && incidentReports.length === 0 && (
+                <p className="mt-3 text-sm text-slate-500">No incident reports recorded for this event.</p>
+              )}
+              {!incidentReportsLoading && !incidentReportsError && incidentReports.length > 0 && (
+                <ul className="mt-4 space-y-3">
+                  {incidentReports.map(report => (
+                    <li key={report.id} className="rounded-lg border border-slate-200 p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900">{report.vendorName || 'Vendor'}</span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                          {INCIDENT_TYPE_LABELS[report.incidentType] || report.incidentType}
+                        </span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${INCIDENT_STATUS_STYLES[report.status] || 'bg-slate-100 text-slate-700'}`}>
+                          {report.status === 'PENDING' ? 'Pending review' : report.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {INCIDENT_SOURCE_LABELS[report.source] || report.source} - filed {formatIncidentDate(report.createdAt)}
+                        </span>
+                      </div>
+                      {report.notes && (
+                        <p className="mt-2 rounded-lg bg-slate-50 p-2 text-sm text-slate-700">{report.notes}</p>
+                      )}
+                      {report.status !== 'PENDING' && (
+                        <p className="mt-2 text-xs text-slate-600">
+                          {report.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}
+                          {report.reviewedAt ? ` on ${formatIncidentDate(report.reviewedAt)}` : ''}
+                          {report.reviewNotes ? ` - Review notes: ${report.reviewNotes}` : ''}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </section>
       </div>
 
@@ -994,7 +1088,7 @@ useEffect(() => {
           event={event}
           onClose={() => setShowReportModal(false)}
           onSaved={() => {
-            // Optionally refresh — coordinator reports are auto-confirmed, so no queue row appears
+            setLifecycleFeedback({ type: 'success', message: 'Incident report saved as confirmed. It is now available under Incident reports and Incident reviews (Confirmed tab).' });
             refreshDerivedData();
           }}
         />

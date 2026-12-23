@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { statusLabel } from '../utils/status';
 import { useApp } from '../context/AppContext';
 
 export default function VenueDetail() {
@@ -167,7 +168,7 @@ export default function VenueDetail() {
                         ? 'bg-indigo-100 text-indigo-800'
                         : 'bg-red-100 text-red-800'
                     }`}>
-                      {booking.status}
+                      {statusLabel(booking.status)}
                     </span>
                   </div>
                   {booking.eventId && (

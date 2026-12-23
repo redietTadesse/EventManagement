@@ -131,7 +131,7 @@ export default function Events() {
               <span className="relative">
                 <MagnifyingGlassIcon aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2" />
                 <input type="search" className="w-full pl-8" value={search}
-                  onChange={e => setSearch(e.target.value)} placeholder="Event, client, venue or ID" />
+                  onChange={e => setSearch(e.target.value)} placeholder="Event, client or venue" />
               </span>
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
@@ -230,7 +230,7 @@ export default function Events() {
               columns={[
                 { key: 'compare', label: 'Compare', className: 'event-compare-column', render: event => {
                   const checked = selectedIds.includes(String(event.id));
-                  return <input type="checkbox" aria-label={`Select ${event.name || 'event #' + event.id} to compare`}
+                  return <input type="checkbox" aria-label={`Select ${event.name || 'unnamed event'} to compare`}
                     checked={checked} disabled={!checked && selectedIds.length >= MAX_COMPARED_EVENTS}
                     onChange={() => toggleSelection(event.id)} />;
                 }},
@@ -254,7 +254,7 @@ export default function Events() {
                   <StatusBadge status={event.status} />
                 )},
                 { key: 'action', label: 'Open', className: 'event-open-column', render: event => (
-                  <Link to={`/coordinator/events/${event.id}`} aria-label={`Open ${event.name || 'event #' + event.id}`} className="event-row-open">
+                  <Link to={`/coordinator/events/${event.id}`} aria-label={`Open ${event.name || 'unnamed event'}`} className="event-row-open">
                     <ArrowUpRightIcon aria-hidden="true" />
                   </Link>
                 )},
@@ -271,7 +271,7 @@ export default function Events() {
           <div className="event-preview-heading">
             <StatusBadge status={preview.status} />
             <h2>{preview.name || 'Untitled event'}</h2>
-            <p>{preview.clientName || 'Client unavailable'} · Event #{preview.id}</p>
+            <p>{preview.clientName || 'Client name unavailable'}</p>
           </div>
           <dl className="event-preview-facts">
             <div><dt><CalendarDaysIcon aria-hidden="true" />Event dates</dt><dd>{formatEventDate(preview.eventDate)}

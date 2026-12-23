@@ -48,7 +48,7 @@ export default function ClientPlanBrief({ inquiry, event }) {
   const closed = ['CANCELLED','CLOSED','COMPLETED','PROPOSAL_REJECTED'].includes(status);
   const step = event ? 3 : accepted ? 2 : status === 'PROPOSAL_SENT' ? 1 : 0;
   return <article className="plan-brief">
-    <header><StatusBadge status={status}/><h2>{event?.name || formatInquiryName(terms?.eventName || proposal.eventName || inquiry.eventName || inquiry.eventType, inquiry.id)}</h2>
+    <header><StatusBadge status={status}/><h2>{event?.name || formatInquiryName(terms?.eventName || proposal.eventName || inquiry.eventName)}</h2>
       <p>{formatEventRange(date, end)} · {event?.venue || terms?.venue || proposal.venue || 'Venue to be agreed'}</p></header>
     {!closed && <ol className="plan-track" aria-label="Booking progress">{['Request','Proposal','Agreement','Event'].map((label,i) =>
       <li key={label} className={i <= step ? 'reached' : ''} aria-current={step === i ? 'step' : undefined}>{label}</li>)}</ol>}

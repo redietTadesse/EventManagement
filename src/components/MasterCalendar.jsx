@@ -71,7 +71,7 @@ export default function MasterCalendar() {
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}{loaded ? ' Previously loaded events remain visible.' : ''} <button type="button" onClick={loadEvents} disabled={loading} className="font-medium underline">Retry</button></div>}
       {loading && !loaded && <p role="status" className="py-10 text-center text-sm text-slate-500">Loading calendar events…</p>}
       {loaded && <>
-      {omittedCount > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{omittedCount} {omittedCount === 1 ? 'event could' : 'events could'} not be shown because the date range or event ID is missing or invalid. <Link to="/coordinator/events" className="underline">Review events</Link></p>}
+      {omittedCount > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{omittedCount} {omittedCount === 1 ? 'event could' : 'events could'} not be shown because scheduling details are missing. <Link to="/coordinator/events" className="underline">Review events</Link></p>}
       {!events.length && !omittedCount && <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">No events yet. Events created from accepted proposals will appear here.</p>}
       {/* Event-day summary */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

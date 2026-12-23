@@ -4,12 +4,36 @@ import { SEATING } from '../utils/proposalBuilder';
 // Match the existing API blockers so this also works with the deployed backend.
 const inactiveReason = 'Venue is inactive and cannot be booked.';
 const capacityReason = setup => `Capacity for ${setup} setup needs confirmation.`;
+const bookingReasons = {
+  'Another confirmed venue booking overlaps the setup, event, or teardown window.': 'Another booking overlaps your event, setup, or takedown dates.',
+  'A live venue hold protects dates within the required booking window.': 'This room is temporarily held for another booking.',
+  'An administrator-blocked date overlaps the setup, event, or teardown window.': 'The venue is blocked on one of the required dates.',
+  [inactiveReason]: 'This room is currently closed for bookings.',
+};
 
 export function hasNoRecordedSetupCapacity(venues, setup) {
   if (!SEATING.some(([key]) => key === setup) || !venues?.length) return false;
-  const active = venues.filter(venue => !venue.reasons.includes(inactiveReason));
+  const active = venues.filter(venue => !venue.reasons?.includes(inactiveReason));
   return active.length > 0 && active.every(venue =>
-    !venue.available && venue.reasons.includes(capacityReason(setup)));
+    !venue.available && venue.reasons?.includes(capacityReason(setup)));
+}
+
+export function SelectedVenueAvailability({ venue, dateLabel, tableSetup, seatingInputId }) {
+  if (!venue) return <p role="status" className="text-sm text-slate-600">Availability for your selected room is unknown.</p>;
+
+  const missingCapacity = hasNoRecordedSetupCapacity([venue], tableSetup);
+  const setupLabel = SEATING.find(([key]) => key === tableSetup)?.[1];
+  const status = venue.available ? 'available' : venue.held ? 'held' : 'unavailable';
+  return <section aria-label="Selected room availability" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+    <p className="text-xs text-slate-600">{dateLabel}</p>
+    <p role="status" className="mt-1 font-semibold">{venue.name} is {status}</p>
+    {venue.reasons?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">
+      {venue.reasons.map(reason => <li key={reason}>{reason === capacityReason(tableSetup)
+        ? `The seating limit for ${setupLabel} still needs to be confirmed.` : bookingReasons[reason] || reason}</li>)}
+    </ul>}
+    {missingCapacity && seatingInputId && <button type="button" className="mt-2 font-semibold text-indigo-800 underline"
+      onClick={() => document.getElementById(seatingInputId)?.focus()}>Change seating setup</button>}
+  </section>;
 }
 
 export function VenueAvailabilityReasons({ venues, dateLabel, tableSetup, seatingInputId }) {

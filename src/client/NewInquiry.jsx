@@ -55,6 +55,7 @@ export default function NewInquiry() {
   useEffect(() => { if (planRevision) optionNotice.current?.focus(); }, [planRevision]);
   const [tablePlaces, setTablePlaces] = useState(defaultTablePlaces);
   const [submitting, setSubmitting] = useState(false);
+  const [venueHeld, setVenueHeld] = useState(false);
   const [error, setError] = useState('');
   const errorNotice = useRef(null);
   useEffect(() => { if (error) { errorNotice.current?.focus(); errorNotice.current?.scrollIntoView({ block: 'center' }); } }, [error]);
@@ -133,6 +134,7 @@ export default function NewInquiry() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (venueHeld) return;
     if (!form.eventDate || (form.endDate && form.endDate < form.eventDate)) {
       setError('Select a start date and an end date on or after it.');
       return;
@@ -191,7 +193,7 @@ export default function NewInquiry() {
         <section className="inquiry-form-section" id="request-dates">
           <div className="inquiry-section-heading"><span>02</span><div><h2>Choose your dates</h2><p>We check space for your event, including the required setup and takedown days.</p></div></div>
           <TentativeVenueRequests start={form.eventDate} end={form.endDate || form.eventDate} venueId={preferredVenueId} />
-          <InquiryDateCalendar key={planRevision} preferredVenueId={preferredVenueId} tableSetup={form.tableSetup} seatingInputId={seatingInputId} eventType={form.eventType} start={form.eventDate} end={form.endDate} attendees={form.expectedAttendees}
+          <InquiryDateCalendar key={planRevision} preferredVenueId={preferredVenueId} preferredVenueName={preferredVenue?.name} tableSetup={form.tableSetup} seatingInputId={seatingInputId} eventType={form.eventType} start={form.eventDate} end={form.endDate} attendees={form.expectedAttendees} onHoldChange={setVenueHeld}
             onChange={(eventDate, endDate) => setForm(previous => ({ ...previous, eventDate, endDate }))}>
             <details className="room-recovery"><summary>Find another room or nearby dates</summary>
               <AlternativeBookingPlans preferredRoom={preferredVenue} plan={{date:form.eventDate, endDate:form.endDate, attendees:form.expectedAttendees, eventType:form.eventType, tableSetup:form.tableSetup}}
@@ -212,7 +214,7 @@ export default function NewInquiry() {
           </details>
           <label className="mt-6 grid gap-2 text-sm font-medium text-slate-700">Anything else we should know? <span className="text-xs font-normal text-slate-500">Optional</span><textarea name="requirements" rows="4" value={form.requirements} onChange={handleChange} placeholder="Tell us about any special requirements or a venue or service you could not find." /></label>
         </section>
-        <div className="inquiry-submit"><p>No payment is needed to send an inquiry.<br />A coordinator will review your request before preparing a proposal.</p><button type="submit" disabled={submitting} className="btn-primary">{submitting ? 'Sending your request…' : 'Send event request'}<ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></button></div>
+        <div className="inquiry-submit"><p>No payment is needed to send an inquiry.<br />A coordinator will review your request before preparing a proposal.</p><button type="submit" disabled={submitting || venueHeld} className="btn-primary">{submitting ? 'Sending your request…' : 'Send event request'}<ArrowRightIcon className="h-4 w-4" aria-hidden="true" /></button></div>
       </form>
       <aside className="inquiry-summary" aria-label="Your request summary">
         <p className="eyebrow">Your request, so far</p><h2>{form.eventName || 'Event request'}</h2>

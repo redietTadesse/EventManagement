@@ -33,6 +33,10 @@ export function proposalDateRange(proposal) {
     ? `${start} – ${proposalDate(proposal.endDate)}` : start;
 }
 
+function vendorDisplayName(name) {
+  return !name || /^Vendor\s*#\s*\d+$/i.test(name) ? 'Vendor name unavailable' : name;
+}
+
 export function proposalVendors(proposal) {
   const value = proposal?.vendorShortlist;
   const groups = Array.isArray(value) ? value : value && typeof value === 'object'
@@ -42,11 +46,11 @@ export function proposalVendors(proposal) {
     vendors: (Array.isArray(group.vendors) ? group.vendors : []).filter(vendor => vendor != null).map(vendor => {
       if (typeof vendor === 'object') return {
         id: vendor.id ?? vendor.vendorId,
-        name: vendor.companyName || vendor.vendorName || `Vendor #${vendor.id ?? vendor.vendorId ?? '?'}`,
+        name: vendorDisplayName(vendor.companyName || vendor.vendorName),
         ...(Number.isFinite(vendor.rating) ? { rating: vendor.rating } : {}),
         ...(vendor.description ? { description: vendor.description } : {}),
       };
-      return { id: typeof vendor === 'number' ? vendor : undefined, name: typeof vendor === 'number' ? `Vendor #${vendor}` : String(vendor) };
+      return { id: typeof vendor === 'number' ? vendor : undefined, name: vendorDisplayName(typeof vendor === 'number' ? null : String(vendor)) };
     }),
   })).filter(group => group.vendors.length);
 }

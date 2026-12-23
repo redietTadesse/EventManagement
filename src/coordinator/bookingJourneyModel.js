@@ -1,3 +1,5 @@
+import { proposalLabel } from '../utils/proposalReview.js';
+
 const definitions = [
   {id:'inquiry',label:'New requests',dot:'bg-indigo-500',statuses:['INQUIRY_SUBMITTED'],waiting:'Coordinator review',action:'Pick up the request',description:'Check the client’s dates, seating setup, attendance and service needs, then prepare a proposal.'},
   {id:'proposal',label:'With the client',dot:'bg-amber-500',statuses:['PROPOSAL_SENT'],waiting:'Proposal decision or revision',action:'Follow up on the proposal',description:'Open the request to review the latest version, respond to requested changes, or check the client’s decision.'},
@@ -14,7 +16,7 @@ export function bookingJourney(inquiries = [], scope = 'mine', userId) {
     if (scope === 'assigned' && !assignedToMe) continue;
     if (scope === 'unassigned' && inquiry.coordinator) continue;
     const currentStatus=inquiry.event?.status || inquiry.status;
-    unique.set(String(inquiry.id),{...inquiry,currentStatus,name:inquiry.eventName||inquiry.event?.name||inquiry.eventType||'Event request',
+    unique.set(String(inquiry.id),{...inquiry,currentStatus,name:inquiry.eventName || inquiry.event?.name || (inquiry.eventType ? proposalLabel(inquiry.eventType) : 'Event request'),
       href:inquiry.event?.id?`/coordinator/events/${inquiry.event.id}${['AWAITING_VENDORS','NEEDS_COORDINATOR','EVENT_CREATED'].includes(currentStatus)?'?tab=vendors':''}`:`/coordinator/inquiries/${inquiry.id}`});
   }
   const rows=[...unique.values()].sort((a,b)=>(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||'')||Number(b.id)-Number(a.id));

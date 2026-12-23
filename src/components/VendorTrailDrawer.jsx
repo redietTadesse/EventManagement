@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
+import { statusLabel } from '../utils/status';
 
 function parseDecisionSnapshot(value) {
   if (!value) return null;
@@ -65,7 +66,7 @@ export default function VendorDecisionHistory({ eventId, refreshKey = 0, expande
                   <div key={attempt.assignmentId || attempt.attemptNumber} className="bg-slate-900/30 border border-slate-800 rounded-lg p-3">
                     <div className="flex justify-between items-start mb-2">
                       <span className="font-medium text-sm text-slate-100">{attempt.vendorName || 'Vendor Pool'}</span>
-                      <span className="text-xs font-semibold text-slate-300">{attempt.status}</span>
+                      <span className="text-xs font-semibold text-slate-300">{statusLabel(attempt.status)}</span>
                     </div>
                     <p className="text-xs text-slate-300 mb-2">{attempt.outcome}</p>
                     <div className="flex items-center gap-3 text-xs text-slate-300">
@@ -104,7 +105,7 @@ export default function VendorDecisionHistory({ eventId, refreshKey = 0, expande
                                   <p className="text-slate-100">
                                     #{candidate.rank || index + 1} {candidate.vendorName || 'Unknown vendor'}
                                     {candidate.score != null && <span className="ml-2 text-slate-300">{candidate.score}% total score</span>}
-                                    {candidate.status && <span className="ml-2 text-slate-300">{candidate.status}</span>}
+                                    {candidate.status && <span className="ml-2 text-slate-300">{statusLabel(candidate.status)}</span>}
                                   </p>
                                   {(candidate.qualityContribution != null || candidate.workloadContribution != null || candidate.rotationContribution != null) && (
                                     <p className="mt-1 text-[11px] text-slate-300">

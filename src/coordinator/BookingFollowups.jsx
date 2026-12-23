@@ -32,15 +32,15 @@ export default function BookingFollowups() {
       {!loading && !error && !data.length && <div className="surface p-8 text-center text-slate-500">No accepted inquiries need booking follow-up.</div>}
       <div className="grid gap-4 lg:grid-cols-2">
         {data.map(row => <article key={row.inquiryId} className={'surface border-t-4 p-5 ' + (row.escalatedAt ? 'border-t-rose-500' : row.paused ? 'border-t-slate-400' : 'border-t-indigo-500')}>
-          <div className="flex items-start justify-between gap-3"><div><p className="eyebrow">Inquiry #{row.inquiryId}</p><h2 className="mt-1 text-lg font-semibold">{row.clientName}</h2></div>
-            <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (row.paused ? 'bg-slate-100' : row.escalatedAt ? 'bg-rose-100 text-rose-800' : 'bg-indigo-50 text-indigo-800')}>{row.paused ? 'Paused' : row.escalatedAt ? 'Personal follow-up needed' : 'Tracking automatically'}</span></div>
+          <div className="flex items-start justify-between gap-3"><div><h2 className="mt-1 text-lg font-semibold">{row.clientName}</h2></div>
+            <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + (row.paused ? 'bg-slate-100' : row.escalatedAt ? 'bg-rose-100 text-rose-800' : 'bg-indigo-50 text-indigo-800')}>{row.paused ? 'Paused' : row.escalatedAt ? 'Personal follow-up needed' : 'Reminders on'}</span></div>
           <p className="mt-4 text-sm font-semibold">Awaiting {row.action.toLowerCase()}</p>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-            <div><dt className="text-slate-500">Reminders queued</dt><dd className="font-semibold">{row.reminders}</dd></div>
-            <div><dt className="text-slate-500">Tracking started</dt><dd>{row.startedAt ? time(row.startedAt) : 'Next scheduled scan'}</dd></div>
+            <div><dt className="text-slate-500">Reminders prepared</dt><dd className="font-semibold">{row.reminders}</dd></div>
+            <div><dt className="text-slate-500">Tracking started</dt><dd>{row.startedAt ? time(row.startedAt) : 'Waiting to start'}</dd></div>
             <div><dt className="text-slate-500">First reminder</dt><dd>{time(row.firstSentAt)}</dd></div>
             <div><dt className="text-slate-500">Latest reminder</dt><dd>{time(row.lastSentAt)}</dd></div>
-            <div className="col-span-2"><dt className="text-slate-500">{row.escalatedAt ? 'Escalated' : 'Next follow-up'}</dt><dd>{row.paused ? 'Paused by coordinator' : time(row.escalatedAt || row.nextAt)}</dd></div>
+            <div className="col-span-2"><dt className="text-slate-500">{row.escalatedAt ? 'Personal follow-up requested' : 'Next follow-up'}</dt><dd>{row.paused ? 'Paused by coordinator' : time(row.escalatedAt || row.nextAt)}</dd></div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link className="btn-primary" to={'/coordinator/inquiries/' + row.inquiryId}>Open inquiry</Link>

@@ -31,10 +31,13 @@ public class IncidentService {
     private final EventRepository eventRepository;
     private final VendorRepository vendorRepository;
     private final VendorAssignmentRepository assignmentRepository;
+    private final RecordAccessService recordAccess;
 
     /** Submits a client report for coordinator review without applying a strike yet. */
     @Transactional
-    public void submitReport(Long eventId, Long vendorId, IncidentType type, String notes) {
+    public PostEventReportResponse submitReport(Long eventId, Long vendorId, IncidentType type,
+                                                String notes, String username) {
+        recordAccess.requireEventClientOwner(eventId, username);
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> new EntityNotFoundException("Event", eventId));
 
@@ -75,9 +78,10 @@ public class IncidentService {
                 .source("CLIENT_REPORT")
                 .build();
 
-        reportRepository.save(report);
+        PostEventReport saved = reportRepository.save(report);
         log.info("Incident report PENDING review: event={} vendor={} type={}",
                 eventId, vendorId, type);
+        return PostEventReportResponse.from(saved);
     }
 
     @Transactional
@@ -174,6 +178,25 @@ public class IncidentService {
         log.info("Incident report {} REJECTED by coordinator {} ({})",
                 reportId, coordinatorId, reason);
         return PostEventReportResponse.from(saved);
+    }
+
+    /** Lists incident reports for staff, newest first, with an optional status filter. */
+    @Transactional(readOnly = true)
+    public List<PostEventReportResponse> getReports(IncidentReportStatus status) {
+        List<PostEventReport> rows = status == null
+                ? reportRepository.findAllByOrderByCreatedAtDesc()
+                : reportRepository.findByStatusOrderByCreatedAtDesc(status);
+        return rows.stream().map(PostEventReportResponse::from).toList();
+    }
+
+    /** Lists the incident reports recorded for one event, newest first. */
+    @Transactional(readOnly = true)
+    public List<PostEventReportResponse> getEventReports(Long eventId) {
+        if (!eventRepository.existsById(eventId)) {
+            throw new EntityNotFoundException("Event", eventId);
+        }
+        return reportRepository.findByEventIdOrderByCreatedAtDesc(eventId)
+                .stream().map(PostEventReportResponse::from).toList();
     }
 
     /** Lists reports awaiting coordinator review, oldest first. */

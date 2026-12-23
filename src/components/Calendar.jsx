@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from './Layout';
+import { statusLabel } from '../utils/status';
+import { proposalLabel } from '../utils/proposalReview';
 import { useApp } from '../context/AppContext';
 
 // Helper: get number of days in a month
@@ -28,7 +30,7 @@ const toCalendarItem = (inquiry) => {
   const rawStatus = inquiry.event?.status || inquiry.status || '';
   return {
     id: converted ? inquiry.event.id : `inq-${inquiry.id}`,
-    name: inquiry.event?.name || inquiry.eventType || 'Inquiry',
+    name: inquiry.event?.name || inquiry.eventName || (inquiry.eventType ? proposalLabel(inquiry.eventType) : 'Event request'),
     date,
     type: converted ? 'event' : 'inquiry',
     status: CONFIRMED_STATUSES.has(rawStatus) ? 'confirmed' : 'pending',
@@ -391,7 +393,7 @@ export default function Calendar() {
                                       : 'badge-amber'
                                   }`}
                                 >
-                                  {event.status}
+                                  {statusLabel(event.status)}
                                 </span>
                               </div>
                             </div>

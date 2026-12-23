@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import useVenueAvailabilityCalendar, { calendarDateKey as dateKey } from '../hooks/useVenueAvailabilityCalendar';
-import { hasNoRecordedSetupCapacity, VenueAvailabilityReasons, VenueDayExplanation } from '../components/VenueAvailabilityReasons';
+import { hasNoRecordedSetupCapacity, SelectedVenueAvailability, VenueAvailabilityReasons, VenueDayExplanation } from '../components/VenueAvailabilityReasons';
+import { proposalDateRange } from '../utils/proposalReview';
 
 const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dayStyle = {
   available: 'bg-indigo-100 text-indigo-900',
   tentative: 'bg-amber-100 text-amber-950',
+  held: 'bg-amber-200 text-amber-950',
   unavailable: 'bg-slate-200 text-slate-600 line-through',
   unknown: 'bg-white text-slate-700 border border-dashed border-slate-300',
   past: 'text-slate-400',
@@ -14,13 +16,14 @@ const dayStyle = {
 const dayLabel = {
   available: 'Venue available',
   tentative: 'Tentative proposal',
+  held: 'Venue held',
   unavailable: 'No suitable venue available',
   unknown: 'Availability unknown',
   past: 'Date has passed or is today',
 };
-const dayMark = { available: '✓', tentative: '•', unavailable: '×', unknown: '?', past: '' };
+const dayMark = { available: '✓', tentative: '•', held: '⏳', unavailable: '×', unknown: '?', past: '' };
 
-export default function InquiryDateCalendar({ start, end, attendees, eventType, tableSetup, preferredVenueId, seatingInputId, onChange, readOnly = false, children }) {
+export default function InquiryDateCalendar({ start, end, attendees, eventType, tableSetup, preferredVenueId, preferredVenueName, seatingInputId, onChange, onHoldChange, readOnly = false, children }) {
   const now = new Date();
   const today = dateKey(now);
   const tomorrow = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -42,7 +45,7 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
   const firstDay = dateKey(month);
   const lastDay = dateKey(new Date(year, monthIndex, days));
   const attendance = Number.isInteger(Number(attendees)) && Number(attendees) > 0 ? Number(attendees) : undefined;
-  const monthResult = useVenueAvailabilityCalendar(firstDay, lastDay, attendance, revision, eventType, tableSetup);
+  const monthResult = useVenueAvailabilityCalendar(firstDay, lastDay, attendance, revision, eventType, tableSetup, preferredVenueId);
   const validRange = start > today && (!end || end >= start);
   const rangeKey = [start, end, attendance, revision, eventType, tableSetup].join('/');
   const [tentative, setTentative] = useState([]);
@@ -90,7 +93,16 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
 
   const rangeResult = range?.key === rangeKey ? range : null;
   const missingCapacity = hasNoRecordedSetupCapacity(rangeResult?.venues, tableSetup);
-  const preferredFit = rangeResult?.venues?.find(room => room.venueId === preferredVenueId);
+  const preferredFit = rangeResult?.venues?.find(room => String(room.venueId) === String(preferredVenueId));
+  const rangeAvailable = preferredVenueId == null ? rangeResult?.available : preferredFit?.available;
+  const rangeHeld = preferredVenueId == null
+    ? rangeAvailable === false && rangeResult.venues.some(room => room.held)
+    : Boolean(preferredFit?.held);
+  useEffect(() => {
+    onHoldChange?.(rangeHeld);
+  }, [onHoldChange, rangeHeld]);
+  const unavailableLabel = preferredVenueId == null ? dayLabel.unavailable : 'Preferred venue unavailable';
+  const selectedDates = [proposalDateRange({ eventDate: start, endDate: end }), attendance && `${attendance} attendees`].filter(Boolean).join(' · ');
   const monthLabel = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const offset = (month.getDay() + 6) % 7;
   const visibleTentative = preferredVenueId == null ? tentative
@@ -99,11 +111,13 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
   return (
     <fieldset className="mb-5 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
       <legend className="px-1 text-sm font-semibold text-slate-900">Event dates and venue availability</legend>
-      {visibleTentative.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Yellow dates have tentative proposals. You can still send your request.</p>}
+      {visibleTentative.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Dates marked with a dot have tentative proposals and can still be requested.</p>}
+      {rangeHeld && <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950">A venue hold overlaps your required dates. Choose another room or change your dates to send an inquiry.</p>}
       {['exhibition', 'trade_show'].includes(eventType) && <p className="text-sm text-slate-600">Exhibition venue bookings cover at least seven days, including setup and takedown.</p>}
       {eventType === 'meeting' && <p className="text-sm text-slate-600">A one-day meeting reserves three days: one setup day, the meeting day, and one takedown day.</p>}
       <p className="text-sm text-slate-600">
-        {attendance ? `Checking all venues for ${attendance} attendees.` : 'Enter your expected attendance to check venue capacity.'}
+        {preferredVenueId == null ? 'Calendar checks all venues.' : `Calendar checks ${preferredVenueName || preferredFit?.name || 'your preferred venue'}.`}
+        {' '}{attendance ? `Checking capacity for ${attendance} attendees.` : 'Enter your expected attendance to check venue capacity.'}
         {' '}Availability can change before your coordinator reserves a venue.
       </p>
       {!readOnly && <div className="grid gap-3 sm:grid-cols-2">
@@ -140,18 +154,20 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
         {Array.from({ length: days }, (_, index) => {
           const day = index + 1;
           const date = dateKey(new Date(year, monthIndex, day));
-          const blockedRangeStart = date === start && rangeResult?.available === false;
+          const blockedRangeStart = date === start && rangeAvailable === false;
           const dailyAvailability = monthResult?.dates?.get(date);
+          const held = date === start && rangeAvailable !== undefined ? rangeHeld : monthResult?.heldDates?.has(date);
           const available = blockedRangeStart ? false
-            : date === start && !end && rangeResult?.available === true ? true : dailyAvailability;
+            : date === start && !end && rangeAvailable === true ? true : dailyAvailability;
           const hasTentative = visibleTentative.some(row => date >= row.from && date <= row.through);
           const availability = available === undefined ? 'unknown' : available ? 'available' : 'unavailable';
-          const status = date <= today ? 'past' : available && hasTentative ? 'tentative' : availability;
+          const status = date <= today ? 'past' : held ? 'held' : available && hasTentative ? 'tentative' : availability;
           const selected = Boolean(start && date >= start && date <= (end || start));
-          const label = blockedRangeStart && end ? 'No suitable venue for the selected range' : dayLabel[status];
+          const label = status === 'unavailable' && blockedRangeStart && end ? `${unavailableLabel} for the selected range`
+            : status === 'unavailable' ? unavailableLabel : dayLabel[status];
           const className = `min-h-9 rounded text-sm disabled:cursor-default ${dayStyle[status]} ${selected ? 'ring-2 ring-inset ring-indigo-600 font-bold' : ''}`;
           const content = <>{day}{' '}<span aria-hidden="true" className="text-xs">{dayMark[status]}</span></>;
-          if (readOnly && status === 'unavailable') {
+          if (readOnly && (status === 'unavailable' || status === 'held')) {
             return <button key={date} type="button" aria-label={`${date}, ${label}. Show reasons`}
               title={`${label}. Show reasons`} className={className}
               onClick={() => {
@@ -175,13 +191,13 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
       </div>
       <p className="text-xs text-slate-600">{readOnly
         ? 'Select a gray date to see why venues were excluded.'
-        : 'You can request a gray date. Choose a date to update your request and see the availability check below.'}</p>
+        : 'Select a date to see the availability details below.'}</p>
       {inspectedDate && <VenueDayExplanation key={`${inspectedDate}/${attendance}`} date={inspectedDate}
         attendees={attendance} eventType={eventType} tableSetup={tableSetup} seatingInputId={seatingInputId} onClose={() => setInspectedDate('')} />}
       <div className="flex flex-wrap gap-2 text-xs">
-        {['available', 'tentative', 'unavailable', 'unknown'].map((status) => (
+        {['available', 'tentative', 'held', 'unavailable', 'unknown'].map((status) => (
           <span key={status} className={`rounded px-2 py-1 ${status === 'unavailable' ? 'bg-slate-200 text-slate-600' : dayStyle[status]}`}>
-            <span aria-hidden="true">{dayMark[status]} </span>{dayLabel[status]}
+            <span aria-hidden="true">{dayMark[status]} </span>{status === 'unavailable' ? unavailableLabel : dayLabel[status]}
           </span>
         ))}
       </div>
@@ -197,10 +213,11 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
       )}
       {validRange && !rangeResult && <p role="status" className="text-sm text-slate-600">Checking your selected dates…</p>}
       {validRange && rangeResult?.venues && (
-        <div ref={rangeReasons} tabIndex={-1}>{preferredFit && !missingCapacity ?
-          <details><summary className="cursor-pointer font-medium">See availability across all rooms</summary><VenueAvailabilityReasons venues={rangeResult.venues} tableSetup={tableSetup} seatingInputId={seatingInputId} /></details>
-        : <VenueAvailabilityReasons venues={rangeResult.venues} tableSetup={tableSetup} seatingInputId={seatingInputId}
-          dateLabel={[end && end !== start ? `${start} through ${end}` : start, attendance && `${attendance} attendees`].filter(Boolean).join(' · ')} />}</div>
+        <div ref={rangeReasons} tabIndex={-1}>
+          {preferredVenueId == null ? <VenueAvailabilityReasons venues={rangeResult.venues} tableSetup={tableSetup}
+            seatingInputId={seatingInputId} dateLabel={selectedDates} />
+          : <SelectedVenueAvailability venue={preferredFit} tableSetup={tableSetup} seatingInputId={seatingInputId} dateLabel={selectedDates} />}
+        </div>
       )}
       {rangeResult?.venues && !missingCapacity && (!rangeResult.available || preferredFit?.available === false) && children}
     </fieldset>

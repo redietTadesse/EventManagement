@@ -16,7 +16,7 @@ test('the operations queue groups an event’s open services and ranks intervent
   ]);
   assert.deepEqual(queue.map(({ title }) => title), ['Conference', 'Trade show']);
   assert.equal(queue[0].href, '/coordinator/events/10?tab=vendors');
-  assert.equal(queue[0].detail, 'AV offer unclaimed · Security offer unclaimed');
+  assert.equal(queue[0].detail, 'Audiovisual offer unclaimed · Security offer unclaimed');
   assert.equal(queue[1].detail, 'Main Hall · Waiting for vendor responses');
 });
 

@@ -25,7 +25,7 @@ function Sheet({ event, reservation, venueKnown, services, vendorsKnown, tasks, 
   const estimate = estimateTables(event.expectedAttendees, places);
   const remaining = tasks.filter(task => !task.isComplete).sort((a,b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'));
   return <article className="setup-record" aria-label="Event setup sheet">
-    <header><small>AICC · Event #{event.id}</small><h2>{event.name}</h2><p>{serviceLabel(event.status)} · Prepared {generated.toLocaleString()}</p></header>
+    <header><small>AICC event setup sheet</small><h2>{event.name}</h2><p>{serviceLabel(event.status)} · Prepared {generated.toLocaleString()}</p></header>
     <dl className="setup-facts">{[['Event dates',formatEventRange(event.date,event.endDate)],['Venue',event.venue || 'To be assigned'],
       ['Guests',event.expectedAttendees?.toLocaleString() || 'To be confirmed'],['Coordinator',event.coordinator?.name || 'To be assigned']].map(([label,value]) =>
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

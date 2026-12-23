@@ -155,7 +155,7 @@ export default function InquiryDetail() {
     {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
     <header className="booking-case-header">
       <div className="flex flex-wrap items-center justify-between gap-3"><p className="case-eyebrow">Booking workspace</p><StatusBadge status={inquiry.status} /></div>
-      <h1>{formatInquiryName(inquiry.eventName || proposal.eventName || `${serviceLabel(inquiry.eventType)} event request`, inquiry.id)}</h1>
+      <h1>{formatInquiryName(inquiry.eventName || proposal.eventName || `${serviceLabel(inquiry.eventType)} event request`)}</h1>
       <p className="case-subtitle">{inquiry.clientName} <span aria-hidden="true">·</span> Handled by {inquiry.coordinator?.name || 'a coordinator to be assigned'}</p>
       <dl className="case-facts"><div><dt>Event dates</dt><dd>{formatEventRange(inquiry.eventDate, inquiry.endDate)}</dd></div><div><dt>Proposed venue</dt><dd>{proposal.venue || 'To be agreed'}</dd></div><div><dt>Attendance & seating</dt><dd>{inquiry.expectedAttendees} guests · {serviceLabel(inquiry.tableSetup || 'undecided')}</dd></div><div><dt>Proposal value</dt><dd>{price != null ? `ETB ${Number(price).toLocaleString()}` : 'To be agreed'}</dd></div></dl>
     </header>

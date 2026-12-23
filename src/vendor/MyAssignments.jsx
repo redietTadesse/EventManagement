@@ -119,8 +119,8 @@ export default function MyAssignments() {
       <div className="space-y-4">
         <PageHeader title="My assignments" action={<button type="button" className="btn-outline" onClick={() => setReloadKey(key => key + 1)}>Refresh</button>} />
         <div className="flex flex-wrap items-center gap-2">
-          <label><span className="sr-only">Find an event, venue or assignment ID</span>
-            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find an event, venue or ID" />
+          <label><span className="sr-only">Find an event or venue</span>
+            <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find an event or venue" />
           </label>
           {FILTERS.map(f => (
             <button

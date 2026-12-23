@@ -96,7 +96,14 @@ public class InquiryService {
         validateInquiryDates(request.getEventDate(), request.getEndDate());
         requireInquiryCapacity(request.getExpectedAttendees(), request.getTableSetup());
         var fit = venueService.explainVenueFit(request.getEventDate(), request.getEndDate(),
-                request.getExpectedAttendees(), null, request.getEventType());
+                request.getExpectedAttendees(), null, request.getEventType(), request.getTableSetup());
+        Long preferredVenueId = request.getPreferredVenueId();
+        boolean held = preferredVenueId != null
+                ? fit.stream().anyMatch(option -> preferredVenueId.equals(option.venueId()) && option.held())
+                : fit.stream().noneMatch(option -> option.eligible()) && fit.stream().anyMatch(option -> option.active() && option.held());
+        if (held) {
+            throw new BusinessException("A venue hold overlaps the required booking dates. Choose another room or change your dates.", "VENUE_HELD");
+        }
         List<String> unmet = new ArrayList<>();
         if (fit.stream().noneMatch(option -> option.eligible() &&
                 LayoutCapacity.capacity(venueService.getById(option.venueId()), request.getTableSetup()) != null &&

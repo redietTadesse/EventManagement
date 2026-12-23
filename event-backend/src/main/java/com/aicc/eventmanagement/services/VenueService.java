@@ -311,7 +311,7 @@ public class VenueService {
         }
     }
 
-    public record DayAvailability(LocalDate date, boolean available) {}
+    public record DayAvailability(LocalDate date, boolean available, boolean held) {}
 
     private static VenueBookingWindow bookingWindow(
             Venue venue, String eventType, LocalDate start, LocalDate end) {
@@ -328,8 +328,9 @@ public class VenueService {
     /** Builds a venue-by-day grid from bulk-loaded bookings and legacy event reservations. */
     @Transactional(readOnly = true)
     public List<DayAvailability> getAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
-                                                        String eventType, String setup) {
-        return loadAvailabilityCalendar(start, end, attendees, eventType, venue -> fitsLayout(venue, setup, attendees));
+                                                        String eventType, String setup, Long venueId) {
+        return loadAvailabilityCalendar(start, end, attendees, eventType,
+                venue -> (venueId == null || venueId.equals(venue.getId())) && fitsLayout(venue, setup, attendees));
     }
 
     private List<DayAvailability> loadAvailabilityCalendar(LocalDate start, LocalDate end, Integer attendees,
@@ -350,7 +351,7 @@ public class VenueService {
                 .filter(layoutFits)
                 .toList();
         if (candidates.isEmpty()) {
-            return first.datesUntil(end.plusDays(1)).map(date -> new DayAvailability(date, false)).toList();
+            return first.datesUntil(end.plusDays(1)).map(date -> new DayAvailability(date, false, false)).toList();
         }
 
         // Include the setup and teardown days that fall outside the displayed month.
@@ -363,8 +364,10 @@ public class VenueService {
             if (lastOccupied.isAfter(through)) through = lastOccupied;
         }
         Map<Long, NavigableSet<LocalDate>> blocked = new HashMap<>();
+        Map<Long, NavigableSet<LocalDate>> held = new HashMap<>();
         for (VenueBooking booking : venueBookingRepository.findBlockingRowsInRange(from, through, LocalDateTime.now())) {
-            addBlockedDate(blocked, booking.getVenue().getId(), booking.getBookingDate());
+            var dates = booking.getStatus() == VenueBooking.BookingStatus.HELD ? held : blocked;
+            addBlockedDate(dates, booking.getVenue().getId(), booking.getBookingDate());
         }
         for (VenueUnavailableDate blackout : unavailableDateRepository.findCalendarBlackouts(from, through)) {
             addBlockedDate(blocked, blackout.getVenue().getId(), blackout.getUnavailableDate());
@@ -375,13 +378,24 @@ public class VenueService {
         }
 
         return first.datesUntil(end.plusDays(1))
-                .map(date -> new DayAvailability(date, candidates.stream().anyMatch(venue -> {
-                    var window = bookingWindow(venue, eventType, date, date);
-                    var dates = blocked.get(venue.getId());
-                    LocalDate conflict = dates == null ? null : dates.ceiling(window.from());
-                    return conflict == null || conflict.isAfter(window.through());
-                })))
+                .map(date -> {
+                    boolean hasHold = false;
+                    for (Venue venue : candidates) {
+                        var window = bookingWindow(venue, eventType, date, date);
+                        boolean venueHeld = overlapsWindow(held.get(venue.getId()), window);
+                        hasHold |= venueHeld;
+                        if (!venueHeld && !overlapsWindow(blocked.get(venue.getId()), window)) {
+                            return new DayAvailability(date, true, false);
+                        }
+                    }
+                    return new DayAvailability(date, false, hasHold);
+                })
                 .toList();
+    }
+
+    private static boolean overlapsWindow(NavigableSet<LocalDate> dates, VenueBookingWindow window) {
+        LocalDate conflict = dates == null ? null : dates.ceiling(window.from());
+        return conflict != null && !conflict.isAfter(window.through());
     }
 
     private static void addBlockedDate(Map<Long, NavigableSet<LocalDate>> blocked, Long venueId, LocalDate date) {
@@ -540,7 +554,7 @@ public class VenueService {
             }
         }
         return new VenueFitResponse(venue.getId(), venue.getName(), venue.getLocation(),
-                capacity, venue.isActive(), blockers.isEmpty(), blockedFrom, blockedThrough,
+                capacity, venue.isActive(), blockers.isEmpty(), conflicts.hold(), blockedFrom, blockedThrough,
                 List.copyOf(explanation), List.copyOf(blockers));
     }
 

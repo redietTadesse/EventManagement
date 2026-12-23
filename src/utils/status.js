@@ -4,5 +4,6 @@ export const STATUS_LABELS = {
   NEEDS_COORDINATOR: 'Needs coordinator', CONFIRMED: 'Confirmed', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
   CLOSED: 'Closed', ACCEPTED: 'Accepted', PENDING: 'Reply needed', DECLINED: 'Declined', EXPIRED: 'Expired',
   OPEN: 'Open', IN_PROGRESS: 'In progress', RESOLVED: 'Resolved',
+  HELD: 'Held', BOOKED: 'Booked', FREE: 'Available', BLOCKED: 'Unavailable',
 };
 export const statusLabel = status => STATUS_LABELS[status] || status?.replaceAll('_', ' ').toLowerCase() || 'Unknown';

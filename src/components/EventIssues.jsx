@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../api/axios';
 import useApiResource from '../hooks/useApiResource';
+import { proposalLabel } from '../utils/proposalReview';
 
 const inputClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const buttonClass = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50';
@@ -56,7 +57,7 @@ function IssueCard({ issue, staff, people, readOnly, onChanged }) {
       <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{issue.description}</p>
       <p className="text-sm text-slate-600">Responsible · {issue.responsible.name} · Due {issue.dueDate || 'Not set'}</p>
       <p className="text-xs text-slate-500">Reported by {issue.reportedBy.name} · {new Date(issue.createdAt).toLocaleString()}</p>
-      {issue.assignmentId && <p className="text-sm text-slate-600">Vendor assignment #{issue.assignmentId} · {issue.vendorName}</p>}
+      {issue.assignmentId && <p className="text-sm text-slate-600">{issue.vendorName || 'Vendor assignment'}</p>}
       {issue.checklistId && <p className="text-sm text-slate-600">Preparation task · {issue.taskName}</p>}
       {resolved && <div className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">
         <p className="font-medium">Verified by {issue.resolvedBy?.name} · {new Date(issue.resolvedAt).toLocaleString()}</p>
@@ -141,7 +142,7 @@ export default function EventIssues({ eventId, assignmentId, assignments = [], t
       {staff && <>
         <label className="space-y-1 text-sm">Responsible person<select name="responsibleUserId" className={inputClass} value={form.responsibleUserId} onChange={change}><option value="">Assign to me</option>{people.data.map((person) => <option key={person.id} value={person.id}>{person.name} · {label(person.role)}</option>)}</select></label>
         <label className="space-y-1 text-sm">Due date<input name="dueDate" type="date" className={inputClass} value={form.dueDate} onChange={change} /></label>
-        <label className="space-y-1 text-sm">Vendor assignment (optional)<select name="assignmentId" className={inputClass} value={form.assignmentId} onChange={change}><option value="">No assignment</option>{assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>#{assignment.id} · {assignment.vendorName || 'Open'} · {assignment.serviceCategory}</option>)}</select></label>
+        <label className="space-y-1 text-sm">Vendor assignment (optional)<select name="assignmentId" className={inputClass} value={form.assignmentId} onChange={change}><option value="">No assignment</option>{assignments.map((assignment) => <option key={assignment.id} value={assignment.id}>{proposalLabel(assignment.serviceCategory)} · {assignment.vendorName || 'Vendor not assigned'}</option>)}</select></label>
         <label className="space-y-1 text-sm">Preparation task (optional)<select name="checklistId" className={inputClass} value={form.checklistId} onChange={change}><option value="">No task</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.itemName}</option>)}</select></label>
       </>}
       {!staff && <p className="text-sm text-slate-500">A coordinator will review your report, assign responsibility, and set a deadline.</p>}

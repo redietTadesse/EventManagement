@@ -68,7 +68,7 @@ test('preserves vendor priority changes within a service but ignores service gro
 test('reads legacy vendor shortlists without displaying numeric placeholders as actual vendor identities', () => {
   assert.deepEqual(proposalVendors({ vendorShortlist: { av: ['Habesha AV', 'Demo AV'], security: [15] } }), [
     { category: 'av', vendors: [{ id: undefined, name: 'Habesha AV' }, { id: undefined, name: 'Demo AV' }] },
-    { category: 'security', vendors: [{ id: 15, name: 'Vendor #15' }] },
+    { category: 'security', vendors: [{ id: 15, name: 'Vendor name unavailable' }] },
   ]);
 });
 

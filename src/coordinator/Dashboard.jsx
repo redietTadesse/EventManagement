@@ -23,14 +23,17 @@ const upcomingStatuses = [
   ['NEEDS_COORDINATOR', 'Needs coordinator'],
 ];
 
-function historyRecord({ referenceType, referenceId }) {
+function historyRecord({ referenceType, referenceId }, inquiries, events) {
   const reference = String(referenceId ?? '');
   if (referenceType === 'INQUIRY' && /^\d+$/.test(reference)) {
-    return { label: `Inquiry #${reference}`, href: `/coordinator/inquiries/${reference}?section=history` };
+    const inquiry = inquiries.find(item => String(item.id) === reference);
+    return { label: inquiry?.eventName || inquiry?.clientName || 'View event request', href: `/coordinator/inquiries/${reference}?section=history` };
   }
   if (referenceType === 'EVENT' && /^EVENT-\d+$/.test(reference)) {
     const id = reference.slice(6);
-    return { label: `Event #${id}`, href: `/coordinator/events/${id}?tab=history` };
+    const event = events.find(item => String(item.eventId) === id);
+    const inquiry = inquiries.find(item => String(item.event?.id) === id);
+    return { label: event?.eventName || inquiry?.event?.name || inquiry?.eventName || 'View event', href: `/coordinator/events/${id}?tab=history` };
   }
   return null;
 }
@@ -90,7 +93,7 @@ export default function CoordinatorDashboard() {
     dataRef.current = updated;
     setData(updated);
     const claimed = updated.inquiries.find(item => item.id === id);
-    setClaimNotice('You now handle ' + (claimed?.eventName || 'request #' + id) + '.');
+    setClaimNotice('You now handle ' + (claimed?.eventName || 'this event request') + '.');
     workload.reload();
     refresh();
   }
@@ -176,7 +179,7 @@ export default function CoordinatorDashboard() {
     <details className="disclosure-row">
       <summary>Recent status changes<span aria-hidden="true">+</span></summary>
       {data.history.length ? <ul className="mt-2 divide-y divide-slate-100">{data.history.slice(0, 5).map((item, index) => {
-        const record = historyRecord(item);
+        const record = historyRecord(item, data.inquiries, data.events);
         return <li key={item.id ?? index} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
           <div className="text-sm text-slate-700">
             {record && <Link to={record.href} className="mr-2 font-semibold text-indigo-700 underline">{record.label}</Link>}

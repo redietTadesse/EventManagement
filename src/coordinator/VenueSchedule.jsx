@@ -8,6 +8,7 @@ import api from '../api/axios';
 import { calendarDateKey } from '../hooks/useVenueAvailabilityCalendar';
 import { scheduleDays, shiftDay, venueDay } from './venueScheduleModel';
 import { proposalOverlaps } from './proposalOverlapModel';
+import { proposalLabel } from '../utils/proposalReview';
 import { formatEventRange } from './eventDetailModel';
 
 const colors = {
@@ -120,7 +121,7 @@ export default function VenueSchedule() {
             <select className="mt-1 block max-w-xs rounded-lg border border-slate-300 p-2" value={inquiryId} onChange={event => setInquiryId(event.target.value)}>
               <option value="">Choose an inquiry</option>
               {data?.inquiries.filter(item => ['INQUIRY_SUBMITTED', 'PROPOSAL_SENT', 'PROPOSAL_ACCEPTED'].includes(item.status)).map(item =>
-                <option key={item.id} value={item.id}>#{item.id} · {item.clientName} · {item.eventDate}</option>)}
+                <option key={item.id} value={item.id}>{[item.eventName || 'Event request', item.clientName, formatEventRange(item.eventDate, item.endDate)].filter(Boolean).join(' · ')}</option>)}
             </select>
           </label>
         </div>
@@ -142,7 +143,7 @@ export default function VenueSchedule() {
           </li>)}</ul></>}
       </section>}
       {inquiry && <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
-        Checking {inquiry.eventType} for {inquiry.expectedAttendees} attendees, {dateLabel(inquiry.eventDate)}{inquiry.endDate && ' – ' + dateLabel(inquiry.endDate)}.
+        Checking {proposalLabel(inquiry.eventType).toLowerCase()} for {inquiry.expectedAttendees} attendees, {dateLabel(inquiry.eventDate)}{inquiry.endDate && ' – ' + dateLabel(inquiry.endDate)}.
         {' '}<Link className="font-semibold underline" to={'/coordinator/inquiries/' + inquiry.id}>Open inquiry</Link>
       </div>}
       {data && <section aria-label="Venue booking schedule" className="surface overflow-x-auto">
@@ -181,7 +182,7 @@ export default function VenueSchedule() {
         <div className="flex justify-between gap-4"><h2 className="text-lg font-semibold">{selected.venue.name} · {dateLabel(selected.date)}</h2><button className="text-sm underline" onClick={() => setSelected(null)}>Close details</button></div>
         <p className="text-sm">{selected.label}{selected.reason && ' · ' + selected.reason}</p>
         {(selected.booking?.eventName || selected.event?.name) && <p className="font-semibold">{selected.booking?.eventName || selected.event?.name}</p>}
-        {selected.event && <><StatusBadge status={selected.event.status} /><p className="text-sm text-slate-600">Handled by {selected.event.coordinator?.name || 'Unassigned'} · Event dates {selected.event.eventDate} – {selected.event.endDate || selected.event.eventDate}</p></>}
+        {selected.event && <><StatusBadge status={selected.event.status} /><p className="text-sm text-slate-600">Handled by {selected.event.coordinator?.name || 'Unassigned'} · Event dates {formatEventRange(selected.event.eventDate, selected.event.endDate)}</p></>}
         {selected.booking?.heldBy && <p className="text-sm">Held by {selected.booking.heldBy} until {selected.booking.expiresAt}</p>}
         {selected.kind === 'free' && <p className="text-sm text-slate-600">No reservation or date block is recorded for this day. Select an inquiry to check its full booking window.</p>}
         <div className="flex flex-wrap gap-3">

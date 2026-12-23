@@ -95,7 +95,7 @@ export default function EventReadinessComparison({ events, missingCount, onBack 
           <thead><tr>
             <th scope="col">Check</th>
             {rows.map(({ event }) => <th scope="col" key={event.id}>
-              <Link to={`/coordinator/events/${event.id}`} className="readiness-event-name">{event.name || `Event #${event.id}`}</Link>
+              <Link to={`/coordinator/events/${event.id}`} className="readiness-event-name">{event.name || 'Unnamed event'}</Link>
               <span className="readiness-meta">{formatEventRange(event.eventDate, event.endDate)}</span>
               <span className="readiness-meta">{event.coordinator?.name || 'Unassigned'}</span>
               <StatusBadge status={event.status} />
@@ -106,7 +106,7 @@ export default function EventReadinessComparison({ events, missingCount, onBack 
             {rows.map(({ event, checks }) => <td key={event.id}>
               <Link className="readiness-check" data-tone={checks[key].tone}
                 to={`/coordinator/events/${event.id}?tab=${tab}`}
-                aria-label={`${event.name || `Event #${event.id}`}, ${title}: ${checks[key].label}`}>
+                aria-label={`${event.name || 'Unnamed event'}, ${title}: ${checks[key].label}`}>
                 <span className="readiness-dot" aria-hidden="true" />
                 <span>{checks[key].label}{checks[key].detail && <small>{checks[key].detail}</small>}</span>
               </Link>

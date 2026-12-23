@@ -14,6 +14,7 @@ import { EditPreferences, PreferenceSummary } from '../components/InquiryPrefere
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
 import { formatInquiryName } from '../utils/helpers';
+import { proposalLabel } from '../utils/proposalReview';
 
 const requestProgress = {
   INQUIRY_SUBMITTED: ['Request received', 'The coordinator will review your dates and requirements before sending a proposal.'],
@@ -159,7 +160,7 @@ export default function ClientInquiryDetail() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <Link to="/client/inquiries" className="text-sm text-indigo-600 hover:text-indigo-700">← My inquiries</Link>
-            <h1 className="mt-2 text-2xl font-semibold text-gray-800">{formatInquiryName(inquiry.eventName || 'Your event request', inquiry.id)}</h1>
+            <h1 className="mt-2 text-2xl font-semibold text-gray-800">{formatInquiryName(inquiry.eventName || 'Your event request')}</h1>
           </div>
           <StatusBadge status={status} />
         </div>
@@ -280,7 +281,7 @@ export default function ClientInquiryDetail() {
             </div>
             {!parsedProposal && <PreferenceSummary inquiry={inquiry} />}
             <InquiryBusinessDetails inquiry={inquiry} client />
-            {inquiry.tableSetup && <p className="text-sm"><strong>Table and seating setup:</strong> {inquiry.tableSetup.replaceAll('_', ' ').toLowerCase()}</p>}
+            {inquiry.tableSetup && <p className="text-sm"><strong>Table and seating setup:</strong> {proposalLabel(inquiry.tableSetup)}</p>}
             {inquiry.requirements && <div className="text-sm"><p className="text-gray-500">Requirements</p><p className="mt-1 whitespace-pre-wrap text-gray-800">{inquiry.requirements}</p></div>}
           </div>
         </details>

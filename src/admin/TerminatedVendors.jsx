@@ -166,7 +166,6 @@ export default function TerminatedVendors() {
                       <h2 className="text-base font-semibold text-slate-900">
                         {vendor.companyName}
                       </h2>
-                      <span className="text-xs text-slate-500">Vendor #{vendor.id}</span>
                     </div>
                     <p className="mt-1 text-xs text-slate-500 capitalize">
                       {vendor.serviceCategory?.replaceAll('_', ' ')} · {vendor.email || 'no email'}
@@ -203,7 +202,7 @@ export default function TerminatedVendors() {
                         >
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-slate-800">
-                              {strike.eventName || `Event #${strike.eventId}`}
+                              {strike.eventName || 'Event name unavailable'}
                             </p>
                             <p className="mt-0.5 text-xs text-slate-500">
                               Filed {formatDate(strike.createdAt)} ·{' '}

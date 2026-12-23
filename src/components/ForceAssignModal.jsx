@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { proposalLabel } from '../utils/proposalReview';
 
 export default function ForceAssignModal({ 
   isOpen, 
@@ -55,7 +56,7 @@ export default function ForceAssignModal({
             <div className="bg-gray-50 rounded-lg p-3">
               <p className="text-xs text-gray-500">Assignment Details</p>
               <p className="font-medium text-gray-800">{assignment.eventName}</p>
-              <p className="text-sm text-gray-600">{assignment.serviceCategory}</p>
+              <p className="text-sm text-gray-600">{proposalLabel(assignment.serviceCategory)}</p>
             </div>
           )}
 

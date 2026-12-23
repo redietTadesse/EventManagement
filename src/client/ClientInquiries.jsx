@@ -7,6 +7,7 @@ import StatusBadge from '../components/StatusBadge';
 import EventPageControls from '../components/EventPageControls';
 import { eventPage } from '../utils/eventPages';
 import { formatInquiryName } from '../utils/helpers';
+import { proposalLabel } from '../utils/proposalReview';
 import { useApp } from '../context/AppContext';
 import useApiResource from '../hooks/useApiResource';
 import { clientRequest } from './clientRequestModel';
@@ -20,10 +21,10 @@ function RequestCard({inquiry}) {
   const view=clientRequest(inquiry);
   return <article className={'flex flex-col overflow-hidden rounded-2xl border bg-white '+(view.terminal?'border-slate-200':'border-slate-200 shadow-sm')}>
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-      <p className="text-xs font-medium text-slate-500">{(inquiry.eventType||'Event').replaceAll('_',' ')}</p><StatusBadge status={view.status}/>
+      <p className="text-xs font-medium text-slate-500">{proposalLabel(inquiry.eventType || 'Event')}</p><StatusBadge status={view.status}/>
     </div>
     <div className="flex-1 space-y-5 p-5 sm:p-6">
-      <div><h2 className="text-xl font-semibold tracking-tight text-slate-900"><Link className="hover:text-indigo-700" to={view.href}>{formatInquiryName(inquiry.eventName || inquiry.event?.name || `Your ${inquiry.eventType || 'event'} request`, inquiry.id)}</Link></h2>
+      <div><h2 className="text-xl font-semibold tracking-tight text-slate-900"><Link className="hover:text-indigo-700" to={view.href}>{formatInquiryName(inquiry.eventName || inquiry.event?.name || 'Your event request')}</Link></h2>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600"><span className="inline-flex items-center gap-1.5"><CalendarDaysIcon className="h-4 w-4 text-slate-400"/>{displayDate(inquiry.eventDate)}{inquiry.endDate&&inquiry.endDate!==inquiry.eventDate?' – '+displayDate(inquiry.endDate):''}</span><span className="inline-flex items-center gap-1.5"><UserGroupIcon className="h-4 w-4 text-slate-400"/>{inquiry.expectedAttendees} guests</span></div>
         {inquiry.proposal?.venue&&<p className="mt-2 text-sm text-slate-500">Proposed venue · {inquiry.proposal.venue}</p>}
       </div>

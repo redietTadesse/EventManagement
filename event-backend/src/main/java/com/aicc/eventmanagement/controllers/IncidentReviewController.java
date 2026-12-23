@@ -1,5 +1,6 @@
 package com.aicc.eventmanagement.controllers;
 
+import com.aicc.eventmanagement.enums.IncidentReportStatus;
 import com.aicc.eventmanagement.exceptions.BusinessException;
 import com.aicc.eventmanagement.payload.CoordinatorReportRequest;
 import com.aicc.eventmanagement.payload.PostEventReportResponse;
@@ -25,6 +26,13 @@ public class IncidentReviewController {
 
     private final IncidentService incidentService;
     private final UserRepository userRepository;
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('COORDINATOR','ADMIN')")
+    public ResponseEntity<List<PostEventReportResponse>> reports(
+            @RequestParam(required = false) IncidentReportStatus status) {
+        return ResponseEntity.ok(incidentService.getReports(status));
+    }
 
     @GetMapping("/pending")
     @PreAuthorize("hasAnyRole('COORDINATOR','ADMIN')")
