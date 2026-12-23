@@ -493,6 +493,14 @@ class WorkflowEngineTest {
     }
 
     @Test
+    @DisplayName("A booking without external services goes from EVENT_CREATED to CONFIRMED")
+    void createdEventWithoutServicesCanBeConfirmedByTheCoordinatorOnly() {
+        workflowEngine.validateTransition(EventStatus.EVENT_CREATED, EventStatus.CONFIRMED, Role.COORDINATOR);
+        assertThatThrownBy(() -> workflowEngine.validateTransition(
+                EventStatus.EVENT_CREATED, EventStatus.CONFIRMED, Role.CLIENT)).isInstanceOf(SecurityException.class);
+    }
+
+    @Test
     @DisplayName("Pre-coordination states are not cancellable")
     void preCoordinationStatesAreNotCancellable() {
         assertThat(workflowEngine.canBeCancelled(EventStatus.INQUIRY_SUBMITTED)).isFalse();

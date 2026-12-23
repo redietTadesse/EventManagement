@@ -18,6 +18,7 @@ public interface AppNotificationRepository extends JpaRepository<AppNotification
     Page<AppNotification> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
     Optional<AppNotification> findByIdAndUserId(Long id, Long userId);
     long countByUserIdAndReadFalse(Long userId);
+    boolean existsByUserIdAndDestinationAndReferenceIdAndTitle(Long userId, String destination, Long referenceId, String title);
 
     @Modifying
     @Query("update AppNotification n set n.read = true where n.userId = :userId and n.read = false")

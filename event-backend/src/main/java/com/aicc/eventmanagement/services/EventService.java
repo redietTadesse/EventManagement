@@ -52,6 +52,8 @@ public class EventService {
     private final VenueService venueService;
     private final ChecklistService checklistService;
     private final NotificationService notifications;
+    private final com.aicc.eventmanagement.repositories.AppNotificationRepository notificationRecords;
+    private final AgreementAmendmentService amendments;
 
     /** Starts a direct event in the workflow and sources vendors within the same transaction. */
     @Transactional
@@ -201,6 +203,7 @@ public class EventService {
                         );
                         log.info("Venue {} rebooked for event {} on {}",
                             request.getVenueId(), saved.getId(), inquiry.getEventDate());
+                        amendments.recordChange(saved, "VENUE");
                     });
             }
         }
@@ -219,6 +222,10 @@ public class EventService {
             return event;
         }
 
+        workflowEngine.validateTransition(oldStatus, status, userRole);
+        if (status == EventStatus.CONFIRMED) requireVendorCoverage(event);
+        if (status == EventStatus.COMPLETED) requireTasksFinished(id);
+
         workflowEngine.transition(event, status, userRole);
         Event saved = eventRepository.save(event);
 
@@ -233,6 +240,49 @@ public class EventService {
         eventPublisher.publishEvent(new WorkflowTransitionEvent(this, oldStatus, status, "EVENT-" + id, userRole));
 
         return saved;
+    }
+
+    /** A coordinator cannot confirm an event while a required service has no accepted vendor. */
+    private void requireVendorCoverage(Event event) {
+        List<String> unfilled = vendorService.unfilledCategories(event);
+        if (!unfilled.isEmpty()) {
+            throw new BusinessException("Vendors have not accepted these services yet: "
+                    + String.join(", ", unfilled) + ".", "VENDOR_COVERAGE_INCOMPLETE");
+        }
+    }
+
+    /** Completion closes the preparation plan, so every remaining task must be finished or removed first. */
+    private void requireTasksFinished(Long eventId) {
+        List<String> open = openTasks(eventId);
+        if (!open.isEmpty()) {
+            throw new BusinessException("Finish or remove these tasks before completing the event: "
+                    + String.join(", ", open) + ".", "EVENT_TASKS_INCOMPLETE");
+        }
+    }
+
+    private List<String> openTasks(Long eventId) {
+        return checklistService.getPendingChecklist(eventId).stream().map(Checklist::getItemName).sorted().toList();
+    }
+
+    /**
+     * Keeps an ended event open when tasks are unfinished and tells its coordinator once.
+     * Returns false when nothing prevents the scheduled completion.
+     */
+    @Transactional
+    public boolean holdEndedEventWithOpenTasks(Long eventId) {
+        List<String> open = openTasks(eventId);
+        if (open.isEmpty()) return false;
+        Event event = getEventById(eventId);
+        User handler = event.getInquiry() == null ? null : event.getInquiry().getCoordinator();
+        String title = "Finish the tasks to close this event";
+        var destination = com.aicc.eventmanagement.entities.AppNotification.Destination.COORDINATOR_EVENT;
+        if (handler != null && !notificationRecords.existsByUserIdAndDestinationAndReferenceIdAndTitle(
+                handler.getId(), destination.name(), eventId, title)) {
+            notifications.notifyUser(handler.getId(), destination, eventId, title,
+                    event.getName() + " has ended but still has unfinished tasks: " + String.join(", ", open)
+                            + ". Finish or remove them so the event can be completed.");
+        }
+        return true;
     }
 
     @Transactional
@@ -380,6 +430,7 @@ public class EventService {
                     EventStatus.AWAITING_VENDORS, "EVENT-" + eventId, Role.COORDINATOR));
         }
         Event saved = eventRepository.save(event);
+        amendments.recordChange(saved, "DATE");
         String dateMessage = event.getName() + " moved from " + oldDate + " to " + newDate
                 + (shiftedEndDate == null ? "" : " through " + shiftedEndDate)
                 + ". Open the event to review its dates and preparation work."
