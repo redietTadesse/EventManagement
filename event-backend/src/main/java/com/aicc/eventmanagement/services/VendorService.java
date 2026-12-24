@@ -47,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -797,6 +798,11 @@ public class VendorService {
         log.info("Advancing category {} for event {} after attempt {} ended as {}",
                 category, event.getId(), failedAttempt.getId(), failedAttempt.getStatus());
 
+        if (hasEnded(event)) {
+            flagCoordinatorAction(event, category, "The event dates have passed, so no other vendor was asked.");
+            return;
+        }
+
         SelectionReason reason = failedAttempt.getSelectionReason();
         if ((reason == SelectionReason.COORDINATOR_MANUAL && !isLegacyProposalChoice(failedAttempt))
                 || reason == SelectionReason.COORDINATOR_FORCED
@@ -905,6 +911,13 @@ public class VendorService {
     @Transactional
     public void autoReassign(VendorAssignment declinedAssignment) {
         advanceAfterFailedAttempt(declinedAssignment, Role.VENDOR);
+    }
+
+    /** True from the day after the last event day, using the convention center's local date. */
+    private boolean hasEnded(Event event) {
+        LocalDate lastDay = event.getInquiry().getEndDate() != null
+                ? event.getInquiry().getEndDate() : event.getInquiry().getEventDate();
+        return lastDay != null && lastDay.isBefore(LocalDate.now(ZoneId.of("Africa/Addis_Ababa")));
     }
 
     private Event lockEvent(Long eventId) {

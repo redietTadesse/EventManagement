@@ -15,7 +15,13 @@ export function eventActions(status, role) {
   };
 }
 
-export function buildServiceRows(requiredCategories = [], assignments = []) {
+export function hasEventEnded(date, endDate, now = new Date()) {
+  const lastDay = endDate || date;
+  return Boolean(lastDay)
+    && String(lastDay).slice(0, 10) < now.toLocaleDateString('en-CA', { timeZone: 'Africa/Addis_Ababa' });
+}
+
+export function buildServiceRows(requiredCategories = [], assignments = [], eventEnded = false) {
   return [...new Set(requiredCategories)].map(category => {
     const attempts = assignments.filter(item => item.serviceCategory === category)
       .sort((a, b) => Number(a.id) - Number(b.id));
@@ -38,7 +44,8 @@ export function buildServiceRows(requiredCategories = [], assignments = []) {
         ? `Backup ${backupsUsed} of ${maxRankedBackups}` : null,
       manual,
       reason: state === 'exhausted' && ['DECLINED', 'EXPIRED'].includes(current?.status)
-        ? manual ? 'the follow-up offer ended without acceptance'
+        ? eventEnded ? 'the event dates have passed without an accepted offer'
+          : manual ? 'the follow-up offer ended without acceptance'
           : backupsUsed >= maxRankedBackups ? 'all three automatic backups ended without acceptance'
             : 'no eligible untried vendor remained after the last offer'
         : reasons[current?.status] || 'no active vendor offer exists',
@@ -91,7 +98,7 @@ export function getEventStatusReason(status, rows) {
   return 'No required external vendor services are recorded for this event.';
 }
 
-export function nextEventAction({ status, rows, vendorsKnown, venueNeedsAttention, venueKnown, tasksRemaining, tasksKnown }) {
+export function nextEventAction({ status, rows, vendorsKnown, venueNeedsAttention, venueKnown, tasksRemaining, tasksKnown, eventEnded = false }) {
   if (terminalStatuses.has(status)) return {
     kind: 'closed', title: 'This event has ended',
     description: getEventStatusReason(status, rows), target: 'history', action: 'View history',
@@ -103,7 +110,9 @@ export function nextEventAction({ status, rows, vendorsKnown, venueNeedsAttentio
   const blocked = rows.find(row => row.state === 'exhausted');
   if (blocked) return {
     kind: 'intervene', title: `${serviceLabel(blocked.category)} needs coordinator review`,
-    description: `${serviceLabel(blocked.category)}: ${blocked.reason}. Review eligible alternatives and record a reason when assigning a vendor.`,
+    description: `${serviceLabel(blocked.category)}: ${blocked.reason}. ${eventEnded
+      ? 'Assign the vendor that did the work, or cancel the event if it did not take place.'
+      : 'Review eligible alternatives and record a reason when assigning a vendor.'}`,
     category: blocked.category, target: 'vendors', action: 'Review alternatives',
   };
   if (venueNeedsAttention) return {

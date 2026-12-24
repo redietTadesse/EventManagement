@@ -17,7 +17,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 
 import { useApp } from '../context/AppContext';
 import api from '../api/axios';
-import { buildServiceRows, eventActions, formatEventDate, formatEventRange, latestOfferHandoff, nextEventAction, serviceLabel, venueReservation } from './eventDetailModel';
+import { buildServiceRows, eventActions, formatEventDate, formatEventRange, hasEventEnded, latestOfferHandoff, nextEventAction, serviceLabel, venueReservation } from './eventDetailModel';
 
 const INCIDENT_TYPE_LABELS = { NO_SHOW: 'No-Show', LATE: 'Late Arrival', DAMAGE: 'Property Damage' };
 const INCIDENT_SOURCE_LABELS = { CLIENT_REPORT: 'Client report', COORDINATOR_REPORT: 'Coordinator report', COMMENT_FLAG: 'Suggested by review text' };
@@ -358,7 +358,8 @@ useEffect(() => {
   };
 
 
-  const services = buildServiceRows(event?.requiredCategories || [], assignments);
+  const eventEnded = hasEventEnded(event?.date, event?.endDate);
+  const services = buildServiceRows(event?.requiredCategories || [], assignments, eventEnded);
   const vendorsKnown = assignmentsLoaded && categoriesLoaded && !assignmentsError && !categoriesError;
   const confirmedServices = services.filter(service => service.state === 'resolved').length;
   const pendingServices = services.filter(service => service.state === 'pending').length;
@@ -371,7 +372,7 @@ useEffect(() => {
     && String(event.coordinator.id) !== String(state.currentUser.id);
   const actions = eventActions(event?.status, readOnly ? null : state.currentUser?.role);
   const nextAction = nextEventAction({
-    status: event?.status, rows: services, vendorsKnown,
+    status: event?.status, rows: services, vendorsKnown, eventEnded,
     venueNeedsAttention: !event?.venueId || (venueKnown && !reservation.complete),
     venueKnown,
     tasksKnown, tasksRemaining: checklist.length - completedTasks,

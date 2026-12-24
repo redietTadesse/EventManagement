@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildServiceRows, eventActions, latestOfferHandoff, nextEventAction, parseSelection, venueReservation } from './eventDetailModel.js';
+import { buildServiceRows, eventActions, hasEventEnded, latestOfferHandoff, nextEventAction, parseSelection, venueReservation } from './eventDetailModel.js';
 
 test('the offer comparison highlights a pending replacement and ignores a repeat offer to the same vendor', () => {
   const rows = buildServiceRows(['av', 'security', 'media'], [
@@ -130,4 +130,23 @@ test('ranked backups are numbered and the final failed backup requests intervent
   assert.equal(buildServiceRows(['av'], pending)[0].backupLabel, 'Backup 3 of 3');
   assert.match(buildServiceRows(['av'], offers)[0].reason, /all three automatic backups/);
   assert.match(buildServiceRows(['av'], offers.slice(0, 1))[0].reason, /no eligible untried vendor/);
+});
+
+test('an event ends the day after its last day, in Addis Ababa time', () => {
+  const lateEvening = new Date('2026-12-05T20:30:00Z');
+  const nextDay = new Date('2026-12-05T21:30:00Z');
+  assert.equal(hasEventEnded('2026-12-01', '2026-12-05', lateEvening), false);
+  assert.equal(hasEventEnded('2026-12-01', '2026-12-05', nextDay), true);
+  assert.equal(hasEventEnded('2026-12-05', null, nextDay), true);
+  assert.equal(hasEventEnded(undefined, undefined, nextDay), false);
+});
+
+test('a past event explains why its unanswered service stopped and what to do', () => {
+  const rows = buildServiceRows(['security'], [
+    { id: 1, vendorId: 1, serviceCategory: 'security', status: 'EXPIRED' },
+  ], true);
+  assert.match(rows[0].reason, /event dates have passed/);
+  const action = nextEventAction({ ...context, rows, eventEnded: true });
+  assert.equal(action.kind, 'intervene');
+  assert.match(action.description, /cancel the event if it did not take place/);
 });

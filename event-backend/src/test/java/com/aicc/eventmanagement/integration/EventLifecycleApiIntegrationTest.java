@@ -747,6 +747,29 @@ class EventLifecycleApiIntegrationTest {
     }
 
     @Test
+    void anOfferThatExpiresAfterTheEventGoesToTheCoordinatorInsteadOfAnotherVendor() throws Exception {
+        vendor("AV One", "av", 5.0, date.plusYears(1));
+        vendor("AV Two", "av", 4.0, date.plusYears(1));
+        vendor("Available Security", "security", 4.0, date.plusYears(1));
+        long event = convert(acceptedInquiry(), 200).path("id").asLong();
+        long inquiry = jdbc.queryForObject("SELECT inquiry_id FROM events WHERE id = ?", Long.class, event);
+        jdbc.update("UPDATE inquiries SET event_date = ?, end_date = ? WHERE id = ?",
+                java.sql.Date.valueOf(LocalDate.now().minusDays(10)), java.sql.Date.valueOf(LocalDate.now().minusDays(5)), inquiry);
+        var offer = assignments.findById(currentOffer(event, "av").path("id").asLong()).orElseThrow();
+        offer.setExpiresAt(java.time.LocalDateTime.now().minusMinutes(1));
+        assignments.saveAndFlush(offer);
+
+        assertThat(vendorService.expireStaleOffers()).isEqualTo(1);
+
+        assertEventStatus(event, "NEEDS_COORDINATOR");
+        assertThat(nodes(offers(event)).stream().filter(item -> item.path("serviceCategory").asText().equals("av"))
+                .map(item -> item.path("status").asText())).containsExactly("EXPIRED");
+        assertThat(nodes(call(GET, "/notifications", coordinator, null, 200).path("items")))
+                .anyMatch(item -> item.path("message").asText().contains("event dates have passed"));
+        assertThat(vendorService.expireStaleOffers()).isZero();
+    }
+
+    @Test
     void declinesAndExpiryTryOnlyThreeRankedBackupsAndNotifyTheAssignedCoordinator() throws Exception {
         List<VendorActor> ranked = List.of(
                 vendor("AV One", "av", 5.0, date.plusYears(1)), vendor("AV Two", "av", 4.0, date.plusYears(1)),

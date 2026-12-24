@@ -410,4 +410,45 @@ class VendorServiceAssignmentSafetyTest {
         verify(assignmentRepository, org.mockito.Mockito.never()).save(any(VendorAssignment.class));
         assertThat(event.getUnfilledCategories()).isEqualTo("av");
     }
+
+    @Test
+    void noOtherVendorIsAskedAfterTheEventHasEnded() {
+        Event event = event();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Addis_Ababa"));
+        event.getInquiry().setEventDate(today.minusDays(5));
+        event.getInquiry().setEndDate(today.minusDays(1));
+        event.getInquiry().setPreferredVendorIds("[15,16]");
+        VendorAssignment failed = VendorAssignment.builder()
+                .id(10L).event(event).vendor(vendor(15L, "av", true, null)).vendorName("Vendor 15")
+                .serviceCategory("av").status(VendorAssignmentStatus.EXPIRED).build();
+
+        vendorService.advanceAfterFailedAttempt(failed, Role.VENDOR);
+
+        verify(assignmentRepository, org.mockito.Mockito.never()).save(any(VendorAssignment.class));
+        org.mockito.Mockito.verifyNoInteractions(rankingService);
+        assertThat(event.getUnfilledCategories()).isEqualTo("av");
+    }
+
+    @Test
+    void theNextVendorIsStillAskedOnTheLastEventDay() {
+        Event event = event();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Africa/Addis_Ababa"));
+        event.getInquiry().setEventDate(today.minusDays(4));
+        event.getInquiry().setEndDate(today);
+        Vendor next = vendor(16L, "av", true, null);
+        event.getInquiry().setPreferredVendorIds("[15,16]");
+        when(assignmentRepository.findTriedVendorIds(1L, "av")).thenReturn(List.of(15L));
+        when(vendorRepository.findById(16L)).thenReturn(Optional.of(next));
+        when(assignmentRepository.save(any(VendorAssignment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        VendorAssignment failed = VendorAssignment.builder()
+                .id(10L).event(event).vendor(vendor(15L, "av", true, null)).vendorName("Vendor 15")
+                .serviceCategory("av").status(VendorAssignmentStatus.EXPIRED)
+                .selectionReason(SelectionReason.CLIENT_PREFERRED).build();
+
+        vendorService.advanceAfterFailedAttempt(failed, Role.VENDOR);
+
+        ArgumentCaptor<VendorAssignment> captor = ArgumentCaptor.forClass(VendorAssignment.class);
+        verify(assignmentRepository).save(captor.capture());
+        assertThat(captor.getValue().getVendor()).isSameAs(next);
+    }
 }
