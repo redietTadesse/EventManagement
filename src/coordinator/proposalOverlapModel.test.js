@@ -25,3 +25,12 @@ test('ignores other rooms, past windows and converted inquiries, and identifies 
     request(5,'2027-05-01'), request(6,'2027-05-06',{proposal:null})];
   assert.deepEqual(proposalOverlaps(inquiries,[venue,{...venue,id:16}],'2027-05-06'), {pairs:[],skipped:1});
 });
+test('compares a submitted request for a preferred room with a sent proposal', () => {
+  const inquiries = [
+    request(1, '2027-01-04'),
+    request(2, '2027-01-04', {status:'INQUIRY_SUBMITTED', proposal:null, preferredVenueId:12}),
+  ];
+  const {pairs, skipped} = proposalOverlaps(inquiries, [venue], '2026-12-23');
+  assert.deepEqual(pairs.map(pair => [pair.first.inquiry.id, pair.second.inquiry.id]), [[1,2]]);
+  assert.equal(skipped, 0);
+});

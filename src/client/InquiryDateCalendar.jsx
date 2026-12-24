@@ -99,8 +99,8 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
     ? rangeAvailable === false && rangeResult.venues.some(room => room.held)
     : Boolean(preferredFit?.held);
   useEffect(() => {
-    onHoldChange?.(rangeHeld);
-  }, [onHoldChange, rangeHeld]);
+    onHoldChange?.(Boolean(preferredVenueId) && rangeHeld);
+  }, [onHoldChange, preferredVenueId, rangeHeld]);
   const unavailableLabel = preferredVenueId == null ? dayLabel.unavailable : 'Preferred venue unavailable';
   const selectedDates = [proposalDateRange({ eventDate: start, endDate: end }), attendance && `${attendance} attendees`].filter(Boolean).join(' · ');
   const monthLabel = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });

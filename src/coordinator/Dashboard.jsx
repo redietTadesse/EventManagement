@@ -132,7 +132,7 @@ export default function CoordinatorDashboard() {
       </Link>)}
     </section>
     <ViewTabs id="operations" label="Operations views" value={view} onChange={setView} items={[
-      ['progress', 'Booking desk'], ['work', 'Follow-up queue', loaded.inquiries && loaded.exceptions && loaded.events ? queue.length : null], ['overlaps', 'Competing proposals'], ['events', 'Upcoming events'],
+      ['progress', 'Booking desk'], ['work', 'Follow-up queue', loaded.inquiries && loaded.exceptions && loaded.events ? queue.length : null], ['overlaps', 'Competing requests'], ['events', 'Upcoming events'],
     ]} />
     {view === 'overlaps' && <section role="tabpanel" id="operations-panel-overlaps" aria-labelledby="operations-tab-overlaps"><ProposalOverlaps inquiries={data.inquiries} loaded={loaded.inquiries} error={sectionErrors.inquiries} refresh={refresh}/></section>}
     {view === 'work' && <section role="tabpanel" id="operations-panel-work" aria-labelledby="operations-tab-work" className="space-y-6"><OperationsQueue items={queue} loading={loading} incomplete={Boolean(sectionErrors.events || sectionErrors.exceptions || sectionErrors.inquiries)} /><IssueAttention /></section>}

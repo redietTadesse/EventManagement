@@ -98,9 +98,8 @@ public class InquiryService {
         var fit = venueService.explainVenueFit(request.getEventDate(), request.getEndDate(),
                 request.getExpectedAttendees(), null, request.getEventType(), request.getTableSetup());
         Long preferredVenueId = request.getPreferredVenueId();
-        boolean held = preferredVenueId != null
-                ? fit.stream().anyMatch(option -> preferredVenueId.equals(option.venueId()) && option.held())
-                : fit.stream().noneMatch(option -> option.eligible()) && fit.stream().anyMatch(option -> option.active() && option.held());
+        boolean held = preferredVenueId != null && fit.stream()
+                .anyMatch(option -> preferredVenueId.equals(option.venueId()) && option.held());
         if (held) {
             throw new BusinessException("A venue hold overlaps the required booking dates. Choose another room or change your dates.", "VENUE_HELD");
         }

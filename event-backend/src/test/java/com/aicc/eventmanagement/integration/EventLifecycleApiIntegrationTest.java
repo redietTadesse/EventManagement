@@ -1758,6 +1758,11 @@ class EventLifecycleApiIntegrationTest {
                 "expectedAttendees", 150, "tableSetup", "UNDECIDED");
         assertThat(call(POST, "/inquiries", client, overlappingRequest, 409).path("code").asText())
                 .isEqualTo("VENUE_HELD");
+        var requestWithoutRoom = Map.of("clientId", client.getId(), "clientName", client.getFullName(),
+                "eventType", "conference", "eventDate", date.toString(),
+                "expectedAttendees", 150, "tableSetup", "UNDECIDED");
+        JsonNode savedRequest = call(POST, "/inquiries", client, requestWithoutRoom, 201);
+        assertThat(savedRequest.path("id").asLong()).isPositive();
         Long heldId = bookings.findByVenueId(venue.getId()).get(0).getId();
         call(org.springframework.http.HttpMethod.DELETE, "/venues/holds/" + heldId, coordinator, null, 400);
         call(POST, agreementPath(first) + "/receipt/reject", coordinator,

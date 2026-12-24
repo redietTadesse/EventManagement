@@ -1,15 +1,16 @@
 import { proposedWindow } from '../utils/proposalBuilder.js';
 import { proposalTerms } from './bookingWorkspaceModel.js';
 
-// Compare proposals before conversion. The reservation service remains the source of availability.
+// Compare active requests and proposals before conversion. The reservation service remains the source of availability.
 export function proposalOverlaps(inquiries, venues, today) {
   const rooms = new Map(venues.map(room => [String(room.id), room]));
   const byRoom = new Map();
   let skipped = 0;
   for (const inquiry of inquiries) {
-    if (inquiry.event || !['PROPOSAL_SENT', 'PROPOSAL_ACCEPTED'].includes(inquiry.status)) continue;
+    if (inquiry.event || !['INQUIRY_SUBMITTED', 'PROPOSAL_SENT', 'PROPOSAL_ACCEPTED'].includes(inquiry.status)) continue;
     const terms = proposalTerms(inquiry);
-    const room = rooms.get(String(terms.venueId));
+    const venueId = inquiry.status === 'INQUIRY_SUBMITTED' ? inquiry.preferredVenueId : terms.venueId;
+    const room = rooms.get(String(venueId));
     const dates = {
       eventDate: terms.eventDate || inquiry.eventDate,
       endDate: terms.endDate || inquiry.endDate,
