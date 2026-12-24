@@ -487,7 +487,7 @@ test('the coordinator follows two overlapping proposals to their room and sees t
   openWorkspace('COORDINATOR', { '/inquiries': requests, '/venues': venues.map(v => ({ ...v, active: true })),
     '/venues/12/bookings': [{ bookingDate: shared, status: 'HELD', expiresAt: nextYear + '-12-30T00:00:00Z' }] });
   assert.ok(await screen.findByRole('link', { name: /Forum/ }));
-  await user.click(screen.getByRole('tab', { name: 'Competing proposals' }));
+  await user.click(screen.getByRole('tab', { name: 'Competing requests' }));
   await user.click(await screen.findByRole('link', { name: /Check schedule/ }));
   const comparison = await screen.findByRole('region', { name: 'Proposals being compared' });
   assert.ok(within(comparison).getByRole('link', { name:'Assembly' }));
@@ -776,10 +776,25 @@ test('a live venue hold appears yellow and blocks sending an inquiry for that ro
   assert.ok(await screen.findByRole('button', { name: `${nextDay}, Venue held` }));
   const submit = screen.getByRole('button', { name: 'Send event request' });
   assert.equal(submit.disabled, true);
+  assert.ok(screen.getByText("This room is held. Choose another room or select 'Ask AICC to suggest a venue'."));
 
   await user.selectOptions(screen.getByRole('combobox', { name: 'Preferred venue' }), '14');
   await screen.findByRole('button', { name: `${date}, Venue available` });
   assert.equal(submit.disabled, false);
+});
+
+test('a request without a chosen room can be sent when the remaining rooms are held', async () => {
+  openWorkspace('CLIENT', {
+    '/venues': venues.map(room => ({ ...room, active: true })),
+    '/venues/availability/calendar': [{ date, available: false, held: true }],
+    '/venues/availability/reasons': [
+      { venueId: 12, name: 'Room A', available: false, held: true, reasons: ['A live venue hold overlaps.'] },
+      { venueId: 14, name: 'Room B', available: false, held: false, reasons: ['Reserved.'] },
+    ],
+  }, `/client/new-inquiry?date=${date}`);
+
+  assert.ok(await screen.findByText('Some rooms are held on these dates. You can still send your request, and a coordinator will suggest options.'));
+  assert.equal(screen.getByRole('button', { name: 'Send event request' }).disabled, false);
 });
 
 test('a prefilled inquiry range can be changed on the calendar even when a date has no available venue', async () => {
@@ -1070,7 +1085,7 @@ test('coordinator page search opens competing proposals from another workspace v
   await user.type(await screen.findByRole('searchbox',{name:'Find a page'}),'competing');
   await user.click(screen.getByRole('link',{name:/Compare competing proposals/}));
   assert.equal(window.location.search,'?view=overlaps');
-  assert.equal(screen.getByRole('tab',{name:'Competing proposals'}).getAttribute('aria-selected'),'true');
+  assert.equal(screen.getByRole('tab',{name:'Competing requests'}).getAttribute('aria-selected'),'true');
 });
 
 test('the public planner recovers a room shortfall and transfers the fitting plan', async () => {

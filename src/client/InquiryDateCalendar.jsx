@@ -112,7 +112,9 @@ export default function InquiryDateCalendar({ start, end, attendees, eventType, 
     <fieldset className="mb-5 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
       <legend className="px-1 text-sm font-semibold text-slate-900">Event dates and venue availability</legend>
       {visibleTentative.length > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Dates marked with a dot have tentative proposals and can still be requested.</p>}
-      {rangeHeld && <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950">A venue hold overlaps your required dates. Choose another room or change your dates to send an inquiry.</p>}
+      {rangeHeld && <p role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950">{preferredVenueId == null
+        ? 'Some rooms are held on these dates. You can still send your request, and a coordinator will suggest options.'
+        : "This room is held. Choose another room or select 'Ask AICC to suggest a venue'."}</p>}
       {['exhibition', 'trade_show'].includes(eventType) && <p className="text-sm text-slate-600">Exhibition venue bookings cover at least seven days, including setup and takedown.</p>}
       {eventType === 'meeting' && <p className="text-sm text-slate-600">A one-day meeting reserves three days: one setup day, the meeting day, and one takedown day.</p>}
       <p className="text-sm text-slate-600">
